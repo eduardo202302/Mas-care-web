@@ -8,6 +8,7 @@ const styles: Record<StatusLabel, string> = {
   'Retiro pendiente': 'bg-violet-50 text-violet-900 border-violet-200',
   Vencido: 'bg-expired-bg text-expired-text border-expired-border',
   'Receta por renovar': 'bg-slate-100 text-slate-800 border-slate-300',
+  Pausado: 'bg-slate-100 text-slate-700 border-slate-300',
 }
 
 export function StatusChip({
@@ -19,6 +20,7 @@ export function StatusChip({
 }) {
   return (
     <span
+      data-chip={status}
       className={cn(
         'inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold',
         styles[status],

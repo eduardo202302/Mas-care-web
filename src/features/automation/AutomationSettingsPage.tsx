@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { FormActions } from '@/components/ui/FormActions'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { TextField } from '@/components/ui/TextField'
 import { TelegramBotCard } from '@/features/telegram/TelegramBotCard'
 import { WhatsAppAccountCard } from '@/features/whatsapp/WhatsAppAccountCard'
@@ -152,14 +151,7 @@ export default function AutomationSettingsPage() {
   const automationEnabled = watch('automationEnabled')
   const automationDryRun = watch('automationDryRun')
 
-  if (meLoading)
-    return (
-      <div className="grid gap-4">
-        <Skeleton className="h-9 w-64" />
-        <Skeleton className="h-4 w-96 max-w-full" />
-        <Skeleton className="mt-4 h-96 w-full rounded-xl" />
-      </div>
-    )
+  if (meLoading) return null
   if (!canManage)
     return (
       <div className="animate-in">
@@ -180,18 +172,7 @@ export default function AutomationSettingsPage() {
         subtitle="Controla cuándo y cómo se envían los avisos automáticos por WhatsApp. El sistema nunca envía nada en silencio ni sin poder detenerse."
       />
 
-      {settings.isLoading ? (
-        <div
-          role="status"
-          aria-busy="true"
-          aria-label="Cargando automatización…"
-          className="grid gap-4"
-        >
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-16 w-full rounded-lg" />
-          ))}
-        </div>
-      ) : settings.isError ? (
+      {settings.isLoading ? null : settings.isError ? (
         <p
           role="alert"
           className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"

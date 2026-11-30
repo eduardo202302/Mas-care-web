@@ -14,7 +14,6 @@ import {
   YAxis,
 } from 'recharts'
 import { EmptyState } from '@/components/EmptyState'
-import { Skeleton } from '@/components/ui/Skeleton'
 
 /**
  * Branch/series color palette. Deliberately excludes the two reserved
@@ -136,9 +135,7 @@ export function ReportChart({
         </div>
       </div>
 
-      {loading ? (
-        <Skeleton className="h-64 w-full rounded-lg" />
-      ) : data.length === 0 ? (
+      {loading ? null : data.length === 0 ? (
         <EmptyState
           title="No hay datos en este periodo"
           description="Ajusta los filtros o elige otro rango de fechas."

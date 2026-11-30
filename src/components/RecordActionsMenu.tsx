@@ -31,7 +31,7 @@ export function RecordActionsMenu({ actions }: { actions: RecordAction[] }) {
 
   if (actions.length === 0) return null
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} data-actions-menu className="relative">
       <Button
         type="button"
         className="bg-white hover:bg-[#c3e9cf]"

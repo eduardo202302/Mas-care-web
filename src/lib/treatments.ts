@@ -1,6 +1,7 @@
 import type { StatusLabel } from '@/components/status-labels'
 import type { components } from './api-types'
 import { api } from './http'
+import type { MedicationOption } from '@/schemas/medication'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
 
 export type Treatment = components['schemas']['Treatment']
@@ -130,7 +131,7 @@ export function coveragePreview(input: {
   dosePerIntake: number
   intakesPerDay: number
   startDate: string
-}): { days: number; endOn: Date } | null {
+}): { days: number; coveredDays: number; endOn: Date } | null {
   const start = parseDateOnly(input.startDate)
   const units = input.dosePerIntake * input.intakesPerDay
   if (
@@ -148,6 +149,7 @@ export function coveragePreview(input: {
     doses < 1 ? 0 : Math.floor((doses - 1) / input.intakesPerDay + 1e-9)
   return {
     days,
+    coveredDays: doses < 1 ? 0 : days + 1,
     endOn: new Date(start.getTime() + days * 24 * 60 * 60 * 1000),
   }
 }
@@ -171,6 +173,30 @@ export function suggestedDeliveredQuantity(input: {
 }
 
 const MS_PER_DAY = 86_400_000
+
+/** La cobertura ya llega a la fecha de fin del tratamiento: no necesita más reposiciones. */
+export function coverageReachesEndDate(
+  endDate: string | null | undefined,
+  coverageEndOn: string | null | undefined,
+): boolean {
+  if (!endDate || !coverageEndOn) return false
+  return coverageEndOn.slice(0, 10) >= endDate.slice(0, 10)
+}
+
+export function formatDays(days: number): string {
+  return `${days} ${days === 1 ? 'día' : 'días'}`
+}
+
+/** Hasta 30 días se muestran en días; después, en meses y días: "1 mes y 5 días". */
+export function formatCoverageDuration(
+  days: number,
+  from?: string | Date,
+): string {
+  if (days <= 30) return formatDays(days)
+  const parts = formatDurationYMD(days, from).match(/\d+ \S+/g) ?? []
+  const last = parts.pop()
+  return parts.length ? `${parts.join(', ')} y ${last}` : (last ?? '')
+}
 
 /** Suma meses de calendario; si el día no existe en el mes destino (31 → febrero) cae en su último día. */
 function addCalendarMonths(date: Date, months: number): Date {
@@ -240,6 +266,40 @@ export function elapsedSinceLabel(value: string | null | undefined): string {
   return days <= 0 ? 'Hoy' : `Hace ${formatDurationYMD(days)}`
 }
 
+/** Presentaciones del medicamento, cada una con su unidad de dosis y unidades por envase; sin listas, la principal. */
+export function medicationOptionRows(
+  medication: Medication | undefined,
+): MedicationOption[] {
+  if (!medication) return []
+  const sizeOf = (index: number) => {
+    const value = Number(medication.unitsPerPackageOptions?.[index])
+    return Number.isFinite(value) && value > 0 ? value : 0
+  }
+  if (!medication.presentations?.length)
+    return medication.presentation
+      ? [
+          {
+            presentation: medication.presentation,
+            doseUnit: medication.doseUnit,
+            unitsPerPackage: Number(medication.unitsPerPackage) || 0,
+          },
+        ]
+      : []
+  return medication.presentations.map((presentation, index) => ({
+    presentation,
+    doseUnit: medication.doseUnits?.[index] ?? medication.doseUnit,
+    unitsPerPackage: sizeOf(index),
+  }))
+}
+
+/** Unidad de dosis del tratamiento; si no eligió una, la principal del medicamento. */
+export function treatmentDoseUnit(
+  treatment: Treatment | undefined,
+  medication: Medication | undefined,
+) {
+  return treatment?.doseUnit || medication?.doseUnit || ''
+}
+
 export function medicationName(medication: Medication | undefined): string {
   return (
     medication?.brandName ||
@@ -250,20 +310,17 @@ export function medicationName(medication: Medication | undefined): string {
 }
 
 /** Nombre del medicamento con su presentación, para impresiones: "Losartán · Tabletas 50 mg". */
-export function medicationFullName(medication: Medication | undefined): string {
+export function medicationFullName(
+  medication: Medication | undefined,
+  treatment?: Treatment,
+): string {
   const name = medicationName(medication)
-  const presentation = medication?.presentation?.trim()
+  const presentation = (
+    treatment?.presentation || medication?.presentation
+  )?.trim()
   return presentation && !name.includes(presentation)
     ? `${name} · ${presentation}`
     : name
-}
-
-/** Nombre asignado al tratamiento en "Nuevo Ciclo"; si no tiene, usa el medicamento. */
-export function treatmentLabel(
-  treatment: Treatment,
-  medication: Medication | undefined,
-): string {
-  return treatment.name || medicationName(medication)
 }
 
 export function daysRemainingLabel(days: number | null): string {
@@ -287,7 +344,7 @@ export function treatmentPauta(
   schedule?:
     (DoseScheduleFrequency & { dosePerIntake?: string | number }) | null,
 ): string {
-  const unit = medication?.doseUnit || 'unidad'
+  const unit = treatmentDoseUnit(treatment, medication) || 'unidad'
   // El horario de dosis activo manda sobre `treatment.dosePerIntake`: ese
   // campo queda fijo desde que se creó el tratamiento, mientras que la
   // cantidad real por toma puede cambiar al abrir una nueva versión del
@@ -550,6 +607,13 @@ export const DEFAULT_DOSE_TIME = '08:00'
 const isMonthEnd = (schedule: { monthdays?: number[] }) =>
   schedule.monthdays?.length === 1 && schedule.monthdays[0] === 31
 
+/** Hora de toma sugerida: desde las 6:00 AM si es cada 4 o 6 horas; si no, la de por defecto. */
+export function suggestedStartTime(hoursPreset: string): string {
+  return hoursPreset === '4' || hoursPreset === '6'
+    ? '06:00'
+    : DEFAULT_DOSE_TIME
+}
+
 /** Hora para una toma nueva: la de por defecto si está libre; si no, la siguiente hora libre. */
 export function nextFreeDoseTime(taken: string[]): string {
   const used = new Set(taken)
@@ -593,7 +657,7 @@ export function defaultDoseFrequencyValue(): DoseFrequencyFormValue {
   }
 }
 
-/** Alta de tratamiento: frecuencia y hora de toma sin elegir ("Selecciona"). */
+/** Alta de tratamiento: frecuencia y hora de toma sin elegir; la hora se sugiere al elegir la frecuencia. */
 export function emptyDoseFrequencyValue(): DoseFrequencyFormValue {
   return {
     ...defaultDoseFrequencyValue(),
@@ -812,6 +876,9 @@ export function loadDoseFrequencyFromSchedule(
   }
 }
 
+const medicationChoiceFields = (values: TreatmentSaveValues) =>
+  values.presentation ? { presentation: values.presentation } : {}
+
 /**
  * Crea un tratamiento desde los valores de `TreatmentForm`: el tratamiento, la
  * receta adjunta y su primer horario de dosis (que nunca requiere autorización,
@@ -831,14 +898,16 @@ export async function createTreatmentFromForm(
     patient_id: patientId,
     ...(expectedOn ? { expected_on: expectedOn } : {}),
     ...(withCycle ? {} : { create_cycle: false }),
-    name: values.name?.trim() || null,
     medication_id: values.medicationId,
+    ...medicationChoiceFields(values),
     branch_id: values.branchId,
     responsible_user_id: values.responsibleUserId || null,
     dose_per_intake: values.dosePerIntake,
     intakes_per_day: values.intakesPerDay,
     quantity_per_cycle: values.quantityPerCycle,
     delivered_quantity: values.deliveredQuantity ?? null,
+    quantity_to_consume: values.quantityToConsume ?? null,
+    notice_lead_days: values.noticeLeadDays,
     start_date: values.startDate,
     end_date: values.endDate || null,
     prescriber_name: values.prescriberName?.trim() || null,
@@ -881,14 +950,16 @@ export async function updateTreatmentFromForm(
     {
       method: 'PATCH',
       body: JSON.stringify({
-        name: values.name?.trim() || null,
         medication_id: values.medicationId,
+        ...medicationChoiceFields(values),
         branch_id: values.branchId,
         responsible_user_id: values.responsibleUserId || null,
         dose_per_intake: values.dosePerIntake,
         intakes_per_day: values.intakesPerDay,
         quantity_per_cycle: values.quantityPerCycle,
         delivered_quantity: values.deliveredQuantity ?? null,
+        quantity_to_consume: values.quantityToConsume ?? null,
+        notice_lead_days: values.noticeLeadDays,
         start_date: values.startDate,
         end_date: values.endDate || null,
         prescriber_name: values.prescriberName?.trim() || null,
@@ -901,4 +972,40 @@ export async function updateTreatmentFromForm(
   )
   await uploadPrescriptionDocument(treatmentId, values.prescriptionFile)
   return updated
+}
+
+/** Tiempo transcurrido entre dos fechas en años, meses, días, horas y minutos (omite las unidades en cero, salvo los minutos). */
+export function elapsedLabel(from: Date, now: Date): string {
+  let years = now.getFullYear() - from.getFullYear()
+  let months = now.getMonth() - from.getMonth()
+  let days = now.getDate() - from.getDate()
+  let hours = now.getHours() - from.getHours()
+  let minutes = now.getMinutes() - from.getMinutes()
+  if (minutes < 0) {
+    minutes += 60
+    hours -= 1
+  }
+  if (hours < 0) {
+    hours += 24
+    days -= 1
+  }
+  if (days < 0) {
+    days += new Date(now.getFullYear(), now.getMonth(), 0).getDate()
+    months -= 1
+  }
+  if (months < 0) {
+    months += 12
+    years -= 1
+  }
+  if (years < 0) return '0 min'
+  const parts = [
+    [years, years === 1 ? 'año' : 'años'],
+    [months, months === 1 ? 'mes' : 'meses'],
+    [days, days === 1 ? 'día' : 'días'],
+    [hours, hours === 1 ? 'hora' : 'horas'],
+  ]
+    .filter(([value]) => Number(value) > 0)
+    .map(([value, unit]) => `${value} ${unit}`)
+  parts.push(`${minutes} min`)
+  return parts.join(', ')
 }

@@ -19,6 +19,7 @@ import {
   Stethoscope,
   Store,
   TriangleAlert,
+  UserPlus,
   UserRound,
   Users,
   type LucideIcon,
@@ -53,6 +54,7 @@ export const menuIcons: Record<string, LucideIcon> = {
   'sliders-horizontal': SlidersHorizontal,
   stethoscope: Stethoscope,
   store: Store,
+  'user-plus': UserPlus,
   'user-round': UserRound,
   users: Users,
 }

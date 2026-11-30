@@ -10890,6 +10890,9 @@ export interface components {
             presentation: string;
             doseUnit: string;
             unitsPerPackage: string | number | unknown;
+            presentations: string[];
+            doseUnits: string[];
+            unitsPerPackageOptions: (string | number)[];
             archivedAt: string | null;
             primaryImageId?: string | null;
             treatmentCount?: number;
@@ -10910,19 +10913,27 @@ export interface components {
             brandName?: string | null;
             genericName?: string | null;
             activeIngredient?: string | null;
-            presentation: string;
-            /** @default tablet */
-            doseUnit: string;
+            presentation?: string;
+            doseUnit?: string;
             unitsPerPackage?: number | null;
+            options?: {
+                presentation: string;
+                doseUnit: string;
+                unitsPerPackage: number;
+            }[];
         };
         MedicationPatch: {
             brandName?: string | null;
             genericName?: string | null;
             activeIngredient?: string | null;
             presentation?: string;
-            /** @default tablet */
-            doseUnit: string;
+            doseUnit?: string;
             unitsPerPackage?: number | null;
+            options?: {
+                presentation: string;
+                doseUnit: string;
+                unitsPerPackage: number;
+            }[];
         };
         MedicationListQuery: {
             q?: string;
@@ -11051,11 +11062,16 @@ export interface components {
             branchId: string;
             name: string | null;
             prescriptionGroupId: string | null;
+            presentation: string | null;
+            doseUnit: string | null;
+            unitsPerPackage: string | number | null;
             responsibleUserId: string | null;
             dosePerIntake: string | number;
             intakesPerDay: string | number;
             quantityPerCycle: string | number;
             deliveredQuantity: string | number | null;
+            quantityToConsume: string | number | null;
+            noticeLeadDays: number | null;
             startDate: string;
             endDate: string | null;
             prescriberName: string | null;
@@ -11092,7 +11108,10 @@ export interface components {
             dose_per_intake: number;
             intakes_per_day: number;
             quantity_per_cycle: number;
+            presentation?: string | null;
             delivered_quantity?: number | null;
+            quantity_to_consume?: number | null;
+            notice_lead_days?: number | null;
             /** Format: date */
             start_date: string;
             /** Format: date */
@@ -11116,7 +11135,10 @@ export interface components {
             dose_per_intake?: number;
             intakes_per_day?: number;
             quantity_per_cycle?: number;
+            presentation?: string | null;
             delivered_quantity?: number | null;
+            quantity_to_consume?: number | null;
+            notice_lead_days?: number | null;
             /** Format: date */
             start_date?: string;
             /** Format: date */
@@ -11172,6 +11194,7 @@ export interface components {
             due_soon_days?: number | null;
             upcoming_days?: number | null;
             prescription_warning_days?: number | null;
+            notice_lead_days?: number | null;
         };
         AutomationSettings: {
             id: string;
@@ -11676,6 +11699,10 @@ export interface components {
                 nombre: string;
                 name: string;
             } | null;
+            created_by: {
+                id: string;
+                nombre: string;
+            } | null;
             branch: {
                 id: string;
                 nombre: string;
@@ -12023,6 +12050,7 @@ export interface components {
         InventorySummary: {
             balance: number;
             balance_real: number;
+            purchased: number;
             consumed_unlogged: number;
             rate_per_day: number;
             /** @enum {string} */

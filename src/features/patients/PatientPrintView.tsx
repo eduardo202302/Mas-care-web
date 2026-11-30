@@ -13,7 +13,6 @@ import {
 import { formatDate } from '@/lib/treatments'
 import type { paths } from '@/lib/api-types'
 import type { PatientTransferList } from '@/lib/transfers'
-import { conditionStatusLabels } from './PatientConditionsPanel'
 
 type ActivityList =
   paths['/api/v1/patients/{id}/activities']['get']['responses'][200]['content']['application/json']
@@ -35,7 +34,6 @@ type DoctorLink = {
 type ConditionLink = {
   id: string
   isPrimary: boolean
-  status: keyof typeof conditionStatusLabels
   diagnosedOn?: string | null
   notes?: string | null
   condition: { name: string }
@@ -227,12 +225,11 @@ export function PatientPrintView({
           </Section>
           <Section title="Condiciones de Salud">
             <SimpleTable
-              headers={['Condición', 'Estado', 'Diagnóstico', 'Notas']}
+              headers={['Condición', 'Diagnóstico', 'Notas']}
               rows={(conditions.data?.data ?? []).map((link) => [
                 link.isPrimary
                   ? `${link.condition.name} (principal)`
                   : link.condition.name,
-                conditionStatusLabels[link.status] ?? link.status,
                 link.diagnosedOn ? formatDate(link.diagnosedOn) : '',
                 link.notes ?? '',
               ])}

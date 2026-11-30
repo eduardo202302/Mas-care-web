@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Plus, Star, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { Select } from '@/components/ui/Select'
 
 /** Encabezado de las pestañas Médicos/Tratamientos/Condiciones del paciente. */
 export function RelationTabHeader({
@@ -27,8 +28,23 @@ export function RelationTabHeader({
   )
 }
 
-export function RelationList({ children }: { children: ReactNode }) {
-  return <ul className="grid gap-1.5">{children}</ul>
+/** Con `scroll`, la lista muestra unas 3 filas y el resto se desplaza. */
+export function RelationList({
+  children,
+  scroll = false,
+}: {
+  children: ReactNode
+  scroll?: boolean
+}) {
+  return (
+    <ul
+      className={
+        scroll ? 'grid max-h-52 gap-1.5 overflow-y-auto pr-1' : 'grid gap-1.5'
+      }
+    >
+      {children}
+    </ul>
+  )
 }
 
 /** Fila intercalada de la lista; `actions` va a la derecha. */
@@ -85,5 +101,51 @@ export function PrincipalBadge() {
     <span className="bg-tealmax/10 text-tealmax ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold">
       Principal
     </span>
+  )
+}
+
+/** Selector de elementos existentes: al elegir uno se asocia de inmediato. */
+export function ExistingPicker({
+  label,
+  placeholder,
+  emptyText,
+  options,
+  loading,
+  failed,
+  onPick,
+}: {
+  label: string
+  placeholder: string
+  emptyText: string
+  options: { id: string; label: string }[]
+  loading: boolean
+  failed: boolean
+  onPick: (id: string) => void
+}) {
+  return (
+    <Select
+      aria-label={label}
+      value=""
+      disabled={loading || failed || options.length === 0}
+      onChange={(event) => {
+        if (event.target.value) onPick(event.target.value)
+      }}
+      className="border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-8 w-full rounded-lg border bg-white px-2 text-xs outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+    >
+      <option value="">
+        {loading
+          ? 'Cargando…'
+          : failed
+            ? 'No se pudo cargar la lista'
+            : options.length
+              ? placeholder
+              : emptyText}
+      </option>
+      {options.map((option) => (
+        <option key={option.id} value={option.id}>
+          {option.label}
+        </option>
+      ))}
+    </Select>
   )
 }

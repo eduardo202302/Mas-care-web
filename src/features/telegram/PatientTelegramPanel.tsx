@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Send } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
+import { ModalSection } from '@/components/ui/ModalSection'
 import { api } from '@/lib/http'
 
 type Status = {
@@ -59,12 +61,15 @@ export function PatientTelegramPanel({
   } = status.data
 
   return (
-    <section className="border-border rounded-xl border bg-white p-5">
-      <h2 className="text-petroleo mb-3 font-semibold">Telegram</h2>
+    <ModalSection
+      icon={<Send className="size-4 fill-current" />}
+      title="Telegram"
+      className="pd-panel--telegram"
+    >
       {!botConnected ? (
         <p className="text-muted text-sm">
-          La organización no tiene un bot de Telegram conectado. Se conecta en
-          Ajustes → Automatización.
+          La organización no tiene un bot de Telegram conectado. Se conecta en{' '}
+          <strong>Ajustes →</strong> <strong>Automatización.</strong>
         </p>
       ) : linked ? (
         <>
@@ -148,6 +153,6 @@ export function PatientTelegramPanel({
           </div>
         </Dialog>
       )}
-    </section>
+    </ModalSection>
   )
 }

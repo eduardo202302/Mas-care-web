@@ -24,6 +24,7 @@ import { api } from '@/lib/http'
 import type { paths } from '@/lib/api-types'
 import { useCustomProperties } from '@/lib/custom-properties'
 import { usePipeline } from '@/lib/pipeline'
+import { useCan } from '@/lib/permissions'
 import {
   cycleStatusLabels,
   derivedStatusOptions,
@@ -189,9 +190,13 @@ export function BoardFilters({
     else onColumnFiltersChange?.({ ...appliedColumns, [key]: '' })
   }
 
+  const canViewAll = useCan('cycles:view-all')
   const activeEntries = (
     Object.keys(filterChipLabel) as (keyof Filters)[]
-  ).filter((key) => Boolean(filters[key]))
+  ).filter(
+    (key) =>
+      Boolean(filters[key]) && (canViewAll || key !== 'responsible_user_id'),
+  )
   const columnChips: { key: string; label: string; value: string }[] = []
   if (showColumns) {
     if (appliedColumns.status)
@@ -253,7 +258,8 @@ export function BoardFilters({
   const draftHasFilters =
     Object.values(draft).some(Boolean) ||
     (showColumns && cycleColumnFilterCount(columnDraft) > 0)
-  const mine = Boolean(meId) && filters.responsible_user_id === meId
+  const mine =
+    !canViewAll || (Boolean(meId) && filters.responsible_user_id === meId)
 
   function userLabel(id: string) {
     return users.data?.data.find((user) => user.id === id)?.name ?? id
@@ -299,24 +305,26 @@ export function BoardFilters({
         />
         {meId && (
           <div role="tablist" aria-label="Alcance" className="flex gap-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!mine}
-              onClick={() => removeFilter('responsible_user_id')}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                !mine
-                  ? 'bg-surface text-petroleo border-tealmax border'
-                  : 'border-border text-muted hover:text-ink bg-modulos border hover:bg-[#c3e9cf]'
-              }`}
-            >
-              Todos Los Ciclos
-            </button>
+            {canViewAll && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!mine}
+                onClick={() => removeFilter('responsible_user_id')}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                  !mine
+                    ? 'bg-surface text-petroleo border-tealmax border'
+                    : 'border-border text-muted hover:text-ink bg-modulos border hover:bg-[#c3e9cf]'
+                }`}
+              >
+                Todos Los Ciclos
+              </button>
+            )}
             <button
               type="button"
               role="tab"
               aria-selected={mine}
-              onClick={() => set('responsible_user_id', meId)}
+              onClick={() => canViewAll && set('responsible_user_id', meId)}
               className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
                 mine
                   ? 'bg-surface text-petroleo border-tealmax border'
@@ -400,29 +408,33 @@ export function BoardFilters({
                 </Select>
               </span>
             </label>
-            <label className="grid gap-1.5">
-              <span className="text-ink text-sm font-medium">Responsable</span>
-              <span className="relative block">
-                <FieldIcon>
-                  <User className="size-4" />
-                </FieldIcon>
-                <Select
-                  aria-label="Responsable"
-                  value={draft.responsible_user_id ?? ''}
-                  onChange={(event) =>
-                    setDraftField('responsible_user_id', event.target.value)
-                  }
-                  className={`${controlClass} pl-11`}
-                >
-                  <option value="">Todos</option>
-                  {(users.data?.data ?? []).map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.name}
-                    </option>
-                  ))}
-                </Select>
-              </span>
-            </label>
+            {canViewAll && (
+              <label className="grid gap-1.5">
+                <span className="text-ink text-sm font-medium">
+                  Responsable
+                </span>
+                <span className="relative block">
+                  <FieldIcon>
+                    <User className="size-4" />
+                  </FieldIcon>
+                  <Select
+                    aria-label="Responsable"
+                    value={draft.responsible_user_id ?? ''}
+                    onChange={(event) =>
+                      setDraftField('responsible_user_id', event.target.value)
+                    }
+                    className={`${controlClass} pl-11`}
+                  >
+                    <option value="">Todos</option>
+                    {(users.data?.data ?? []).map((user) => (
+                      <option key={user.id} value={user.id}>
+                        {user.name}
+                      </option>
+                    ))}
+                  </Select>
+                </span>
+              </label>
+            )}
             <label className="grid gap-1.5">
               <span className="text-ink text-sm font-medium">Medicamento</span>
               <span className="relative block">
@@ -500,9 +512,7 @@ export function BoardFilters({
                         {stage.name}
                       </option>
                     ))}
-                    <option value="delivered">Entregado</option>
-                    <option value="not_picked_up">No retirado</option>
-                    <option value="cancelled">Cancelado</option>
+                    <option value="delivered">Entregado Cliente</option>
                   </Select>
                 </ColumnField>
                 <ColumnField label="Días mín." icon={<Clock />}>

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CompanyForm } from './CompanyForm'
 import type { CompanyFormValues } from '@/schemas/company'
 import type { components } from '@/lib/api-types'
+import { emptySchedule } from '@/schemas/schedule'
 
 afterEach(() => {
   cleanup()
@@ -86,6 +87,13 @@ describe('CompanyForm', () => {
     )
     await user.type(screen.getByLabelText('Dominio'), 'https://farmacia.com/')
     await chooseOption(user, screen.getByLabelText('Estado'), 'inactive')
+    const pin = screen.getByLabelText<HTMLInputElement>('PIN').value
+    await user.click(screen.getByRole('tab', { name: 'Horario' }))
+    await chooseOption(
+      user,
+      screen.getByLabelText('Lunes: entrada (hora)'),
+      '8',
+    )
     await user.click(screen.getByRole('button', { name: 'Crear Compañía' }))
 
     await waitFor(() =>
@@ -94,7 +102,7 @@ describe('CompanyForm', () => {
         email: 'contacto@farmacia.com',
         logo: '',
         status: 'inactive',
-        pin: screen.getByLabelText<HTMLInputElement>('PIN').value,
+        pin,
         domain: 'https://farmacia.com',
         address: '',
         sector: '',
@@ -110,7 +118,32 @@ describe('CompanyForm', () => {
         description: '',
         linkedinUrl: '',
         googleMapsApiKey: '',
+        businessHours: {
+          ...emptySchedule(),
+          mon: { open: true, from: '08:00', to: '17:00' },
+        },
       }),
     )
+  })
+
+  it('exige el horario: sin días abiertos no guarda y muestra la pestaña Horario', async () => {
+    const onSave = vi.fn(async (values: CompanyFormValues) => {
+      void values
+    })
+    renderForm(onSave)
+    const user = userEvent.setup()
+
+    await user.type(screen.getByLabelText('Nombre'), 'Farmacia Los Valles')
+    await user.type(
+      screen.getByLabelText('Correo electrónico'),
+      'contacto@farmacia.com',
+    )
+    await user.type(screen.getByLabelText('Dominio'), 'https://farmacia.com/')
+    await user.click(screen.getByRole('button', { name: 'Crear Compañía' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Indica el horario',
+    )
+    expect(onSave).not.toHaveBeenCalled()
   })
 })

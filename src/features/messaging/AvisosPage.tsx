@@ -33,6 +33,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/EmptyState'
 import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
+import { foldText } from '@/lib/text'
 
 type OutboxStatus =
   'pending' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'dry_run'
@@ -161,7 +162,7 @@ function Queue() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['outbox'] }),
   })
   // La API no tiene `q`: la búsqueda se aplica a los envíos cargados.
-  const needle = search.trim().toLowerCase()
+  const needle = foldText(search.trim())
   const loadedRows = list.data?.pages.flatMap((page) => page.data) ?? []
   const noticeOptions = Array.from(
     new Set([
@@ -189,16 +190,15 @@ function Queue() {
     .filter(
       (row) =>
         !needle ||
-        [
-          row.patient.name,
-          channelLabels[row.channel] ?? row.channel,
-          row.template.name,
-          statusLabels[row.status],
-          explainError(row.last_error),
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(needle),
+        foldText(
+          [
+            row.patient.name,
+            channelLabels[row.channel] ?? row.channel,
+            row.template.name,
+            statusLabels[row.status],
+            explainError(row.last_error),
+          ].join(' '),
+        ).includes(needle),
     )
   const chips: ActiveFilterChip[] = [
     ...(applied.status

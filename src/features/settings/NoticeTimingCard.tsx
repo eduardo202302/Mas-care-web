@@ -34,7 +34,6 @@ export function NoticeTimingCard() {
   } = useForm<NoticeTimingFormValues>({
     resolver: zodResolver(noticeTimingSchema),
     defaultValues: {
-      noticeLeadDays: 0,
       retryAfterHours: 1,
       noticeWindowStart: '09:00',
       noticeWindowEnd: '18:00',
@@ -43,7 +42,6 @@ export function NoticeTimingCard() {
   useEffect(() => {
     if (!settings.data) return
     reset({
-      noticeLeadDays: settings.data.notice_lead_days,
       retryAfterHours: settings.data.retry_after_hours,
       noticeWindowStart: settings.data.notice_window_start,
       noticeWindowEnd: settings.data.notice_window_end,
@@ -52,7 +50,6 @@ export function NoticeTimingCard() {
   const save = useMutation({
     mutationFn: (values: NoticeTimingFormValues) => {
       const body: components['schemas']['AutomationSettingsPatch'] = {
-        notice_lead_days: values.noticeLeadDays,
         retry_after_hours: values.retryAfterHours,
         notice_window_start: values.noticeWindowStart,
         notice_window_end: values.noticeWindowEnd,
@@ -86,17 +83,6 @@ export function NoticeTimingCard() {
         })}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Días de Anticipación del Aviso"
-            type="number"
-            min="0"
-            max="365"
-            step="1"
-            required
-            disabled={save.isPending}
-            {...register('noticeLeadDays', { valueAsNumber: true })}
-            error={errors.noticeLeadDays?.message}
-          />
           <TextField
             label="Horas para Reintentar un Aviso"
             type="number"

@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Building2, RefreshCw } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { api } from '@/lib/http'
@@ -239,9 +238,7 @@ export default function ConsolidatedDashboardPage() {
         </div>
       )}
 
-      {consolidated.isLoading ? (
-        <TableSkeleton columns={9} />
-      ) : branches.length === 0 ? (
+      {consolidated.isLoading ? null : branches.length === 0 ? (
         <EmptyState
           title="Sin sucursales"
           description="Cuando tu organización tenga sucursales con actividad, aparecerán aquí."

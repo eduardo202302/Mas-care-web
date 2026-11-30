@@ -8,7 +8,6 @@ import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import type { paths } from '@/lib/api-types'
 import type { MessageChannel, MessageTemplate } from '@/lib/operations'
@@ -143,9 +142,8 @@ export function TemplateFormDialog({
 
   return (
     <Dialog
-      title={
-        template ? editTitle('plantilla', template.name) : 'Crear Plantilla'
-      }
+      title={template ? 'Editar Plantilla' : 'Crear Plantilla'}
+      titleAside={template?.name}
       icon={<MessageSquareText className="size-5" />}
       compactHeader
       bodyClassName="pt-3"

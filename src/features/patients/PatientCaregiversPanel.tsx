@@ -8,7 +8,6 @@ import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
-import { editTitle } from '@/lib/editTitle'
 import { ApiError, api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import {
@@ -280,18 +279,11 @@ export function PatientCaregiversPanel({
       )}
       {dialogOpen && (
         <Dialog
-          title={
+          title={editingId ? 'Editar Cuidador' : 'Agregar Cuidador'}
+          titleAside={
             editingId
-              ? editTitle(
-                  'cuidador',
-                  items.find((item) => item.id === editingId)?.fullName,
-                )
-              : 'Agregar Cuidador'
-          }
-          description={
-            editingId
-              ? 'Actualiza los datos de este cuidador.'
-              : 'Registra un cuidador para este paciente.'
+              ? items.find((item) => item.id === editingId)?.fullName
+              : undefined
           }
           icon={<Users className="size-5" />}
           compactHeader

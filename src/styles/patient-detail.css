@@ -1,0 +1,608 @@
+/*
+ * Ficha del paciente: identidad visual verde menta.
+ * Toda la apariencia (colores, radios, sombras, espacios) sale de las variables --pd-*.
+ * Las clases .pd-* se reutilizan; el contenedor .pd adapta los componentes compartidos
+ * (ModalSection, StatusChip, Button) solo dentro de esta pantalla.
+ */
+
+:root {
+  --pd-bg: #e5f7ee;
+  --pd-bg-2: #d8f3e8;
+  --pd-panel: #ddf5eb;
+  --pd-card: #e8f8f1;
+  --pd-head: #c9eedb;
+  --pd-head-2: #d6f2e5;
+  --pd-green: #079b70;
+  --pd-green-dark: #087c69;
+  --pd-teal: #0b8990;
+  --pd-teal-dark: #08717a;
+  --pd-ink: #173b43;
+  --pd-muted: #64858a;
+  --pd-border: #c3e8d8;
+  --pd-divider: #d0eae0;
+  --pd-ok: #16a66a;
+  --pd-ok-bg: #d3f4e2;
+  --pd-ok-text: #0a6b49;
+  --pd-alert: #e45c68;
+  --pd-alert-bg: #fbe3e5;
+  --pd-radius: 16px;
+  --pd-radius-sm: 12px;
+  --pd-radius-pill: 999px;
+  --pd-shadow:
+    0 8px 22px -8px rgb(7 155 112 / 22%), 0 1px 3px rgb(7 155 112 / 10%);
+  --pd-shadow-soft: 0 4px 12px -6px rgb(7 155 112 / 20%);
+  --pd-shadow-hover: 0 12px 26px -8px rgb(7 155 112 / 30%);
+  --pd-gap: 18px;
+}
+
+/* Fondo general: degradado menta con ondas suaves detrás de toda la ficha. */
+.pd-shell {
+  background:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='none'><defs><linearGradient id='a' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='%23ffffff' stop-opacity='0'/><stop offset='.5' stop-color='%23ffffff' stop-opacity='.55'/><stop offset='1' stop-color='%23ffffff' stop-opacity='0'/></linearGradient><linearGradient id='b' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%2377d1a6' stop-opacity='.55'/><stop offset='1' stop-color='%2399dfba' stop-opacity='.15'/></linearGradient></defs><path d='M0 640 C 300 560 520 760 860 700 S 1380 520 1600 600 L1600 900 L0 900Z' fill='url(%23b)'/><path d='M0 760 C 320 700 560 860 900 800 S 1400 660 1600 720 L1600 900 L0 900Z' fill='%2388d8b0' fill-opacity='.35'/><path d='M0 640 C 300 560 520 760 860 700 S 1380 520 1600 600' fill='none' stroke='url(%23a)' stroke-width='3'/><path d='M0 790 C 320 730 560 880 900 830 S 1400 690 1600 750' fill='none' stroke='url(%23a)' stroke-width='3'/><path d='M0 120 C 360 40 700 200 1100 110 S 1500 40 1600 90 L1600 0 L0 0Z' fill='%23ffffff' fill-opacity='.28'/><path d='M0 180 C 380 100 720 260 1120 170 S 1500 100 1600 150' fill='none' stroke='url(%23a)' stroke-width='3'/></svg>")
+      center / 100% 100% no-repeat,
+    radial-gradient(
+      ellipse 45% 40% at 100% 0%,
+      rgb(150 221 183 / 85%),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 50% 45% at 0% 0%,
+      rgb(240 252 246 / 90%),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 60% 40% at 30% 100%,
+      rgb(160 226 190 / 70%),
+      transparent 70%
+    ),
+    linear-gradient(135deg, #e3f7ec 0%, #c8eddb 50%, #aee3c7 100%);
+}
+
+.pd {
+  color: var(--pd-ink);
+}
+
+/* ---------- Encabezado ---------- */
+.pd-header h1 {
+  color: var(--pd-ink);
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+}
+.pd-header h1 + span {
+  color: var(--pd-teal);
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+.pd-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  color: #fff;
+  background: linear-gradient(145deg, #0d6b73, #0a4f5c);
+  border-radius: var(--pd-radius-sm);
+  box-shadow: var(--pd-shadow-soft);
+}
+.pd-icon-button,
+.pd-header .pd-icon-button {
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  color: var(--pd-ink);
+  background: linear-gradient(180deg, #f1fbf6, var(--pd-card));
+  border: 1px solid var(--pd-border);
+  border-radius: var(--pd-radius-sm);
+  box-shadow: var(--pd-shadow-soft);
+}
+.pd-icon-button:hover {
+  background: var(--pd-head-2);
+}
+.pd-branch-tag {
+  padding: 0.45rem 1rem;
+  color: var(--pd-green-dark);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #c9f3dc, #b9ecd0);
+  border: 1px solid #aee3c6;
+  box-shadow: var(--pd-shadow-soft);
+}
+.pd-header [data-actions-menu] > button,
+.pd-actions-button {
+  height: 3rem;
+  padding: 0 1.1rem;
+  color: var(--pd-ink);
+  font-size: 1.05rem;
+  background: linear-gradient(180deg, #f1fbf6, var(--pd-card));
+  border: 1px solid var(--pd-border);
+  border-radius: var(--pd-radius-sm);
+  box-shadow: var(--pd-shadow-soft);
+}
+
+/* ---------- Disposición en tres columnas ---------- */
+.pd-columns {
+  gap: var(--pd-gap);
+}
+.pd-column {
+  gap: var(--pd-gap);
+  padding-bottom: 0.5rem;
+}
+
+/* ---------- Paneles (ModalSection dentro de la ficha) ---------- */
+[data-modal-section] {
+  background: linear-gradient(
+    180deg,
+    rgb(229 247 240 / 94%),
+    rgb(217 242 232 / 94%)
+  );
+  border: 1px solid rgb(255 255 255 / 75%);
+  border-radius: var(--pd-radius);
+  box-shadow:
+    0 12px 28px -12px rgb(7 120 90 / 32%),
+    0 1px 3px rgb(7 120 90 / 10%),
+    inset 0 1px 0 rgb(255 255 255 / 80%);
+  transition: box-shadow 160ms ease;
+}
+[data-modal-section]:hover {
+  box-shadow: var(--pd-shadow-hover);
+}
+[data-modal-section] > .print-card-header {
+  padding: 0.75rem 1.1rem;
+  background: linear-gradient(90deg, #b6e8cc 0%, #c9efd9 55%, #d7f3e3 100%);
+  border-bottom: 1px solid rgb(255 255 255 / 60%);
+}
+[data-modal-section] > .print-card-header > span,
+[data-modal-section] > .print-card-header > div > span {
+  color: var(--pd-green);
+}
+[data-modal-section] > .print-card-header > .section-number,
+[data-modal-section] > .print-card-header > div > .section-number {
+  color: #fff;
+}
+[data-modal-section] > .print-card-header svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  stroke-width: 1.8;
+}
+[data-modal-section] > .print-card-header h3 {
+  color: var(--pd-ink);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+[data-modal-section] > .print-card-header button {
+  color: var(--pd-ink);
+}
+[data-modal-section] > .print-card-header button:hover {
+  background: rgb(255 255 255 / 35%);
+}
+[data-modal-section] > .print-card-header button.bg-tealmax {
+  color: #fff;
+}
+[data-modal-section] > .print-card-header button.bg-tealmax:hover {
+  background: var(--petroleo);
+}
+[data-modal-section] > div:last-child {
+  padding: 1rem 1.1rem 1.1rem;
+  color: var(--pd-ink);
+  background: transparent;
+}
+.pd-panel--telegram {
+  background: linear-gradient(180deg, #d9f1f2, #cdeaee) !important;
+}
+.pd-panel--telegram > .print-card-header {
+  background: linear-gradient(
+    90deg,
+    #aee2d2 0%,
+    #bfe9e0 55%,
+    #cdeee9 100%
+  ) !important;
+}
+.pd-panel--telegram > .print-card-header > span {
+  color: #1c93b8 !important;
+}
+.pd-panel--telegram > .print-card-header h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.pd-panel--telegram > div:last-child p {
+  color: var(--pd-ink) !important;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+/* Datos del paciente */
+.pd-fields {
+  display: grid;
+  gap: 0.9rem;
+}
+.pd-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+}
+.pd-field > svg {
+  flex-shrink: 0;
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: 0.15rem;
+  color: var(--pd-green);
+  stroke-width: 1.7;
+}
+.pd-field dt {
+  color: var(--pd-ink);
+  font-size: 0.95rem;
+}
+.pd-field dd {
+  margin-top: 0.05rem;
+  color: var(--pd-ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.pd-quick {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.25rem 0.6rem;
+}
+.pd-quick button {
+  color: var(--pd-ink);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.pd-quick button > span {
+  width: 2.9rem;
+  height: 2.9rem;
+  border-width: 1px;
+  box-shadow:
+    0 6px 12px -5px rgb(7 120 90 / 40%),
+    inset 0 2px 3px rgb(255 255 255 / 85%);
+}
+.pd-quick [data-tone='note'] {
+  color: #b7791f;
+  background: radial-gradient(circle at 35% 25%, #fff3c4, #fbd978);
+  border-color: #f4d68a;
+}
+.pd-quick [data-tone='mail'] {
+  color: #1f7fc4;
+  background: radial-gradient(circle at 35% 25%, #e3f3ff, #a9d7f6);
+  border-color: #a5d2f0;
+}
+.pd-quick [data-tone='call'] {
+  color: #0a9b62;
+  background: radial-gradient(circle at 35% 25%, #dcf8e9, #9be3bf);
+  border-color: #8fdcb6;
+}
+.pd-quick [data-tone='task'] {
+  color: #7b4fc9;
+  background: radial-gradient(circle at 35% 25%, #f1e6ff, #d3b9f5);
+  border-color: #cdb0f0;
+}
+.pd-quick [data-tone='meeting'] {
+  color: #0f8a8c;
+  background: radial-gradient(circle at 35% 25%, #dcf8f4, #9fe3dc);
+  border-color: #92dbd3;
+}
+.pd-quick button > span svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  stroke-width: 1.8;
+}
+
+/* ---------- Columna central ---------- */
+.pd-main {
+  min-width: 0;
+  container-type: inline-size;
+  padding: 1.2rem 1.25rem 1.5rem;
+  background: linear-gradient(
+    180deg,
+    rgb(229 247 240 / 90%),
+    rgb(217 242 232 / 92%)
+  );
+  border: 1px solid rgb(255 255 255 / 75%);
+  border-radius: calc(var(--pd-radius) + 4px);
+  box-shadow:
+    0 14px 32px -14px rgb(7 120 90 / 34%),
+    inset 0 1px 0 rgb(255 255 255 / 80%);
+}
+.pd-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding: 0.3rem;
+  background: linear-gradient(180deg, #c3ebd5, #b6e5ca);
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: var(--pd-radius-sm);
+  box-shadow: inset 0 1px 3px rgb(7 120 90 / 14%);
+}
+.pd-tab {
+  padding: 0.55rem 0.95rem;
+  color: var(--pd-muted);
+  font-size: 1rem;
+  white-space: nowrap;
+  font-weight: 500;
+  border-radius: 10px;
+  transition: background 150ms ease;
+}
+.pd-tab:hover {
+  color: var(--pd-ink);
+}
+.pd-tab--active {
+  color: var(--pd-ink);
+  font-weight: 700;
+  background: linear-gradient(180deg, #fbfffd, #e9f8f1);
+  box-shadow:
+    0 4px 10px -3px rgb(7 120 90 / 38%),
+    inset 0 1px 0 #fff;
+}
+.pd-btn-primary {
+  height: 3rem;
+  padding: 0 1.6rem;
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 500;
+  background: linear-gradient(180deg, #0f98a2 0%, #08717a 100%);
+  border: 1px solid #07616a;
+  border-radius: var(--pd-radius-sm);
+  box-shadow:
+    0 10px 18px -6px rgb(8 100 110 / 60%),
+    inset 0 1px 0 rgb(255 255 255 / 30%);
+}
+.pd-btn-primary:hover {
+  background: linear-gradient(180deg, #0f9ba6, var(--pd-teal));
+}
+
+/* Tarjeta de tratamiento */
+.pd-treatment {
+  padding: 1.1rem 1.25rem 0.8rem;
+  color: var(--pd-ink);
+  background: linear-gradient(180deg, #ecf9f4, #e3f5ee);
+  border: 1px solid rgb(255 255 255 / 80%);
+  border-radius: var(--pd-radius);
+  box-shadow:
+    0 10px 24px -12px rgb(7 120 90 / 34%),
+    0 1px 3px rgb(7 120 90 / 10%);
+  transition: box-shadow 160ms ease;
+}
+.pd-treatment:hover {
+  box-shadow: var(--pd-shadow-hover);
+}
+.pd-treatment--selected {
+  border-color: var(--pd-green);
+  box-shadow:
+    0 0 0 2px rgb(7 155 112 / 20%),
+    var(--pd-shadow);
+}
+.pd-treatment-title {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.pd-treatment-title > svg {
+  flex-shrink: 0;
+  width: 1.7rem;
+  height: 1.7rem;
+  color: var(--pd-green-dark);
+  stroke-width: 1.7;
+}
+.pd-treatment-title a {
+  color: var(--pd-ink);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.pd-treatment-sub {
+  margin: 0.45rem 0 0.8rem;
+  color: var(--pd-ink);
+  font-size: 0.95rem;
+}
+.pd-divider {
+  border-top: 1px solid var(--pd-divider);
+}
+/* Datos del tratamiento en dos columnas fijas: cada fila alinea sus dos métricas. */
+.pd-treatment-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.6rem 1.5rem;
+  padding: 0.85rem 0 0.9rem;
+}
+.pd-metric {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+}
+.pd-metric > svg {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.1rem;
+  color: #3d6a70;
+  stroke-width: 1.6;
+}
+.pd-metric dt {
+  color: var(--pd-ink);
+  font-size: 0.9rem;
+}
+.pd-metric dd {
+  color: var(--pd-ink);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.pd-metric .pd-good {
+  color: #0a8a35;
+  font-weight: 700;
+}
+.pd-metric .pd-bad {
+  color: var(--pd-alert);
+  font-weight: 700;
+}
+.pd-metric .pd-note {
+  color: var(--pd-ink);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.pd-treatment-lines {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.85rem 0 0.9rem 1.1rem;
+  color: var(--pd-ink);
+  font-size: 0.92rem;
+  list-style: disc;
+}
+.pd-treatment-lines .pd-line-value {
+  font-weight: 600;
+}
+.pd-treatment-lines .pd-good {
+  color: #0a8a35;
+  font-weight: 700;
+}
+.pd-treatment-lines .pd-bad {
+  color: var(--pd-alert);
+  font-weight: 700;
+}
+.pd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding-top: 0.7rem;
+  overflow-x: auto;
+  border-top: 1px solid var(--pd-divider);
+}
+.pd-action {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.2rem;
+  padding: 0 0.7rem;
+  color: var(--pd-ink);
+  font-size: 1rem;
+  font-weight: 500;
+  background: transparent;
+  border-radius: 10px;
+  transition: background 150ms ease;
+}
+.pd-action:hover {
+  background: rgb(7 155 112 / 10%);
+}
+.pd-action svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  stroke-width: 1.7;
+}
+.pd-action--danger {
+  color: var(--pd-alert);
+  font-weight: 600;
+}
+.pd-action--danger:hover {
+  background: var(--pd-alert-bg);
+}
+
+/* Tratamientos activos (columna derecha) */
+.pd-mini {
+  padding: 0.75rem 1rem;
+  background: linear-gradient(180deg, #eefaf5, #e6f6ef);
+  border: 1px solid rgb(255 255 255 / 85%);
+  border-radius: var(--pd-radius-sm);
+  box-shadow:
+    0 6px 14px -8px rgb(7 120 90 / 34%),
+    0 1px 2px rgb(7 120 90 / 10%);
+}
+.pd-mini-title {
+  color: var(--pd-ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.pd-mini-sub {
+  margin-top: 0.15rem;
+  color: var(--pd-ink);
+  font-size: 0.85rem;
+}
+.pd-mini-days {
+  display: grid;
+  margin-top: 0.5rem;
+  color: var(--pd-ink);
+  font-size: 0.85rem;
+}
+.pd-mini-days strong {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.pd-mini-days .pd-good {
+  color: #0a8a35;
+}
+.pd-mini-days .pd-bad {
+  color: var(--pd-alert);
+}
+
+/* ---------- Etiquetas de estado ---------- */
+[data-chip='Al día'],
+.pd-chip--ok {
+  padding: 0.3rem 0.95rem;
+  color: #0a6b3a;
+  font-size: 0.88rem;
+  font-weight: 700;
+  background: linear-gradient(180deg, #d4f6e1, #bdeed2);
+  border: 1px solid #a9e6c3;
+  border-radius: var(--pd-radius-pill);
+  box-shadow:
+    0 3px 8px -4px rgb(22 166 106 / 55%),
+    inset 0 1px 0 rgb(255 255 255 / 70%);
+}
+[data-chip='Vencido'] {
+  color: #9b2430;
+  background: var(--pd-alert-bg);
+  border-color: #f2bcc1;
+}
+
+/* ---------- Sin fondos blancos dentro de la ficha ---------- */
+.pd .bg-white {
+  background-color: var(--pd-card);
+}
+.pd .bg-surface {
+  background-color: transparent;
+}
+.pd .border-border {
+  border-color: var(--pd-border);
+}
+.pd .text-muted {
+  color: var(--pd-muted);
+}
+[data-modal-section] .text-muted {
+  color: #34595f;
+}
+.pd .text-petroleo,
+.pd .text-ink {
+  color: var(--pd-ink);
+}
+
+/* ---------- Scrollbars ---------- */
+html .app-scroll {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+html .app-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+html .app-scroll::-webkit-scrollbar-button {
+  display: none;
+}
+html .app-scroll::-webkit-scrollbar-thumb {
+  background-color: rgb(7 155 112 / 45%);
+}
+html .app-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: rgb(7 155 112 / 60%);
+}
+html .app-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--pd-green);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1279px) {
+  .pd-header h1 {
+    font-size: 1.6rem;
+  }
+}

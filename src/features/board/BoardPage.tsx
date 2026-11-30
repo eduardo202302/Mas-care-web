@@ -17,22 +17,14 @@ import {
 } from '@/components/ui/DateRangeFilter'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/EmptyState'
-import {
-  defaultStageOfColumn,
-  effectiveStage,
-  usePipeline,
-  type PipelineStage,
-} from '@/lib/pipeline'
+import { effectiveStage, usePipeline, type PipelineStage } from '@/lib/pipeline'
 import { NewCycleDialog } from './NewCycleDialog'
-import { CycleCloseDialog, type CycleOutcome } from './CycleCloseDialog'
-import { Skeleton } from '@/components/ui/Skeleton'
+import { CycleCloseDialog } from './CycleCloseDialog'
 import { useToast } from '@/components/ui/Toast'
 import { KanbanBoard, type KanbanMove } from '@/components/kanban/KanbanBoard'
 import { api, ApiError } from '@/lib/http'
 import { useCan, useMe } from '@/lib/permissions'
 import {
-  boardColumnLabels,
-  boardColumns,
   boardFiltersFromSearch,
   boardFiltersToSearch,
   boardQueryKey,
@@ -69,6 +61,28 @@ import {
 } from './cycleColumnFilters'
 import { IncidentFormDialog } from '@/features/incidents/IncidentFormDialog'
 import { StockMarkDialog } from '@/features/settings/StockMarkDialog'
+
+/** Carril del servidor del que salen las tarjetas de una etapa. */
+const laneOfStage = (
+  stage: PipelineStage,
+  hasCreated: boolean,
+): BoardLaneKey =>
+  hasCreated && stage.is_initial && stage.system_status === 'to_notify'
+    ? 'created'
+    : (stage.system_status as BoardColumnKey)
+
+/** Clave de columna: el carril si la etapa va sola en él, si no su id. */
+const columnKeyOfStage = (
+  stage: PipelineStage,
+  stages: PipelineStage[],
+  hasCreated: boolean,
+) =>
+  stages.filter(
+    (other) =>
+      laneOfStage(other, hasCreated) === laneOfStage(stage, hasCreated),
+  ).length === 1
+    ? laneOfStage(stage, hasCreated)
+    : stage.id
 
 export default function BoardPage() {
   const queryClient = useQueryClient()
@@ -150,7 +164,8 @@ export default function BoardPage() {
         const next = new URLSearchParams(prev)
         next.delete('view')
         next.delete('expected_from')
-        next.set('expected_to', yesterday.to)
+        next.delete('expected_to')
+        next.set('expected_except', yesterday.except)
         return next
       },
       { replace: true },
@@ -169,6 +184,7 @@ export default function BoardPage() {
         ...effectiveFilters,
         expected_from: range.from,
         expected_to: range.to,
+        expected_except: range.except,
       })
       search.set('page', '1')
       search.set('rows', '1')
@@ -199,10 +215,7 @@ export default function BoardPage() {
     afterMove: boolean
   } | null>(null)
   const [editingCycle, setEditingCycle] = useState<BoardCard | null>(null)
-  const [closing, setClosing] = useState<{
-    card: BoardCard
-    outcome: CycleOutcome
-  } | null>(null)
+  const [closing, setClosing] = useState<BoardCard | null>(null)
   const [dateCard, setDateCard] = useState<BoardCard | null>(null)
   const [incidentCard, setIncidentCard] = useState<BoardCard | null>(null)
   const [stockCard, setStockCard] = useState<BoardCard | null>(null)
@@ -325,6 +338,7 @@ export default function BoardPage() {
       'q',
       'expected_from',
       'expected_to',
+      'expected_except',
       'created_from',
       'created_to',
       'closed_from',
@@ -388,18 +402,19 @@ export default function BoardPage() {
   }
 
   function handleMove(moveRequest: KanbanMove<BoardCard>) {
-    const lane = moveRequest.to as BoardLaneKey
-    if (blockedByCancelled(moveRequest.item, statusOfLane(lane))) return
-    const initialStage = pipeline?.stages.find(
-      (stage) => stage.is_initial && stage.system_status === 'to_notify',
+    const stages = pipeline?.stages ?? []
+    const hasCreated = Boolean(board.data?.columns.created)
+    const stage = stages.find(
+      (item) => columnKeyOfStage(item, stages, hasCreated) === moveRequest.to,
     )
-    // Soltar en "Creado" fija la etapa inicial.
-    const stageId = lane === 'created' ? initialStage?.id : undefined
+    if (!stage) return
+    if (blockedByCancelled(moveRequest.item, stage.system_status)) return
+    const lane = laneOfStage(stage, hasCreated)
     move.mutate({
       card: moveRequest.item,
-      to: statusOfLane(lane) as CycleStatus,
+      to: stage.system_status as CycleStatus,
       lane,
-      stageId,
+      stageId: stage.id,
       afterId: moveRequest.afterId,
       beforeId: moveRequest.beforeId,
     })
@@ -415,7 +430,7 @@ export default function BoardPage() {
     if (blockedByCancelled(card, stage.system_status)) return
     // Entregar pide la fecha y la cantidad en su propio diálogo.
     if (stage.system_status === 'closed') {
-      setClosing({ card, outcome: 'delivered' })
+      setClosing(card)
       return
     }
     if (stage.system_status !== card.status) {
@@ -452,60 +467,54 @@ export default function BoardPage() {
     ])
   }
 
+  // Una columna por etapa del tablero (las mismas del estado de la tabla); las tarjetas se reparten por su etapa.
   const columns = useMemo(() => {
     const data = board.data
-    const stages = pipeline?.stages ?? []
-    // "Creado" es el carril del estado inicial y reemplaza a "Por avisar"; el resto, uno por estado.
-    const stageOf = (key: BoardLaneKey) =>
-      key === 'created'
-        ? stages.find((s) => s.is_initial && s.system_status === 'to_notify')
-        : pipeline && defaultStageOfColumn(pipeline, key)
-    const lanes: BoardLaneKey[] = data?.columns.created
-      ? ['created', ...boardColumns.filter((key) => key !== 'to_notify')]
-      : [...boardColumns]
-    const ordered = stages.length
-      ? [...lanes].sort(
-          (a, b) => (stageOf(a)?.position ?? 99) - (stageOf(b)?.position ?? 99),
-        )
-      : lanes
-    return ordered.map((key) => {
-      const column = data?.columns[key]
+    const stages = [...(pipeline?.stages ?? [])].sort(
+      (a, b) => a.position - b.position,
+    )
+    const hasCreated = Boolean(data?.columns.created)
+    return stages.map((stage) => {
+      const lane = laneOfStage(stage, hasCreated)
+      const column = data?.columns[lane]
+      const closed = stage.system_status === 'closed'
+      const cards = (column?.cards ?? []).filter(
+        (card) =>
+          lane === 'created' ||
+          effectiveStage(
+            pipeline!,
+            card.status,
+            (card as { stage_id?: string | null }).stage_id,
+          )?.id === stage.id,
+      )
+      const alone = columnKeyOfStage(stage, stages, hasCreated) === lane
+      const count = alone ? (column?.count ?? 0) : cards.length
       return {
-        key,
-        title:
-          stageOf(key)?.name ??
-          (key === 'created' ? 'Creado' : boardColumnLabels[key]),
-        color: stageOf(key)?.color,
-        count: column?.count ?? 0,
+        key: columnKeyOfStage(stage, stages, hasCreated),
+        title: stage.name,
+        color: stage.color,
+        count,
         dueLabel: column
-          ? `${column.count} en total · ${column.overdue_count ?? 0} vencidas · ${column.due_soon_count ?? 0} vencen en 3 días`
+          ? alone
+            ? `${column.count} en total · ${column.overdue_count ?? 0} vencidas · ${column.due_soon_count ?? 0} vencen en 3 días`
+            : `${count} en total`
           : undefined,
-        cards: column?.cards ?? [],
-        droppable: key !== 'closed',
-        note:
-          key === 'closed'
-            ? 'Los ciclos cerrados no se mueven: la entrega o el no retiro ya quedó registrado. Para continuar el tratamiento usa «Crear Reposición».'
-            : undefined,
-        emptyText:
-          key === 'closed'
-            ? 'Aún no hay entregas recientes.'
-            : 'Sin tarjetas en esta columna.',
+        cards,
+        droppable: !closed,
+        note: closed
+          ? 'Los ciclos cerrados no se mueven: la entrega ya quedó registrada. Para continuar el tratamiento usa «Crear Reposición».'
+          : undefined,
+        emptyText: closed
+          ? 'Aún no hay entregas recientes.'
+          : 'Sin tarjetas en esta columna.',
         hasMore: Boolean(column && column.count > column.cards.length),
-        loadingMore: loadingColumn === key,
-        onLoadMore: () => void loadMore(key),
+        loadingMore: loadingColumn === lane,
+        onLoadMore: () => void loadMore(lane),
       }
     })
   }, [board.data, loadingColumn, pipeline])
 
-  if (!me || !ready) {
-    return (
-      <div className="grid gap-4" aria-busy="true">
-        <Skeleton className="h-9 w-72" />
-        <Skeleton className="h-20 w-full rounded-xl" />
-        <Skeleton className="h-96 w-full rounded-xl" />
-      </div>
-    )
-  }
+  if (!me || !ready) return null
 
   return (
     <div className="animate-in -mt-4 flex h-full min-h-0 flex-col">
@@ -516,12 +525,17 @@ export default function BoardPage() {
             label="Filtrar por fecha de venta"
             chipLabel="Venta"
             counts={presetCounts}
-            value={{ from: filters.expected_from, to: filters.expected_to }}
+            value={{
+              from: filters.expected_from,
+              to: filters.expected_to,
+              except: filters.expected_except,
+            }}
             onChange={(range) =>
               updateFilters({
                 ...filters,
                 expected_from: range.from,
                 expected_to: range.to,
+                expected_except: range.except,
               })
             }
           />
@@ -632,30 +646,7 @@ export default function BoardPage() {
             onSetStage={(card, stage) => void setStageFromTable(card, stage)}
             onOpenCard={(card) => navigate(`/pacientes/${card.patient.id}`)}
           />
-        ) : board.isLoading || !branchReady ? (
-          <div
-            className="flex gap-4 overflow-hidden"
-            role="status"
-            aria-busy="true"
-            aria-label="Cargando tablero…"
-          >
-            {Array.from({ length: 5 }).map((_, index) => (
-              <div
-                key={index}
-                className="border-border w-[min(85vw,300px)] shrink-0 rounded-xl border bg-white p-3 xl:w-auto xl:flex-1"
-              >
-                <Skeleton className="h-5 w-32" />
-                <Skeleton className="mt-2 h-3 w-24" />
-                {Array.from({ length: 3 }).map((__, cardIndex) => (
-                  <Skeleton
-                    key={cardIndex}
-                    className="mt-3 h-40 w-full rounded-xl"
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        ) : board.data &&
+        ) : board.isLoading || !branchReady || !pipeline ? null : board.data &&
           board.data.totals.open + board.data.totals.closed === 0 ? (
           <EmptyState
             title="El tablero está vacío"
@@ -669,7 +660,7 @@ export default function BoardPage() {
               `${card.patient.nombre}, ${card.medication.nombre}`
             }
             canDragItem={(card, columnKey) =>
-              canMove && columnKey !== 'closed' && isOpenCycle(card)
+              canMove && isOpenCycle(card) && columnKey !== 'closed'
             }
             onMove={handleMove}
             testIdPrefix="board"
@@ -705,14 +696,12 @@ export default function BoardPage() {
       {noticeCard && (
         <BoardNoticeDialog
           card={noticeCard.card}
-          keepStatus={noticeCard.afterMove}
           onClose={() => setNoticeCard(null)}
         />
       )}
       {closing && (
         <CycleCloseDialog
-          card={closing.card}
-          outcome={closing.outcome}
+          card={closing}
           onClose={() => setClosing(null)}
           onCompleted={async () => {
             await Promise.all([

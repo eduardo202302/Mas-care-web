@@ -12,7 +12,6 @@ import { ReportTable } from '../components/ReportTable'
 import { ReportErrorState } from '../components/ReportErrorState'
 import { ExportButton } from '../components/ExportButton'
 import { DefinitionHelp } from '../components/DefinitionHelp'
-import { Skeleton } from '@/components/ui/Skeleton'
 
 /**
  * No-response report: paginated patient/branch/attempts/last-notice/age/
@@ -31,7 +30,7 @@ export function NoResponseReport({ filters }: { filters: ReportFilters }) {
       ),
   })
 
-  if (query.isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
+  if (query.isLoading) return null
   if (query.isError) {
     return (
       <ReportErrorState

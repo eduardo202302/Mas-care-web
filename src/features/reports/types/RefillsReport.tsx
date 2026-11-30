@@ -12,7 +12,6 @@ import { ReportTable } from '../components/ReportTable'
 import { ReportErrorState } from '../components/ReportErrorState'
 import { ExportButton } from '../components/ExportButton'
 import { DefinitionHelp } from '../components/DefinitionHelp'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { BranchTag } from '@/components/BranchTag'
 
 const stockStatusLabels: Record<string, string> = {
@@ -44,7 +43,7 @@ export function RefillsReport({ filters }: { filters: ReportFilters }) {
     return data.horizons_days[0] ?? null
   }, [data, horizon])
 
-  if (query.isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
+  if (query.isLoading) return null
   if (query.isError) {
     return (
       <ReportErrorState

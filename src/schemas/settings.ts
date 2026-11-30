@@ -17,6 +17,11 @@ export const thresholdsSchema = z
       .int('Debe ser un número entero.')
       .min(0, 'No puede ser negativo.')
       .max(365, 'Máximo 365 días.'),
+    noticeLeadDays: z
+      .number({ error: 'Indica un número de días.' })
+      .int('Debe ser un número entero.')
+      .min(0, 'No puede ser negativo.')
+      .max(365, 'Máximo 365 días.'),
   })
   .refine((values) => values.dueSoonDays < values.upcomingDays, {
     message: '«Vence pronto» debe ser menor que «Próxima reposición».',
@@ -31,11 +36,6 @@ const timeOfDay = z
 
 export const noticeTimingSchema = z
   .object({
-    noticeLeadDays: z
-      .number({ error: 'Indica un número de días.' })
-      .int('Debe ser un número entero.')
-      .min(0, 'No puede ser negativo.')
-      .max(365, 'Máximo 365 días.'),
     retryAfterHours: z
       .number({ error: 'Indica un número de horas.' })
       .int('Debe ser un número entero.')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { BellOff } from 'lucide-react'
+import { BellOff, BellRing } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { FormActions } from '@/components/ui/FormActions'
@@ -122,8 +122,10 @@ export function PatientAutomationPanel({
     ['outbox'],
   ])
   return (
-    <section className="border-border rounded-xl border bg-white p-5">
-      <h2 className="text-petroleo mb-3 font-semibold">Avisos Automáticos</h2>
+    <ModalSection
+      icon={<BellRing className="size-4" />}
+      title="Avisos Automáticos"
+    >
       <p className="text-sm">
         {paused
           ? 'Pausados para este paciente.'
@@ -162,6 +164,6 @@ export function PatientAutomationPanel({
           }
         />
       )}
-    </section>
+    </ModalSection>
   )
 }

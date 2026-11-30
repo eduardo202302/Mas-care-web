@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, HeartPulse, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { TextAreaField } from '@/components/ui/TextAreaField'
@@ -13,6 +13,7 @@ import type { HealthConditionFormValues } from '@/schemas/healthCondition'
 import { ApiError, api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import {
+  ExistingPicker,
   PrincipalBadge,
   RelationActions,
   RelationList,
@@ -21,35 +22,22 @@ import {
 import { useConditionPicker, type PickerCondition } from './relationQueries'
 import type { components } from '@/lib/api-types'
 
-export type ConditionStatus =
-  components['schemas']['PatientConditionLink']['status']
 type ConditionLink = components['schemas']['PatientConditionLink'] & {
   condition: { id: string; name: string }
 }
 type ConditionLinkList = { data: ConditionLink[] }
 
-export const conditionStatusLabels: Record<ConditionStatus, string> = {
-  active: 'Activa',
-  controlled: 'Controlada',
-  resolved: 'Resuelta',
-}
-
 /** Contenido de una fila de condición (compartido por el panel real y el de alta). */
 export function ConditionRowContent({
   name,
   isPrimary,
-  status,
   diagnosedOn,
   notes,
-  onStatusChange,
 }: {
   name: string
   isPrimary: boolean
-  status: ConditionStatus
   diagnosedOn?: string | null
   notes?: string | null
-  /** Si se omite, el estado se muestra como texto (sin permiso de escritura). */
-  onStatusChange?: (status: ConditionStatus) => void
 }) {
   return (
     <>
@@ -57,37 +45,62 @@ export function ConditionRowContent({
         {name}
         {isPrimary && <PrincipalBadge />}
       </p>
-      <div className="mt-1 flex items-center gap-2">
-        {onStatusChange ? (
-          <Select
-            aria-label={`Estado de ${name}`}
-            value={status}
-            onChange={(event) =>
-              onStatusChange(event.target.value as ConditionStatus)
-            }
-            className="border-border h-7 rounded-md border bg-white px-1.5 text-xs"
-          >
-            {Object.entries(conditionStatusLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        ) : (
-          <span className="text-muted text-xs">
-            {conditionStatusLabels[status]}
-          </span>
-        )}
-        {diagnosedOn && (
-          <span className="text-muted text-xs">
-            Diagnosticada {diagnosedOn.slice(0, 10)}
-          </span>
-        )}
-      </div>
+      {diagnosedOn && (
+        <p className="text-muted mt-0.5 text-xs">
+          Diagnosticada {diagnosedOn.slice(0, 10)}
+        </p>
+      )}
       {notes && (
         <p className="text-muted mt-1 text-xs whitespace-pre-wrap">{notes}</p>
       )}
     </>
+  )
+}
+
+/** Alta de una condición de salud; avisa con la creada para seleccionarla. */
+export function CreateConditionDialog({
+  onCreated,
+  onClose,
+}: {
+  onCreated: (condition: components['schemas']['HealthCondition']) => void
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const createCondition = useMutation({
+    mutationFn: (values: HealthConditionFormValues) =>
+      api<components['schemas']['HealthCondition']>(
+        '/api/v1/health-conditions',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            name: values.name,
+            description: values.description || null,
+          }),
+        },
+      ),
+    onSuccess: async (condition) => {
+      await queryClient.invalidateQueries({ queryKey: ['health-conditions'] })
+      onCreated(condition)
+      onClose()
+    },
+  })
+  return (
+    <Dialog
+      {...createDialogHeader()}
+      title="Crear Condición de Salud"
+      icon={<HeartPulse className="size-5" />}
+      compactHeader
+      bodyClassName="pt-3"
+      onClose={onClose}
+    >
+      <HealthConditionForm
+        onSave={(values) =>
+          createCondition.mutateAsync(values).then(() => undefined)
+        }
+        onCancel={onClose}
+        submitting={createCondition.isPending}
+      />
+    </Dialog>
   )
 }
 
@@ -116,7 +129,6 @@ export function AddConditionDialog({
   onSubmit: (
     condition: PickerCondition,
     values: {
-      status: ConditionStatus
       diagnosedOn: string
       notes: string
       isPrimary: boolean
@@ -124,33 +136,12 @@ export function AddConditionDialog({
   ) => void
   onClose: () => void
 }) {
-  const queryClient = useQueryClient()
   const canWriteConditions = useCan('health-conditions:write')
   const [conditionFormOpen, setConditionFormOpen] = useState(false)
   const [healthConditionId, setHealthConditionId] = useState('')
-  const [status, setStatus] = useState<ConditionStatus>('active')
   const [diagnosedOn, setDiagnosedOn] = useState('')
   const [notes, setNotes] = useState('')
   const conditionOptions = useConditionPicker()
-
-  const createCondition = useMutation({
-    mutationFn: (values: HealthConditionFormValues) =>
-      api<components['schemas']['HealthCondition']>(
-        '/api/v1/health-conditions',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            name: values.name,
-            description: values.description || null,
-          }),
-        },
-      ),
-    onSuccess: async (condition) => {
-      await queryClient.invalidateQueries({ queryKey: ['health-conditions'] })
-      setConditionFormOpen(false)
-      setHealthConditionId(condition.id)
-    },
-  })
 
   const hasPrimary = primaryName !== null
   const availableConditions = (conditionOptions.data?.data ?? []).filter(
@@ -176,7 +167,6 @@ export function AddConditionDialog({
             )
             if (!condition) return
             onSubmit(condition, {
-              status,
               diagnosedOn,
               notes: notes.trim(),
               isPrimary: !hasPrimary,
@@ -248,28 +238,6 @@ export function AddConditionDialog({
                   </p>
                 )}
             </div>
-            <div className="grid gap-1.5">
-              <label
-                htmlFor="condition-status"
-                className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']"
-              >
-                Estado
-              </label>
-              <Select
-                id="condition-status"
-                value={status}
-                onChange={(event) =>
-                  setStatus(event.target.value as ConditionStatus)
-                }
-                className="border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2"
-              >
-                {Object.entries(conditionStatusLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
           </ModalSection>
           <ModalSection
             icon={<CalendarDays className="size-4" />}
@@ -327,21 +295,10 @@ export function AddConditionDialog({
         </form>
       </Dialog>
       {conditionFormOpen && (
-        <Dialog
-          title="Crear Condición de Salud"
-          icon={<HeartPulse className="size-5" />}
-          compactHeader
-          bodyClassName="pt-3"
+        <CreateConditionDialog
+          onCreated={(condition) => setHealthConditionId(condition.id)}
           onClose={() => setConditionFormOpen(false)}
-        >
-          <HealthConditionForm
-            onSave={(values) =>
-              createCondition.mutateAsync(values).then(() => undefined)
-            }
-            onCancel={() => setConditionFormOpen(false)}
-            submitting={createCondition.isPending}
-          />
-        </Dialog>
+        />
       )}
     </>
   )
@@ -352,14 +309,21 @@ export function PatientConditionsPanel({
   patientId,
   addOpen,
   onCloseAdd,
+  onChanged,
+  inline = false,
 }: {
   patientId: string
+  /** Selector de condiciones existentes en la card; "Agregar" abre el alta de condición. */
+  inline?: boolean
   /** El botón `+` del encabezado de la card controla este estado. */
   addOpen: boolean
   onCloseAdd: () => void
+  /** Se llama tras agregar, quitar o cambiar la principal. */
+  onChanged?: () => void
 }) {
   const canWrite = useCan('patients:write')
   const queryClient = useQueryClient()
+  const picker = useConditionPicker(inline)
 
   const links = useQuery({
     queryKey: ['patients', patientId, 'conditions'],
@@ -371,6 +335,7 @@ export function PatientConditionsPanel({
   })
 
   function invalidate() {
+    onChanged?.()
     return queryClient.invalidateQueries({
       queryKey: ['patients', patientId, 'conditions'],
     })
@@ -378,7 +343,6 @@ export function PatientConditionsPanel({
   const add = useMutation({
     mutationFn: (body: {
       healthConditionId: string
-      status: ConditionStatus
       diagnosedOn: string
       notes: string
       isPrimary: boolean
@@ -407,20 +371,6 @@ export function PatientConditionsPanel({
       ),
     onSuccess: invalidate,
   })
-  const setConditionStatus = useMutation({
-    mutationFn: ({
-      conditionId,
-      nextStatus,
-    }: {
-      conditionId: string
-      nextStatus: ConditionStatus
-    }) =>
-      api<ConditionLink>(
-        `/api/v1/patients/${encodeURIComponent(patientId)}/conditions/${encodeURIComponent(conditionId)}`,
-        { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) },
-      ),
-    onSuccess: invalidate,
-  })
   const remove = useMutation({
     mutationFn: (conditionId: string) =>
       api<ConditionLink>(
@@ -432,9 +382,40 @@ export function PatientConditionsPanel({
 
   const items = links.data?.data ?? []
   const primaryLink = items.find((link) => link.isPrimary)
+  const linkedIds = new Set(items.map((link) => link.healthConditionId))
+  const pickerOptions = (picker.data?.data ?? [])
+    .filter((condition) => !linkedIds.has(condition.id))
+    .map((condition) => ({ id: condition.id, label: condition.name }))
+  const linkCondition = (healthConditionId: string) =>
+    add.mutate({
+      healthConditionId,
+      diagnosedOn: '',
+      notes: '',
+      isPrimary: !primaryLink,
+    })
 
   return (
     <>
+      {inline && canWrite && (
+        <div className="mb-2">
+          <ExistingPicker
+            label="Condición existente"
+            placeholder="Selecciona una condición existente"
+            emptyText="No hay condiciones disponibles"
+            options={pickerOptions}
+            loading={picker.isPending}
+            failed={picker.isError}
+            onPick={linkCondition}
+          />
+          {add.isError && (
+            <p role="alert" className="mt-1 text-xs text-red-700">
+              {add.error instanceof ApiError
+                ? add.error.message
+                : 'No pudimos registrar la condición.'}
+            </p>
+          )}
+        </div>
+      )}
       {links.isLoading ? (
         <p className="text-muted text-sm">Cargando condiciones…</p>
       ) : links.isError ? (
@@ -443,7 +424,7 @@ export function PatientConditionsPanel({
           {links.error instanceof Error ? links.error.message : ''}
         </p>
       ) : items.length ? (
-        <RelationList>
+        <RelationList scroll={inline}>
           {items.map((link) => (
             <RelationRow
               key={link.id}
@@ -463,18 +444,8 @@ export function PatientConditionsPanel({
               <ConditionRowContent
                 name={link.condition.name}
                 isPrimary={link.isPrimary}
-                status={link.status}
                 diagnosedOn={link.diagnosedOn}
                 notes={link.notes}
-                onStatusChange={
-                  canWrite
-                    ? (nextStatus) =>
-                        setConditionStatus.mutate({
-                          conditionId: link.healthConditionId,
-                          nextStatus,
-                        })
-                    : undefined
-                }
               />
             </RelationRow>
           ))}
@@ -482,7 +453,16 @@ export function PatientConditionsPanel({
       ) : (
         <p className="text-muted text-sm">Sin condiciones registradas.</p>
       )}
-      {addOpen && (
+      {addOpen && inline && (
+        // El diálogo cuelga del formulario del paciente: su submit no debe subir a él.
+        <div onSubmit={(event) => event.stopPropagation()}>
+          <CreateConditionDialog
+            onCreated={(condition) => linkCondition(condition.id)}
+            onClose={onCloseAdd}
+          />
+        </div>
+      )}
+      {addOpen && !inline && (
         <AddConditionDialog
           excludeIds={new Set(items.map((link) => link.healthConditionId))}
           primaryName={primaryLink?.condition.name ?? null}

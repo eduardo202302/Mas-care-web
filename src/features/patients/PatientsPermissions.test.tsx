@@ -78,6 +78,9 @@ function mockReadOnlyApi() {
     presentation: 'Caja de tabletas',
     doseUnit: 'tableta',
     unitsPerPackage: 30,
+    presentations: ['Caja de tabletas'],
+    doseUnits: ['tableta'],
+    unitsPerPackageOptions: [30],
     archivedAt: null,
   } satisfies components['schemas']['Medication']
   vi.stubGlobal(
@@ -121,7 +124,7 @@ describe('permisos de lectura', () => {
       </MemoryRouter>,
     )
     await waitFor(() =>
-      expect(screen.getByText('Paciente de lectura')).toBeInTheDocument(),
+      expect(screen.getByText(/Paciente de lectura/)).toBeInTheDocument(),
     )
     expect(
       screen.queryByRole('button', { name: 'Crear paciente' }),
@@ -138,7 +141,7 @@ describe('permisos de lectura', () => {
       </MemoryRouter>,
     )
     await waitFor(() =>
-      expect(screen.getByText('Paciente de lectura')).toBeInTheDocument(),
+      expect(screen.getByText(/Paciente de lectura/)).toBeInTheDocument(),
     )
     expect(
       screen.queryByRole('button', { name: 'Editar' }),

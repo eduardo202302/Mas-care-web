@@ -5,5 +5,6 @@ export const statusLabels = [
   'Retiro pendiente',
   'Vencido',
   'Receta por renovar',
+  'Pausado',
 ] as const
 export type StatusLabel = (typeof statusLabels)[number]

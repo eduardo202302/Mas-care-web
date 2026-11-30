@@ -1,16 +1,16 @@
-import { Select } from '@/components/ui/Select'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { FieldPath } from 'react-hook-form'
-import { ChevronDown, Pill, Plus, Printer } from 'lucide-react'
+import { Pill, Plus, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { FormFields, FormFooter } from '@/components/ui/FormMode'
 import { useStatusDraftChanged } from '@/components/ui/StatusDraft'
 import { authClient } from '@/lib/auth-client'
 import { printTable } from '@/lib/print-table'
 import { ModalSection } from '@/components/ui/ModalSection'
+import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
 import { ApiError } from '@/lib/http'
 import {
@@ -18,6 +18,7 @@ import {
   listMedicationAttachments,
 } from '@/lib/medication-attachments'
 import type { components } from '@/lib/api-types'
+import type { MedicationOption } from '@/schemas/medication'
 import {
   medicationSchema,
   type MedicationFormValues,
@@ -27,8 +28,11 @@ import {
   type StagedAttachment,
 } from './MedicationAttachments'
 import { MedicationPhotoViewer } from './MedicationPhotoViewer'
-import { DoseUnitsDialog } from './DoseUnitsDialog'
-import { useDoseUnits } from './useDoseUnits'
+import {
+  MedicationOptionsDialog,
+  MedicationOptionTable,
+} from './MedicationOptions'
+import { medicationOptionRows } from '@/lib/treatments'
 
 export function MedicationForm({
   readOnly = false,
@@ -51,10 +55,6 @@ export function MedicationForm({
   onEdit?: () => void
 }) {
   const [staged, setStaged] = useState<StagedAttachment[]>([])
-  const [unitsDialogOpen, setUnitsDialogOpen] = useState(false)
-  const [pendingUnit, setPendingUnit] = useState<string | null>(null)
-  const doseUnits = useDoseUnits()
-  const unitOptions = doseUnits.data ?? []
   const statusChanged = useStatusDraftChanged()
   const activeOrganization = authClient.useActiveOrganization()
   const organizations = authClient.useListOrganizations()
@@ -72,6 +72,7 @@ export function MedicationForm({
     handleSubmit,
     getValues,
     setValue,
+    watch,
     setError,
     formState: { errors, isDirty },
   } = useForm<MedicationFormValues>({
@@ -81,32 +82,20 @@ export function MedicationForm({
           brandName: medication.brandName ?? '',
           genericName: medication.genericName ?? '',
           activeIngredient: medication.activeIngredient ?? '',
-          presentation: medication.presentation,
-          doseUnit: medication.doseUnit,
-          unitsPerPackage: Number(medication.unitsPerPackage) || 1,
+          options: medicationOptionRows(medication),
         }
       : {
           brandName: '',
           genericName: '',
           activeIngredient: '',
-          presentation: '',
-          doseUnit: '',
-          unitsPerPackage: undefined,
+          options: [],
         },
   })
 
-  // La unidad que se acaba de crear (o renombrar) en el diálogo se selecciona
-  // aquí, pero solo cuando ya es una opción del <Select>: un valor que aún no
-  // existe como opción el navegador lo ignora.
-  useEffect(() => {
-    if (!pendingUnit || !unitOptions.some((unit) => unit.name === pendingUnit))
-      return
-    setValue('doseUnit', pendingUnit, {
-      shouldDirty: true,
-      shouldValidate: true,
-    })
-    setPendingUnit(null)
-  }, [pendingUnit, unitOptions, setValue])
+  const options = watch('options')
+  const [optionsDialogOpen, setOptionsDialogOpen] = useState(false)
+  const changeOptions = (next: MedicationOption[]) =>
+    setValue('options', next, { shouldDirty: true, shouldValidate: true })
 
   async function printMedication() {
     const values = getValues()
@@ -147,11 +136,9 @@ export function MedicationForm({
           values.brandName ?? '',
           values.genericName ?? '',
           values.activeIngredient ?? '',
-          values.presentation ?? '',
-          values.doseUnit ?? '',
-          Number.isFinite(values.unitsPerPackage)
-            ? String(values.unitsPerPackage)
-            : '',
+          values.options.map((option) => option.presentation).join(', '),
+          values.options.map((option) => option.doseUnit).join(', '),
+          values.options.map((option) => option.unitsPerPackage).join(', '),
         ],
       ],
     })
@@ -191,6 +178,8 @@ export function MedicationForm({
       <form noValidate onSubmit={handleSubmit(submit)} className="grid gap-5">
         <FormFields readOnly={readOnly}>
           <ModalSection
+            collapsible
+            defaultCollapsed={false}
             icon={<Pill className="size-4" />}
             title="Identificación"
           >
@@ -206,7 +195,7 @@ export function MedicationForm({
                 {...register('genericName')}
                 error={errors.genericName?.message}
               />
-              <TextField
+              <TextAreaField
                 label="Principio Activo"
                 {...register('activeIngredient')}
                 error={errors.activeIngredient?.message}
@@ -226,78 +215,31 @@ export function MedicationForm({
           </ModalSection>
 
           <ModalSection
+            collapsible
+            defaultCollapsed={false}
             icon={<Pill className="size-4" />}
-            title="Presentación Y Dosis"
+            title="Presentación y Dosis"
+            action={
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-8 px-2"
+                aria-label="Agregar presentaciones y dosis"
+                title="Crear o seleccionar presentaciones, unidades de dosis y unidades por envase"
+                onClick={() => setOptionsDialogOpen(true)}
+              >
+                <Plus className="size-4" />
+              </Button>
+            }
           >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextField
-                label="Presentación"
-                required
-                placeholder="Caja con tabletas"
-                {...register('presentation')}
-                error={errors.presentation?.message}
-              />
-              <div className="grid content-start gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <label
-                    htmlFor="dose-unit"
-                    className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']"
-                  >
-                    Unidad de Dosis
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Administrar unidades de dosis"
-                    title="Crear o administrar unidades de dosis"
-                    onClick={() => setUnitsDialogOpen(true)}
-                    className="text-petroleo hover:bg-modulos focus-visible:ring-tealmax flex size-6 items-center justify-center rounded-md transition focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
-                  >
-                    <Plus className="size-4" />
-                  </button>
-                </div>
-                <div className="relative">
-                  <Select
-                    id="dose-unit"
-                    aria-invalid={Boolean(errors.doseUnit)}
-                    {...register('doseUnit')}
-                    className="border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full appearance-none rounded-lg border bg-white px-3 pr-9 text-sm transition outline-none focus:ring-2 aria-[invalid=true]:border-red-400"
-                  >
-                    <option value="">Selecciona una unidad</option>
-                    {medication?.doseUnit &&
-                      !unitOptions.some(
-                        (unit) => unit.name === medication.doseUnit,
-                      ) && (
-                        <option value={medication.doseUnit}>
-                          {medication.doseUnit}
-                        </option>
-                      )}
-                    {unitOptions.map((unit) => (
-                      <option key={unit.id} value={unit.name}>
-                        {unit.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <ChevronDown
-                    className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
-                    aria-hidden="true"
-                  />
-                </div>
-                {errors.doseUnit?.message && (
-                  <p className="text-xs text-red-700">
-                    {errors.doseUnit.message}
-                  </p>
-                )}
-              </div>
-              <TextField
-                label="Unidades por Envase"
-                type="number"
-                min="0.01"
-                step="any"
-                required
-                {...register('unitsPerPackage', { valueAsNumber: true })}
-                error={errors.unitsPerPackage?.message}
-              />
-            </div>
+            <MedicationOptionTable
+              options={options}
+              readOnly={readOnly}
+              error={errors.options?.message ?? errors.options?.root?.message}
+              onRemove={(index) =>
+                changeOptions(options.filter((_, i) => i !== index))
+              }
+            />
           </ModalSection>
 
           {errors.root?.server?.message && (
@@ -334,14 +276,12 @@ export function MedicationForm({
           submitLabel={medication ? 'Guardar Cambios' : 'Crear Medicamento'}
         />
       </form>
-      {unitsDialogOpen && (
-        <DoseUnitsDialog
-          units={unitOptions}
-          onCreated={setPendingUnit}
-          onRenamed={(from, to) => {
-            if (getValues('doseUnit') === from) setPendingUnit(to)
-          }}
-          onClose={() => setUnitsDialogOpen(false)}
+      {optionsDialogOpen && (
+        <MedicationOptionsDialog
+          options={options}
+          medicationName={watch('brandName')}
+          onSave={changeOptions}
+          onClose={() => setOptionsDialogOpen(false)}
         />
       )}
     </>

@@ -56,7 +56,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div
-        className="pointer-events-none fixed inset-x-3 bottom-3 z-[70] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-5 sm:bottom-5"
+        className="pointer-events-none fixed inset-x-3 top-3 z-[70] flex flex-col items-end gap-2 sm:inset-x-auto sm:top-5 sm:right-5"
         aria-live="polite"
         aria-atomic="false"
       >
@@ -67,11 +67,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={item.id}
               role={item.tone === 'error' ? 'alert' : 'status'}
               className={cn(
-                'pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg',
+                'pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border px-5 py-4 text-base font-semibold shadow-lg',
                 toneStyles[item.tone],
               )}
             >
-              <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
               {item.message}
             </p>
           )

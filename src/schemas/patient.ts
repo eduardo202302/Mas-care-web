@@ -24,6 +24,35 @@ export const todayISO = () => {
   return `${now.getFullYear()}-${month}-${day}`
 }
 
+/** Edad cumplida hoy a partir de una fecha YYYY-MM-DD; null si la fecha no es válida. */
+export function ageFromBirthDate(birthDate: string | undefined): number | null {
+  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null
+  const [by = 0, bm = 0, bd = 0] = birthDate.split('-').map(Number)
+  const [ty = 0, tm = 0, td = 0] = todayISO().split('-').map(Number)
+  return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0)
+}
+
+/** «5 años 3 meses» hasta los 9 años; desde los 10 solo «12 años». Vacío si la fecha no es válida. */
+export function formatAgeLabel(birthDate: string | undefined): string {
+  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return ''
+  const [by = 0, bm = 0, bd = 0] = birthDate.split('-').map(Number)
+  const [ty = 0, tm = 0, td = 0] = todayISO().split('-').map(Number)
+  let months = (ty - by) * 12 + (tm - bm) - (td < bd ? 1 : 0)
+  if (months < 0) return ''
+  const years = Math.floor(months / 12)
+  months -= years * 12
+  const yearsText = years === 1 ? '1 año' : `${years} años`
+  if (years >= 10) return yearsText
+  const monthsText = months === 1 ? '1 mes' : `${months} meses`
+  if (years === 0) return monthsText
+  return months === 0 ? yearsText : `${yearsText} ${monthsText}`
+}
+
+export const isAdultBirthDate = (birthDate: string | undefined) => {
+  const age = ageFromBirthDate(birthDate)
+  return age !== null && age >= 18
+}
+
 const documentRule = (value: string) => value === '' || isValidDocument(value)
 
 const birthDateRule = (value: string) =>
@@ -59,6 +88,7 @@ export const patientSchema = z.object({
   sector: z.string().max(120).optional(),
   latitude: optionalDecimal(-90, 90),
   longitude: optionalDecimal(-180, 180),
+  zone: z.string().max(120).optional(),
   preferredChannel: z.enum(['whatsapp', 'call', 'sms', 'telegram']),
   careNotes: z.string().max(2000).optional(),
   responsibleUserId: z.string().optional(),
@@ -69,8 +99,17 @@ export type PatientFormValues = z.infer<typeof patientSchema>
 
 const REQUIRED = 'Campo requerido.'
 
-/** Alta de paciente: documento y WhatsApp son obligatorios; fecha de nacimiento, correo y ubicación son opcionales. */
-export const patientCreateSchema = patientSchema.extend({
-  documentId: documentField.refine((v) => v.length > 0, REQUIRED),
-  phone: phoneField.refine((v) => v.length > 0, REQUIRED),
-})
+/** Alta de paciente: fecha de nacimiento y WhatsApp son obligatorios; la cédula o pasaporte solo desde los 18 años. */
+export const patientCreateSchema = patientSchema
+  .extend({
+    birthDate: birthDateField.refine((v) => v.length > 0, REQUIRED),
+    phone: phoneField.refine((v) => v.length > 0, REQUIRED),
+  })
+  .superRefine((value, ctx) => {
+    if (isAdultBirthDate(value.birthDate) && !value.documentId?.trim())
+      ctx.addIssue({
+        code: 'custom',
+        path: ['documentId'],
+        message: REQUIRED,
+      })
+  })

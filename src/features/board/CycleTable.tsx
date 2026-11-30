@@ -6,7 +6,6 @@ import { BranchTag } from '@/components/BranchTag'
 import { StatusChip } from '@/components/StatusChip'
 import { EmptyState } from '@/components/EmptyState'
 import { Pagination } from '@/components/Pagination'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { formatCustomValue, useCustomProperties } from '@/lib/custom-properties'
@@ -28,6 +27,7 @@ import {
   type TableFilters,
 } from '@/lib/cycle-table'
 import { derivedStatusLabel, formatDate } from '@/lib/treatments'
+import { formatDateTime12h } from '@/lib/operations'
 import { cn } from '@/lib/cn'
 import { compareValues } from '@/lib/table-sort'
 import {
@@ -145,8 +145,12 @@ export function CycleTable({
         return Number(card.numeric_id)
       case 'branch':
         return card.branch.nombre
+      case 'responsible':
+        return card.responsible?.nombre ?? ''
       case 'delivered_on':
         return card.closed_at ?? ''
+      case 'created_by':
+        return card.created_by?.nombre ?? 'Sistema'
       default: {
         const property = properties.find((item) => `custom:${item.key}` === key)
         if (!property) return ''
@@ -194,7 +198,9 @@ export function CycleTable({
 
   const cell = (key: string, card: BoardCard): ReactNode => {
     const open = isOpenCycle(card)
-    const derived = derivedStatusLabel(card.derived_status)
+    const paused =
+      (card as { treatment_status?: string }).treatment_status === 'paused'
+    const derived = paused ? 'Pausado' : derivedStatusLabel(card.derived_status)
     switch (key) {
       case 'patient':
         return (
@@ -215,7 +221,7 @@ export function CycleTable({
         )
       case 'status': {
         // El estado de una reposición abierta es su etapa en la configuración
-        // del tablero; las cerradas conservan "Entregado" / "No retirado".
+        // del tablero; las cerradas muestran "Entregado Cliente".
         const stage = pipeline
           ? effectiveStage(
               pipeline,
@@ -270,7 +276,7 @@ export function CycleTable({
         )
       }
       case 'created_at':
-        return card.created_at ? formatDate(localDateOnly(card.created_at)) : ''
+        return card.created_at ? formatDateTime12h(card.created_at) : ''
       case 'expected_on':
         return formatDate(card.expected_on)
       case 'delivered_on':
@@ -292,6 +298,10 @@ export function CycleTable({
             labelColor={card.branch.label_color}
           />
         )
+      case 'responsible':
+        return <span>{card.responsible?.nombre ?? ''}</span>
+      case 'created_by':
+        return <span>{card.created_by?.nombre ?? 'Sistema'}</span>
       default: {
         const property = properties.find((item) => `custom:${item.key}` === key)
         if (!property) return null
@@ -349,7 +359,7 @@ export function CycleTable({
   }
   const stagePill = (selectedOption: boolean) =>
     cn(
-      'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition',
+      'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition',
       selectedOption
         ? 'border-tealmax bg-tealmax text-white'
         : 'border-border text-ink hover:bg-surface bg-white',
@@ -360,7 +370,7 @@ export function CycleTable({
       <div
         role="group"
         aria-label="Filtrar por estado"
-        className="mb-3 flex shrink-0 flex-wrap items-center gap-1.5"
+        className="app-scroll mb-3 flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto"
       >
         <button
           type="button"
@@ -402,18 +412,12 @@ export function CycleTable({
         aria-label="Vista tabla de ciclos"
         className="border-border flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-white"
       >
-        {table.isLoading ? (
-          <div className="grid gap-3 p-5" aria-busy="true">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <Skeleton key={index} className="h-10 w-full" />
-            ))}
-          </div>
-        ) : table.isError ? (
-          <p role="alert" className="p-5 text-sm text-red-700">
+        {table.isLoading ? null : table.isError ? (
+          <p role="alert" className="min-h-0 flex-1 p-5 text-sm text-red-700">
             No pudimos cargar la tabla. {table.error.message}
           </p>
         ) : cards.length === 0 ? (
-          <div className="p-5">
+          <div className="min-h-0 flex-1 p-5">
             <EmptyState
               title="Sin ciclos para estos filtros"
               description="Prueba con otra sucursal, fecha o estado."

@@ -18,16 +18,14 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
   StatusDraftProvider,
   useStatusDraft,
 } from '@/components/ui/StatusDraft'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { InfoFact } from '@/components/ui/InfoCard'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import { authClient } from '@/lib/auth-client'
 import { formatPhone } from '@/lib/phone'
@@ -35,6 +33,7 @@ import { useAccessibleBranches, useCan } from '@/lib/permissions'
 import { useUiStore } from '@/stores/ui-store'
 import type { components, paths } from '@/lib/api-types'
 import type { CompanyFormValues } from '@/schemas/company'
+import { parseSchedule } from '@/schemas/schedule'
 import type { PatientFormValues } from '@/schemas/patient'
 import { PatientForm } from '@/features/patients/PatientForm'
 import {
@@ -384,13 +383,7 @@ export default function CompanyDetailPage() {
     },
   })
 
-  if (company.isLoading)
-    return (
-      <div className="grid gap-4">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    )
+  if (company.isLoading) return null
   if (company.isError || !company.data)
     return (
       <div>
@@ -604,13 +597,13 @@ export default function CompanyDetailPage() {
 
       {addingPatient && (
         <Dialog
+          {...createDialogHeader()}
           title="Crear Paciente"
-          description="Registra sus datos de contacto y atención."
           icon={<UserRound className="size-5" />}
           compactHeader
           bodyClassName="pt-3"
           onClose={closeAddPatient}
-          size="lg"
+          size="2xl"
         >
           <PatientForm
             branches={accessibleBranches}
@@ -628,8 +621,10 @@ export default function CompanyDetailPage() {
       {editing && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
-            title={editTitle('compañía', record?.name)}
-            description="Actualiza los datos de la compañía."
+            title="Editar Compañía"
+            titleAside={
+              record ? `${record.name} - ${record.numericId}` : undefined
+            }
             icon={<Building2 className="size-5" />}
             compactHeader
             bodyClassName="pt-3"
@@ -669,6 +664,9 @@ export default function CompanyDetailPage() {
                 description: record.description ?? '',
                 linkedinUrl: record.linkedinUrl ?? '',
                 googleMapsApiKey: record.googleMapsApiKey ?? '',
+                businessHours: parseSchedule(
+                  (record as { businessHours?: unknown }).businessHours,
+                ),
               }}
               linkToken={record.linkToken}
               onSave={async (values) => {

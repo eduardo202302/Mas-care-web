@@ -9,7 +9,7 @@ import { TextField } from '@/components/ui/TextField'
 import { api } from '@/lib/http'
 import { CustomPropertyFilter } from '@/components/CustomFields'
 import { usePipeline } from '@/lib/pipeline'
-import { useMe } from '@/lib/permissions'
+import { useCan, useMe } from '@/lib/permissions'
 import type { BoardFilters } from '@/lib/board'
 import {
   cycleColumns,
@@ -553,6 +553,7 @@ export function BatchBar({
   onDone: () => void
 }) {
   const queryClient = useQueryClient()
+  const canChangeResponsible = useCan('treatments:change-responsible')
   const [action, setAction] = useState<BatchAction | null>(null)
   const [user, setUser] = useState('')
   const [stage, setStage] = useState('notified')
@@ -605,17 +606,19 @@ export function BatchBar({
       aria-label="Acciones por lote"
     >
       <span className="text-sm font-semibold">{ids.length} seleccionados</span>
-      {(Object.keys(actionLabels) as BatchAction[]).map((key) => (
-        <Button
-          key={key}
-          type="button"
-          className="h-9"
-          disabled={ids.length === 0}
-          onClick={() => setAction(key)}
-        >
-          {actionLabels[key]}
-        </Button>
-      ))}
+      {(Object.keys(actionLabels) as BatchAction[])
+        .filter((key) => key !== 'assign_responsible' || canChangeResponsible)
+        .map((key) => (
+          <Button
+            key={key}
+            type="button"
+            className="h-9"
+            disabled={ids.length === 0}
+            onClick={() => setAction(key)}
+          >
+            {actionLabels[key]}
+          </Button>
+        ))}
       {action && (
         <Dialog
           title={`${actionLabels[action]} (${ids.length})`}
@@ -645,7 +648,7 @@ export function BatchBar({
                 value={stage}
                 onChange={(e) => setStage(e.target.value)}
               >
-                <option value="to_notify">Creado</option>
+                <option value="to_notify">Pendiente</option>
                 <option value="notified">Avisado</option>
                 <option value="confirmed">Confirmado</option>
                 <option value="prepared">Preparado</option>

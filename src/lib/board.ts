@@ -45,20 +45,20 @@ export const boardColumns: readonly BoardColumnKey[] = [
 ]
 
 export const boardColumnLabels: Record<BoardColumnKey, string> = {
-  to_notify: 'Creado',
+  to_notify: 'Pendiente',
   notified: 'Avisado',
   confirmed: 'Confirmado',
   prepared: 'Preparado',
-  closed: 'Entregado / No retirado',
+  closed: 'Entregado Cliente',
 }
 
 export const cycleStatusLabels: Record<CycleStatus, string> = {
-  to_notify: 'Creado',
+  to_notify: 'Pendiente',
   notified: 'Avisado',
   confirmed: 'Confirmado',
   prepared: 'Preparado',
-  delivered: 'Entregado',
-  not_picked_up: 'No retirado',
+  delivered: 'Entregado Cliente',
+  not_picked_up: 'Cerrado',
   cancelled: 'Cancelado',
 }
 
@@ -105,6 +105,7 @@ export type BoardFilters = {
   q?: string
   expected_from?: string
   expected_to?: string
+  expected_except?: string
   created_from?: string
   created_to?: string
   closed_from?: string
@@ -121,6 +122,7 @@ const filterKeys = [
   'q',
   'expected_from',
   'expected_to',
+  'expected_except',
   'created_from',
   'created_to',
   'closed_from',
@@ -162,15 +164,10 @@ export function boardFiltersToSearch(
 
 const pad2 = (value: number) => String(value).padStart(2, '0')
 
-/** Todo hasta ayer (calendario local): sin fecha de inicio, termina el día anterior a hoy (YYYY-MM-DD). */
+/** Filtro "Ayer": todo menos hoy (calendario local); `except` es el día de hoy (YYYY-MM-DD). */
 export function yesterdayRange(now: Date = new Date()) {
-  const yesterday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() - 1,
-  )
   return {
-    to: `${yesterday.getFullYear()}-${pad2(yesterday.getMonth() + 1)}-${pad2(yesterday.getDate())}`,
+    except: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`,
   }
 }
 

@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
 import { DataTable } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
 import { PAGE_ROWS } from '@/lib/paging'
 
 /**
  * Generic paginated table for report detail rows. Thin wrapper over the
- * existing DataTable/Pagination/TableSkeleton primitives so every report's
+ * existing DataTable/Pagination primitives so every report's
  * paginated list (overdue detail, no-response, refills) looks and behaves
  * the same.
  */
@@ -35,7 +34,7 @@ export function ReportTable({
   emptyTitle?: string
   emptyDescription?: string
 }) {
-  if (loading) return <TableSkeleton columns={columns.length} />
+  if (loading) return null
   return (
     <DataTable
       columns={columns}

@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { SectionNumberContext } from './section-number'
 
 type SectionsContextValue = { count: number; register: () => () => void }
 const SectionsContext = createContext<SectionsContextValue | null>(null)
@@ -29,7 +30,9 @@ export function DialogSections({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ count, register }), [count, register])
   return (
     <SectionsContext.Provider value={value}>
-      {children}
+      <SectionNumberContext.Provider value={null}>
+        {children}
+      </SectionNumberContext.Provider>
     </SectionsContext.Provider>
   )
 }
@@ -63,6 +66,7 @@ export function ModalSection({
   forceOpen?: boolean
 }) {
   const sections = useContext(SectionsContext)
+  const number = useContext(SectionNumberContext)
   const register = sections?.register
   useLayoutEffect(() => register?.(), [register])
   const canCollapse = collapsible ?? (sections ? sections.count >= 2 : false)
@@ -90,7 +94,7 @@ export function ModalSection({
 
   // Inside a dialog the first section of each group starts expanded.
   useLayoutEffect(() => {
-    if (!sections) return
+    if (!sections || defaultCollapsed) return
     const root = rootRef.current
     if (
       root?.parentElement?.querySelector(':scope > [data-modal-section]') ===
@@ -105,68 +109,79 @@ export function ModalSection({
       setCollapsed(false)
   })
 
+  const numberBadge =
+    number !== null ? (
+      <span className="section-number bg-cuidado flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white">
+        {number}
+      </span>
+    ) : null
+
   return (
-    <div
-      ref={rootRef}
-      data-modal-section
-      className={cn(
-        'border-border overflow-hidden rounded-xl border',
-        className,
-      )}
-    >
-      <div className="bg-modulos print-card-header flex items-center gap-2 px-4 py-2.5">
-        {canCollapse ? (
-          <div
-            {...toggleProps}
-            className="flex cursor-pointer items-center gap-2 text-left"
-          >
-            <span className="text-cuidado">{icon}</span>
-            <h3 className="text-petroleo text-sm font-semibold">{title}</h3>
-          </div>
-        ) : (
-          <>
-            <span className="text-cuidado">{icon}</span>
-            <h3 className="text-petroleo text-sm font-semibold">{title}</h3>
-          </>
-        )}
-        {action && (
-          <div
-            className="ml-2 flex shrink-0 items-center gap-1"
-            onClickCapture={() => setCollapsed(false)}
-          >
-            {action}
-          </div>
-        )}
-        {canCollapse && (
-          <div
-            {...toggleProps}
-            aria-label={open ? 'Contraer sección' : 'Expandir sección'}
-            className="text-petroleo ml-auto cursor-pointer rounded p-1 hover:bg-white/60"
-          >
-            <ChevronDown
-              className={cn(
-                'size-4 transition-transform',
-                !open && '-rotate-90',
-              )}
-            />
-          </div>
-        )}
-      </div>
+    <SectionNumberContext.Provider value={null}>
       <div
-        ref={bodyRef}
-        onInvalid={(event) => {
-          if (open) return
-          setCollapsed(false)
-          const field = event.target as HTMLInputElement
-          requestAnimationFrame(() => field.reportValidity?.())
-        }}
+        ref={rootRef}
+        data-modal-section
         className={cn(
-          'bg-surface grid gap-3 p-4',
-          !open && 'hidden print:grid',
+          'border-border overflow-hidden rounded-xl border',
+          className,
         )}
       >
-        {children}
+        <div className="bg-modulos print-card-header flex items-center gap-2 px-4 py-2.5">
+          {canCollapse ? (
+            <div
+              {...toggleProps}
+              className="flex cursor-pointer items-center gap-2 text-left"
+            >
+              {numberBadge}
+              <span className="text-cuidado">{icon}</span>
+              <h3 className="text-petroleo text-sm font-semibold">{title}</h3>
+            </div>
+          ) : (
+            <>
+              {numberBadge}
+              <span className="text-cuidado">{icon}</span>
+              <h3 className="text-petroleo text-sm font-semibold">{title}</h3>
+            </>
+          )}
+          {action && (
+            <div
+              className="ml-2 flex shrink-0 items-center gap-1"
+              onClickCapture={() => setCollapsed(false)}
+            >
+              {action}
+            </div>
+          )}
+          {canCollapse && (
+            <div
+              {...toggleProps}
+              aria-label={open ? 'Contraer sección' : 'Expandir sección'}
+              className="text-petroleo ml-auto cursor-pointer rounded p-1 hover:bg-white/60"
+            >
+              <ChevronDown
+                className={cn(
+                  'size-4 transition-transform',
+                  !open && '-rotate-90',
+                )}
+              />
+            </div>
+          )}
+        </div>
+        <div
+          ref={bodyRef}
+          onInvalid={(event) => {
+            if (open) return
+            setCollapsed(false)
+            const field = event.target as HTMLInputElement
+            requestAnimationFrame(() => field.reportValidity?.())
+          }}
+          className={cn(
+            'bg-surface grid gap-3 p-4',
+            !open && 'hidden print:grid',
+          )}
+        >
+          {children}
+        </div>
       </div>
-    </div>
+    </SectionNumberContext.Provider>
   )
 }

@@ -1,5 +1,4 @@
 import { Outlet, useLocation } from 'react-router-dom'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { isPathAllowed } from '@/lib/menu'
 import { useMe } from '@/lib/permissions'
 import { NotFoundPage } from './NotFoundPage'
@@ -12,13 +11,7 @@ export function RequireRoute() {
   const { data: me, isPending, isError } = useMe()
   const location = useLocation()
 
-  if (isPending) {
-    return (
-      <div role="status" aria-busy="true" aria-label="Cargando…">
-        <Skeleton className="h-9 w-64" />
-      </div>
-    )
-  }
+  if (isPending) return null
   // If the context cannot be loaded the pages show their own errors.
   if (isError || !me) return <Outlet />
 

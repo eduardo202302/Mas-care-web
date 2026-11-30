@@ -14,7 +14,7 @@ import { SearchField } from '@/components/ui/SearchField'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
@@ -32,14 +32,13 @@ import {
 } from '@/components/ui/AdvancedFilter'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
 import { applyColumnSort, useColumnSort } from '@/lib/table-sort'
 import type { components, paths } from '@/lib/api-types'
 import type { MedicationFormValues } from '@/schemas/medication'
+import { medicationOptionRows } from '@/lib/treatments'
 import {
   attachmentsFailedMessage,
   createMedicationFromForm,
@@ -98,6 +97,16 @@ function distinctOptions(
   if (selected) set.add(selected)
   return [...set].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))
 }
+
+const presentationsOf = (item: components['schemas']['Medication']) =>
+  medicationOptionRows(item)
+    .map((row) => row.presentation)
+    .join(', ')
+
+const contentOf = (item: components['schemas']['Medication']) =>
+  medicationOptionRows(item)
+    .map((row) => `${row.unitsPerPackage} ${row.doseUnit} por envase`)
+    .join(' / ')
 
 function queryString(query: MedicationQuery) {
   const params = new URLSearchParams()
@@ -244,11 +253,8 @@ export default function MedicationsPage() {
         item.activeIngredient || item.genericName || '',
         applied.ingredient,
       ) &&
-      contains(item.presentation, applied.presentation) &&
-      contains(
-        `${String(item.unitsPerPackage)} ${item.doseUnit} por envase`,
-        applied.content,
-      )
+      contains(presentationsOf(item), applied.presentation) &&
+      contains(contentOf(item), applied.content)
     )
   }
   const loadedItems = medications.data?.data ?? []
@@ -270,7 +276,7 @@ export default function MedicationsPage() {
             : index === 3
               ? item.activeIngredient || item.genericName || ''
               : index === 4
-                ? item.presentation
+                ? presentationsOf(item)
                 : index === 5
                   ? item.unitsPerPackage
                   : (item.treatmentCount ?? 0),
@@ -296,10 +302,8 @@ export default function MedicationsPage() {
     <span key="ingredient" className="text-muted">
       {item.activeIngredient || item.genericName || ''}
     </span>,
-    <span key="presentation">{item.presentation}</span>,
-    <span key="units">
-      {String(item.unitsPerPackage)} {item.doseUnit} por envase
-    </span>,
+    <span key="presentation">{presentationsOf(item)}</span>,
+    <span key="units">{contentOf(item)}</span>,
     canViewPatients && (item.treatmentCount ?? 0) > 0 ? (
       <button
         key="treatments"
@@ -333,8 +337,8 @@ export default function MedicationsPage() {
       item.activeIngredient ||
       'Medicamento',
     item.activeIngredient || item.genericName || '',
-    item.presentation,
-    `${String(item.unitsPerPackage)} ${item.doseUnit} por envase`,
+    presentationsOf(item),
+    contentOf(item),
     String(item.treatmentCount ?? 0),
   ])
   const chips: ActiveFilterChip[] = [
@@ -572,7 +576,9 @@ export default function MedicationsPage() {
             >
               <option value="">Todas</option>
               {distinctOptions(
-                loadedItems.map((item) => item.presentation),
+                loadedItems.flatMap((item) =>
+                  medicationOptionRows(item).map((row) => row.presentation),
+                ),
                 filterDraft.presentation,
               ).map((value) => (
                 <option key={value} value={value}>
@@ -592,10 +598,7 @@ export default function MedicationsPage() {
             >
               <option value="">Todos</option>
               {distinctOptions(
-                loadedItems.map(
-                  (item) =>
-                    `${String(item.unitsPerPackage)} ${item.doseUnit} por envase`,
-                ),
+                loadedItems.map((item) => contentOf(item)),
                 filterDraft.content,
               ).map((value) => (
                 <option key={value} value={value}>
@@ -615,9 +618,7 @@ export default function MedicationsPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {medications.isFetching ? (
-          <TableSkeleton columns={7} />
-        ) : (
+        {medications.isFetching ? null : (
           <DataTable
             columns={[
               'ID',
@@ -677,18 +678,21 @@ export default function MedicationsPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
+            {...createDialogHeader(!editing && !viewOnly)}
             title={
               viewOnly
                 ? 'Ver Medicamento'
                 : editing
-                  ? editTitle(
-                      'medicamento',
-                      editing?.brandName || editing?.genericName,
-                    )
+                  ? 'Editar Medicamento'
                   : 'Crear Medicamento'
             }
-            titleAside={viewOnly ? editing?.brandName || undefined : undefined}
-            description="Registra los datos de presentación del producto."
+            titleAside={
+              viewOnly
+                ? editing?.brandName || undefined
+                : editing
+                  ? `${editing.brandName || editing.genericName} - ${editing.numericId}`
+                  : undefined
+            }
             icon={<Pill className="size-5" />}
             compactHeader
             bodyClassName="pt-3"

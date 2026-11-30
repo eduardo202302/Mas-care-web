@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { FieldPath } from 'react-hook-form'
-import { CircleAlert, LayoutList, ShieldCheck } from 'lucide-react'
+import { CircleAlert, KeyRound, LayoutList, ShieldCheck } from 'lucide-react'
 import { FormFields, FormFooter } from '@/components/ui/FormMode'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { useStatusDraftChanged } from '@/components/ui/StatusDraft'
+import { InfoHint } from '@/components/ui/MoreBubble'
+import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
 import { ApiError } from '@/lib/http'
@@ -17,6 +19,7 @@ import {
   type RoleGrant,
 } from '@/schemas/role'
 import type { GrantMap } from './grants'
+import { extraPermissionOptions } from './extraPermissions'
 import { MenuPermissionTree } from './MenuPermissionTree'
 
 type RoleDto = components['schemas']['Role']
@@ -24,7 +27,14 @@ type RoleDto = components['schemas']['Role']
 export type RoleSavePayload = {
   values: RoleFormValues
   items: ({ menuItemId: string } & RoleGrant)[]
+  extraPermissions: string[]
 }
+
+type RoleTab = 'datos' | 'permisos'
+const tabs: TabItem<RoleTab>[] = [
+  { value: 'datos', label: 'Datos y Pantallas' },
+  { value: 'permisos', label: 'Permisos' },
+]
 
 type Props = {
   role?: RoleDto
@@ -79,11 +89,23 @@ export function RoleForm({
   )
   const [initialGrants] = useState(grants)
   const grantsChanged = !sameGrants(grants, initialGrants)
+  const [activeTab, setActiveTab] = useState<RoleTab>('datos')
+  const [extras, setExtras] = useState<string[]>(() =>
+    extraPermissionOptions
+      .map((option) => option.key as string)
+      .filter((key) => role?.permissions.includes(key)),
+  )
+  const [initialExtras] = useState(extras)
+  const extrasChanged =
+    extras.length !== initialExtras.length ||
+    extras.some((key) => !initialExtras.includes(key))
   const [screensError, setScreensError] = useState<string | null>(null)
   const screensErrorRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (screensError)
+    if (screensError) {
+      setActiveTab('datos')
       screensErrorRef.current?.scrollIntoView?.({ block: 'nearest' })
+    }
   }, [screensError])
   const {
     register,
@@ -116,7 +138,7 @@ export function RoleForm({
       return
     }
     try {
-      await onSave({ values, items })
+      await onSave({ values, items, extraPermissions: extras })
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -152,81 +174,125 @@ export function RoleForm({
           {screensError}
         </div>
       )}
+      <Tabs tabs={tabs} value={activeTab} onChange={setActiveTab} />
       <FormFields readOnly={readOnly}>
-        <ModalSection
-          icon={<ShieldCheck className="size-4" />}
-          title="Datos Del Rol"
-        >
-          {system ? (
-            <p className="bg-surface text-muted rounded-lg px-3 py-2 text-sm">
-              <strong className="text-ink">{role?.name}</strong> siempre tiene
-              todas las sucursales y todas las pantallas: solo puedes cambiar su
-              descripción.
-            </p>
-          ) : (
-            <TextField
-              label="Nombre"
-              required
-              placeholder="Ej. Cajero"
-              {...register('name')}
-              error={errors.name?.message}
-            />
-          )}
-          <div className="grid gap-1.5">
-            <label
-              htmlFor="role-description"
-              className="text-ink text-sm font-medium"
-            >
-              Descripción
-            </label>
-            <TextAreaField
-              id="role-description"
-              className="min-h-8 py-1.5 text-xs"
-              {...register('description')}
-            />
-            {errors.description?.message && (
-              <p className="text-xs text-red-700">
-                {errors.description.message}
-              </p>
-            )}
-          </div>
-          {!system && !role && (
-            <>
-              <label className="border-border flex cursor-pointer items-center gap-3 rounded-lg border p-3">
+        {activeTab === 'permisos' && (
+          <ModalSection
+            icon={<KeyRound className="size-4" />}
+            title="Permisos Especiales"
+            defaultCollapsed={false}
+          >
+            {extraPermissionOptions.map((option) => (
+              <label
+                key={option.key}
+                className="border-border flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+              >
                 <input
                   type="checkbox"
-                  {...register('isActive')}
-                  className="accent-tealmax size-4 cursor-pointer"
+                  checked={extras.includes(option.key)}
+                  disabled={locked}
+                  onChange={(event) =>
+                    setExtras((current) =>
+                      event.target.checked
+                        ? [...current, option.key]
+                        : current.filter((key) => key !== option.key),
+                    )
+                  }
+                  className="accent-tealmax mt-0.5 size-4 cursor-pointer"
                 />
-                <span className="text-ink text-sm font-medium">
-                  Activo (se puede asignar a usuarios)
+                <span>
+                  <span className="text-ink flex items-center gap-1.5 text-sm font-medium">
+                    {option.label}
+                    <InfoHint text={option.hint} />
+                  </span>
                 </span>
               </label>
-              {errors.isActive?.message && (
-                <p className="text-xs text-red-700">
-                  {errors.isActive.message}
+            ))}
+            {locked && (
+              <p className="text-muted text-xs">
+                Master siempre tiene todos los permisos.
+              </p>
+            )}
+          </ModalSection>
+        )}
+        {activeTab === 'datos' && (
+          <>
+            <ModalSection
+              icon={<ShieldCheck className="size-4" />}
+              title="Datos Del Rol"
+            >
+              {system ? (
+                <p className="bg-surface text-muted rounded-lg px-3 py-2 text-sm">
+                  <strong className="text-ink">{role?.name}</strong> siempre
+                  tiene todas las sucursales y todas las pantallas: solo puedes
+                  cambiar su descripción.
                 </p>
+              ) : (
+                <TextField
+                  label="Nombre"
+                  required
+                  placeholder="Ej. Cajero"
+                  {...register('name')}
+                  error={errors.name?.message}
+                />
               )}
-            </>
-          )}
-        </ModalSection>
+              <div className="grid gap-1.5">
+                <label
+                  htmlFor="role-description"
+                  className="text-ink text-sm font-medium"
+                >
+                  Descripción
+                </label>
+                <TextAreaField
+                  id="role-description"
+                  className="min-h-8 py-1.5 text-xs"
+                  {...register('description')}
+                />
+                {errors.description?.message && (
+                  <p className="text-xs text-red-700">
+                    {errors.description.message}
+                  </p>
+                )}
+              </div>
+              {!system && !role && (
+                <>
+                  <label className="border-border flex cursor-pointer items-center gap-3 rounded-lg border p-3">
+                    <input
+                      type="checkbox"
+                      {...register('isActive')}
+                      className="accent-tealmax size-4 cursor-pointer"
+                    />
+                    <span className="text-ink text-sm font-medium">
+                      Activo (se puede asignar a usuarios)
+                    </span>
+                  </label>
+                  {errors.isActive?.message && (
+                    <p className="text-xs text-red-700">
+                      {errors.isActive.message}
+                    </p>
+                  )}
+                </>
+              )}
+            </ModalSection>
 
-        <ModalSection
-          icon={<LayoutList className="size-4" />}
-          title="Pantallas Permitidas"
-          forceOpen={Boolean(screensError)}
-        >
-          <MenuPermissionTree
-            catalog={catalog}
-            value={grants}
-            onChange={changeGrants}
-            disabled={locked}
-          />
-          <p className="text-muted text-xs">
-            Marca al menos una pantalla. Al marcarla se incluye su grupo en el
-            menú y se conceden los accesos que necesita para funcionar.
-          </p>
-        </ModalSection>
+            <ModalSection
+              icon={<LayoutList className="size-4" />}
+              title="Pantallas Permitidas"
+              forceOpen={Boolean(screensError)}
+            >
+              <MenuPermissionTree
+                catalog={catalog}
+                value={grants}
+                onChange={changeGrants}
+                disabled={locked}
+              />
+              <p className="text-muted text-xs">
+                Marca al menos una pantalla. Al marcarla se incluye su grupo en
+                el menú y se conceden los accesos que necesita para funcionar.
+              </p>
+            </ModalSection>
+          </>
+        )}
         {errors.root?.server?.message && (
           <p
             role="alert"
@@ -242,7 +308,11 @@ export function RoleForm({
         onClose={onCancel}
         submitting={submitting}
         unchanged={
-          Boolean(role) && !isDirty && !grantsChanged && !statusChanged
+          Boolean(role) &&
+          !isDirty &&
+          !grantsChanged &&
+          !extrasChanged &&
+          !statusChanged
         }
         submitLabel={role ? 'Guardar Cambios' : 'Crear Rol'}
       />

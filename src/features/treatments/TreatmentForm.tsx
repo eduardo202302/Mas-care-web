@@ -1,11 +1,11 @@
 import { Select } from '@/components/ui/Select'
 import {
-  Fragment,
   useEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type MutableRefObject,
   type ReactNode,
 } from 'react'
 import { useForm } from 'react-hook-form'
@@ -13,7 +13,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import type { FieldPath } from 'react-hook-form'
 import {
-  CalendarClock,
   CalendarDays,
   FileText,
   Paperclip,
@@ -34,16 +33,19 @@ import { ModalSection } from '@/components/ui/ModalSection'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
 import { api, ApiError } from '@/lib/http'
-import { useCan } from '@/lib/permissions'
+import { useCan, useMe, useAccessibleBranches } from '@/lib/permissions'
+import { useActiveBranch } from '@/lib/active-branch'
+import { ResponsiblePicker } from './ResponsiblePicker'
+import { ResponsibleSlotContext } from './responsible-slot'
+import { SectionNumberContext } from '@/components/ui/section-number'
 import type { components } from '@/lib/api-types'
 import {
-  coveragePreview,
   defaultDoseFrequencyValue,
   dosesPerDayFromFrequency,
   emptyDoseFrequencyValue,
   dosesPerDayFromSchedule,
-  formatDurationYMD,
   isDoseFrequencyValid,
+  medicationOptionRows,
   medicationName,
   suggestedDeliveredQuantity,
   todayInputValue,
@@ -62,8 +64,11 @@ import { useStatusDraftChanged } from '@/components/ui/StatusDraft'
 import { DoseFrequencyRow } from './DoseFrequencyRow'
 import { MedicationImage } from '@/features/medications/MedicationImage'
 import { DoseScheduleCard, openFile } from './DoseTracking'
+import { TreatmentPurchaseCard } from './TreatmentPurchaseCard'
+import { InfoHint } from '@/components/ui/MoreBubble'
 import { MedicationQuickCreateDialog } from '@/features/medications/MedicationQuickCreateDialog'
 import { NewDoctorButton } from '@/features/doctors/NewDoctorButton'
+import { foldText } from '@/lib/text'
 
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -80,7 +85,6 @@ const doctorFullName = (doctor: DoctorOption) =>
   `${doctor.firstName} ${doctor.lastName}`.trim()
 
 const serverFields: Record<string, FieldPath<TreatmentFormValues>> = {
-  name: 'name',
   medication_id: 'medicationId',
   dose_per_intake: 'dosePerIntake',
   intakes_per_day: 'intakesPerDay',
@@ -111,28 +115,48 @@ function normalizeCustom(values: Record<string, unknown>): string {
   return JSON.stringify(entries)
 }
 
+/** Permite que un formulario contenedor valide y envíe este formulario desde fuera. */
+export type TreatmentFormControl = {
+  hasContent: () => boolean
+  submit: () => Promise<void>
+}
+
 export function TreatmentForm({
   treatment,
-  patientName,
   medications: medicationsProp,
   branches,
   doctors: doctorsProp = [],
   doctorsLoading = false,
   defaultBranchId,
   defaultResponsibleUserId,
+  suggestedResponsibleUserId,
   onSave,
   onCancel,
   submitting = false,
   columns = false,
+  hideActions = false,
+  controlRef,
+  allowPastStart = false,
   leadingBlock = null,
+  trailingBlock = null,
+  submitLabel,
 }: {
+  /** Usuario que creó al paciente; se sugiere como responsable si pertenece a la sucursal. */
+  suggestedResponsibleUserId?: string | null
+  /** Bloque que va justo encima de Notas en la primera columna. */
+  trailingBlock?: ReactNode | ((noticeField: ReactNode) => ReactNode)
+  /** Texto del botón al crear (por defecto «Crear Tratamiento»). */
+  submitLabel?: string
   /** Reparte los bloques en columnas de 3 (alta de tratamiento). */
   columns?: boolean
+  /** Oculta los botones Cancelar/Guardar: el contenedor envía el formulario con `controlRef`. */
+  hideActions?: boolean
+  controlRef?: MutableRefObject<TreatmentFormControl | null>
+  /** Permite elegir una fecha de inicio anterior a hoy. */
+  allowPastStart?: boolean
   /** Bloque que va primero en la primera columna (el selector de paciente del alta). */
   leadingBlock?: ReactNode
   treatment?: Treatment
-  /** Nombre del paciente, para fijarlo como título de la sección de medicamento. */
-  patientName?: string
   medications: Medication[]
   branches: BranchOption[]
   /** Médicos activos, para elegir el prescriptor con un select. */
@@ -151,6 +175,14 @@ export function TreatmentForm({
   const [createdDoctors, setCreatedDoctors] = useState<DoctorOption[]>([])
   const [medicationFormOpen, setMedicationFormOpen] = useState(false)
   const canCreateMedication = useCan('medications:write')
+  const canChangeResponsible = useCan('treatments:change-responsible')
+  const { data: me } = useMe()
+  const orgSettings = useQuery({
+    queryKey: ['settings', 'notice-lead-days'],
+    queryFn: () =>
+      api<{ notice_lead_days: number }>('/api/v1/settings/notice-lead-days'),
+  })
+  const recommendedNoticeDays = orgSettings.data?.notice_lead_days
   const medications = useMemo(
     () => [
       ...medicationsProp,
@@ -176,8 +208,10 @@ export function TreatmentForm({
         today,
         // Al editar, un inicio ya guardado (aunque sea pasado) no se rechaza.
         savedStartDate: treatment?.startDate.slice(0, 10),
+        requireResponsible: !treatment || canChangeResponsible,
+        allowPastStart,
       }),
-    [today, treatment?.startDate],
+    [today, treatment, canChangeResponsible, allowPastStart],
   )
   const selectedAtOpen = treatment
     ? medications.find((medication) => medication.id === treatment.medicationId)
@@ -190,11 +224,10 @@ export function TreatmentForm({
   // Texto crudo del input de dosis: con `Number()` en cada tecla, "0." se
   // volvía 0 y no se podían escribir decimales.
   const [doseInput, setDoseInput] = useState('')
-  const [deliveredQuantity, setDeliveredQuantity] = useState(
-    treatment?.deliveredQuantity != null
-      ? String(Number(treatment.deliveredQuantity))
-      : String(Number(treatment?.quantityPerCycle ?? 30)),
+  const [noticeLeadDays, setNoticeLeadDays] = useState(
+    treatment?.noticeLeadDays != null ? String(treatment.noticeLeadDays) : '',
   )
+  const [noticeEdited, setNoticeEdited] = useState(false)
   const [showFrequencyError, setShowFrequencyError] = useState(false)
   const {
     register,
@@ -208,8 +241,8 @@ export function TreatmentForm({
     resolver: zodResolver(dateSchema),
     defaultValues: treatment
       ? {
-          name: treatment.name ?? '',
           medicationId: treatment.medicationId,
+          presentation: treatment.presentation ?? undefined,
           dosePerIntake: Number(treatment.dosePerIntake),
           intakesPerDay: Number(treatment.intakesPerDay),
           quantityPerCycle: Number(treatment.quantityPerCycle),
@@ -217,6 +250,11 @@ export function TreatmentForm({
             treatment.deliveredQuantity != null
               ? Number(treatment.deliveredQuantity)
               : Number(treatment.quantityPerCycle),
+          quantityToConsume:
+            treatment.quantityToConsume != null
+              ? Number(treatment.quantityToConsume)
+              : null,
+          noticeLeadDays: treatment.noticeLeadDays ?? NaN,
           startDate: treatment.startDate.slice(0, 10),
           endDate: treatment.endDate?.slice(0, 10) ?? '',
           // Si el tratamiento es antiguo y no tiene médico vinculado, el
@@ -232,12 +270,14 @@ export function TreatmentForm({
           ...defaultDoseFrequencyValue(),
         }
       : {
-          name: '',
           medicationId: '',
+          presentation: undefined,
           dosePerIntake: NaN,
           intakesPerDay: 1,
-          quantityPerCycle: 30,
-          deliveredQuantity: 30,
+          quantityPerCycle: 0,
+          deliveredQuantity: null,
+          quantityToConsume: null,
+          noticeLeadDays: NaN,
           startDate: todayInputValue(),
           endDate: '',
           prescriberId: '',
@@ -245,10 +285,36 @@ export function TreatmentForm({
           prescriptionExpiresOn: '',
           ...defaultDoseFrequencyValue(),
           branchId: defaultBranchId ?? branches[0]?.id ?? '',
-          responsibleUserId: defaultResponsibleUserId ?? '',
+          responsibleUserId: '',
           notes: '',
         },
   })
+  // Al crear, la sucursal es la del usuario que registra (si no, la del paciente o la primera a la que tiene acceso).
+  const { branchId: activeBranchId } = useActiveBranch()
+  const accessibleBranches = useAccessibleBranches(branches)
+  const currentBranchId = watch('branchId')
+  const preferredBranchId =
+    [activeBranchId, defaultBranchId].find((id) =>
+      accessibleBranches.some((branch) => branch.id === id),
+    ) ??
+    accessibleBranches[0]?.id ??
+    ''
+  useEffect(() => {
+    if (
+      treatment ||
+      !preferredBranchId ||
+      currentBranchId === preferredBranchId
+    )
+      return
+    setValue('branchId', preferredBranchId)
+  }, [treatment, preferredBranchId, currentBranchId, setValue])
+  // Se recomienda el valor de Parámetros de Tiempo mientras no se haya editado ni haya uno guardado.
+  useEffect(() => {
+    if (recommendedNoticeDays == null || noticeEdited) return
+    if (treatment?.noticeLeadDays != null) return
+    setNoticeLeadDays(String(recommendedNoticeDays))
+    setValue('noticeLeadDays', recommendedNoticeDays)
+  }, [recommendedNoticeDays, noticeEdited, treatment?.noticeLeadDays, setValue])
   const prescriptionInputRef = useRef<HTMLInputElement>(null)
   const [prescriptionFile, setPrescriptionFile] = useState<File | null>(null)
   const hasSavedPrescription = Boolean(
@@ -274,19 +340,31 @@ export function TreatmentForm({
   const selectedMedication = medications.find(
     (medication) => medication.id === medicationId,
   )
-  // "Unidades por Envase" ya no la edita el usuario: siempre refleja el
-  // empaque del medicamento elegido.
+  const optionRows = medicationOptionRows(selectedMedication)
+  const presentationValue = watch('presentation')
+  const [showPresentationError, setShowPresentationError] = useState(false)
+  // Con varias presentaciones no se preselecciona ninguna; con una sola, esa.
+  const chosenOption =
+    optionRows.find((row) => row.presentation === presentationValue) ??
+    (optionRows.length === 1 ? optionRows[0] : undefined)
+  const chosenPresentation = chosenOption?.presentation
+  const chosenDoseUnit = chosenOption?.doseUnit
+  const chosenUnitsPerPackage = chosenOption?.unitsPerPackage
   useEffect(() => {
     if (!selectedMedication) return
-    setValue(
-      'quantityPerCycle',
-      Number(selectedMedication.unitsPerPackage) || 0,
-      { shouldValidate: true },
-    )
+    setValue('presentation', chosenPresentation)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [medicationId])
+  }, [medicationId, chosenPresentation])
+  // "Unidades por Envase" refleja la presentación elegida.
+  useEffect(() => {
+    if (!selectedMedication) return
+    setValue('quantityPerCycle', chosenUnitsPerPackage ?? 0, {
+      shouldValidate: true,
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [medicationId, chosenUnitsPerPackage])
   const filteredMedications = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase('es')
+    const term = foldText(search.trim())
     if (!term) return medications.slice(0, 8)
     return medications
       .filter((medication) =>
@@ -295,13 +373,12 @@ export function TreatmentForm({
           medication.genericName,
           medication.activeIngredient,
           medication.presentation,
-        ].some((value) => value?.toLocaleLowerCase('es').includes(term)),
+        ].some((value) => foldText(value).includes(term)),
       )
       .slice(0, 8)
   }, [medications, search])
 
   const quantityPerCycle = Number(watch('quantityPerCycle'))
-  const deliveredValue = watch('deliveredQuantity')
   const hasDelivery = treatment?.deliveredQuantity != null
   // Al crear es la cantidad que se planea entregar (queda en la reposición);
   // al editar solo existe una vez que el tratamiento recibió una entrega.
@@ -311,6 +388,12 @@ export function TreatmentForm({
   const startDate = watch('startDate')
 
   function chooseMedication(medication: Medication) {
+    const rows = medicationOptionRows(medication)
+    setValue(
+      'presentation',
+      rows.length === 1 ? rows[0]?.presentation : undefined,
+    )
+    setShowPresentationError(false)
     setValue('medicationId', medication.id, {
       shouldValidate: true,
       shouldDirty: true,
@@ -413,23 +496,6 @@ export function TreatmentForm({
     (row) => !row.effectiveTo,
   )
 
-  // Para un tratamiento nuevo, `intakesPerDay` nunca lo edita el usuario (se
-  // manda fijo al crear la dosis): la cobertura estimada debe salir de la
-  // programación real que se eligió arriba, no de ese campo legado.
-  const preview = coveragePreview({
-    // La cantidad entregada es en unidades; si no hay, una caja completa.
-    quantityPerCycle: deliveredValue ?? quantityPerCycle,
-    dosePerIntake: activeDoseSchedule
-      ? Number(activeDoseSchedule.dosePerIntake)
-      : dosePerIntake,
-    intakesPerDay: !treatment
-      ? dosesPerDayFromFrequency(frequencyValue)
-      : activeDoseSchedule
-        ? dosesPerDayFromSchedule(activeDoseSchedule)
-        : intakesPerDay,
-    startDate: startDate ?? '',
-  })
-
   const endDate = watch('endDate') ?? ''
   const suggestion = suggestedDeliveredQuantity({
     startDate: startDate ?? '',
@@ -443,19 +509,33 @@ export function TreatmentForm({
         ? dosesPerDayFromSchedule(activeDoseSchedule)
         : intakesPerDay,
   })
-  // Mientras nadie edite la cantidad entregada, propone lo necesario hasta la
-  // fecha de fin; sin fecha de fin, una caja completa.
-  const defaultDelivered =
-    suggestion?.units ?? (quantityPerCycle > 0 ? quantityPerCycle : undefined)
-  const [deliveredEdited, setDeliveredEdited] = useState(Boolean(treatment))
+  // Envases completos que hay que entregar para tener la cantidad a consumir.
+  const consumeValue = Number(watch('quantityToConsume'))
+  const packagesNeeded =
+    consumeValue > 0 && quantityPerCycle > 0
+      ? Math.ceil(consumeValue / quantityPerCycle - 1e-9)
+      : null
+  const deliverNeeded =
+    packagesNeeded !== null ? packagesNeeded * quantityPerCycle : null
+  const consumeEdited = Boolean(treatment)
+  const suggestedUnits = suggestion?.units ?? null
   useEffect(() => {
-    if (deliveredEdited || defaultDelivered === undefined) return
-    setDeliveredQuantity(String(defaultDelivered))
-    setValue('deliveredQuantity', defaultDelivered, { shouldValidate: true })
+    if (consumeEdited || suggestedUnits === null) return
+    setValue('quantityToConsume', suggestedUnits, { shouldValidate: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultDelivered, deliveredEdited])
+  }, [suggestedUnits, consumeEdited])
+  const deliveredEdited = Boolean(treatment)
+  useEffect(() => {
+    if (deliveredEdited) return
+    setValue('deliveredQuantity', deliverNeeded, { shouldValidate: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deliverNeeded, deliveredEdited])
 
   async function submit(values: TreatmentFormValues) {
+    if (optionRows.length > 1 && !chosenPresentation) {
+      setShowPresentationError(true)
+      return
+    }
     if (!isFrequencyValid) {
       setShowFrequencyError(true)
       return
@@ -554,21 +634,25 @@ export function TreatmentForm({
     >
       <ModalSection
         icon={<Pill className="size-4" />}
-        title={patientName || 'Medicamento'}
+        title="Medicamento"
+        defaultCollapsed={false}
+        action={
+          canCreateMedication && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="size-6 px-0"
+              aria-label="Crear medicamento"
+              title="Crear medicamento"
+              onClick={() => setMedicationFormOpen(true)}
+            >
+              <Plus className="size-4" />
+            </Button>
+          )
+        }
       >
-        <div className="sm:col-span-2">
-          <TextField
-            label="Nombre del tratamiento"
-            required
-            placeholder="Ej. Control de hipertensión"
-            maxLength={160}
-            autoComplete="off"
-            {...register('name')}
-            error={errors.name?.message}
-          />
-        </div>
-        <div className="flex min-w-0 flex-col gap-3 sm:col-span-2 sm:flex-row sm:flex-wrap sm:items-start">
-          <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-1.5 sm:min-w-64">
+        <div className="flex min-w-0 flex-col gap-3 sm:col-span-2">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1.5">
             <div className="flex h-5 items-center gap-1">
               <label
                 htmlFor="treatment-medication"
@@ -576,18 +660,6 @@ export function TreatmentForm({
               >
                 Medicamento <span className="text-red-700">*</span>
               </label>
-              {canCreateMedication && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="size-6 px-0"
-                  aria-label="Crear medicamento"
-                  title="Crear medicamento"
-                  onClick={() => setMedicationFormOpen(true)}
-                >
-                  <Plus className="size-4" />
-                </Button>
-              )}
             </div>
             {selectedMedication ? (
               <div className="border-border flex items-center justify-between gap-3 rounded-lg border bg-white px-3 py-2">
@@ -596,17 +668,13 @@ export function TreatmentForm({
                     {medicationName(selectedMedication)}
                   </p>
                   <p className="text-muted truncate text-xs">
-                    <span className="font-semibold">
-                      {selectedMedication.presentation}
-                    </span>{' '}
+                    <span className="font-semibold">{chosenPresentation}</span>{' '}
                     · Contenido:{' '}
                     <span className="font-semibold">
-                      {String(selectedMedication.unitsPerPackage)}
+                      {String(chosenUnitsPerPackage ?? '')}
                     </span>{' '}
                     · Ud.:{' '}
-                    <span className="font-semibold">
-                      {selectedMedication.doseUnit}
-                    </span>
+                    <span className="font-semibold">{chosenDoseUnit}</span>
                   </p>
                 </div>
                 <Button
@@ -693,6 +761,33 @@ export function TreatmentForm({
                 )}
               </>
             )}
+            {selectedMedication && optionRows.length > 1 && (
+              <label className="text-ink mt-1 grid gap-1.5 text-sm font-medium">
+                Presentación
+                <Select
+                  value={chosenPresentation ?? ''}
+                  onChange={(event) =>
+                    setValue('presentation', event.target.value || undefined, {
+                      shouldDirty: true,
+                    })
+                  }
+                  aria-invalid={showPresentationError && !chosenPresentation}
+                  className={fieldClass}
+                >
+                  <option value="">Selecciona</option>
+                  {optionRows.map((row) => (
+                    <option key={row.presentation} value={row.presentation}>
+                      {row.presentation} · {row.unitsPerPackage} {row.doseUnit}
+                    </option>
+                  ))}
+                </Select>
+                {showPresentationError && !chosenPresentation && (
+                  <p className="text-xs font-normal text-red-700">
+                    Campo requerido.
+                  </p>
+                )}
+              </label>
+            )}
             {errors.medicationId && (
               <p className="text-xs text-red-700">
                 {errors.medicationId.message}
@@ -704,7 +799,7 @@ export function TreatmentForm({
               </p>
             )}
           </div>
-          <div className="flex shrink-0 items-start gap-4 sm:ml-auto">
+          <div className="flex flex-wrap items-start gap-4">
             <div className="grid gap-1.5">
               <span className="text-ink text-sm font-medium">
                 Adjuntar Receta
@@ -823,13 +918,17 @@ export function TreatmentForm({
   )
 
   const validityBlock = (
-    <ModalSection icon={<CalendarDays className="size-4" />} title="Vigencia">
+    <ModalSection
+      icon={<CalendarDays className="size-4" />}
+      title="Vigencia"
+      defaultCollapsed={false}
+    >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <TextField
           label="Fecha de inicio"
           type="date"
           required
-          min={minStartDate}
+          min={allowPastStart ? undefined : minStartDate}
           {...register('startDate')}
           error={errors.startDate?.message}
         />
@@ -937,12 +1036,13 @@ export function TreatmentForm({
       medicationLabel={
         selectedMedication ? medicationName(selectedMedication) : ''
       }
-      doseUnit={selectedMedication?.doseUnit ?? ''}
+      doseUnit={chosenDoseUnit ?? ''}
     />
   ) : (
     <ModalSection
       icon={<Timer className="size-4" />}
-      title="Dosis Del Tratamiento"
+      title="Dosis del Tratamiento"
+      defaultCollapsed={false}
     >
       <DoseFrequencyRow
         quantity={doseInput}
@@ -952,7 +1052,7 @@ export function TreatmentForm({
             shouldValidate: true,
           })
         }}
-        unit={selectedMedication?.doseUnit || ''}
+        unit={chosenDoseUnit || ''}
         quantityError={errors.dosePerIntake?.message}
         value={frequencyValue}
         requireTomaTime
@@ -980,139 +1080,76 @@ export function TreatmentForm({
     </ModalSection>
   )
 
-  const quantityBlock = (
-    <ModalSection
-      icon={<CalendarClock className="size-4" />}
-      title="Cantidad Y Cobertura"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-3">
-        <div className="grid gap-0">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="treatment-quantity-per-cycle"
-              className="text-ink text-sm font-medium whitespace-nowrap"
-            >
-              Unidades por Envase
-            </label>
-            <input
-              id="treatment-quantity-per-cycle"
-              type="number"
-              disabled
-              readOnly
-              value={quantityPerCycle || ''}
-              className="h-10 w-20 rounded-lg border border-emerald-300 bg-emerald-100 px-3 text-sm text-emerald-700 outline-none"
-            />
-            {selectedMedication?.doseUnit && (
-              <span className="text-ink text-sm whitespace-nowrap">
-                {selectedMedication.doseUnit}
-              </span>
-            )}
-          </div>
-          {selectedMedication?.presentation && (
-            <p className="text-muted -mt-1.5 text-xs leading-none">
-              {selectedMedication.presentation}
-            </p>
-          )}
-        </div>
-        {showQuantity && (
-          <div className="grid gap-0">
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="treatment-delivered-quantity"
-                className="text-ink text-sm font-medium whitespace-nowrap"
-              >
-                {hasDelivery ? 'Cantidad Entregada' : 'Cantidad a Entregar'}
-              </label>
-              <input
-                id="treatment-delivered-quantity"
-                type="number"
-                min={0}
-                step="any"
-                inputMode="decimal"
-                value={deliveredQuantity}
-                onChange={(event) => {
-                  const raw = event.target.value
-                  setDeliveredEdited(true)
-                  setDeliveredQuantity(raw)
-                  setValue(
-                    'deliveredQuantity',
-                    raw === '' ? null : Number(raw),
-                    { shouldDirty: true, shouldValidate: true },
-                  )
-                }}
-                className="border-border text-ink focus:border-petroleo h-10 w-24 rounded-lg border bg-white px-3 text-sm outline-none"
-              />
-            </div>
-            {selectedMedication?.doseUnit && (
-              <p className="text-muted -mt-1.5 text-xs leading-none">
-                {selectedMedication.doseUnit}
-              </p>
-            )}
-          </div>
-        )}
+  const noticeInPurchase =
+    columns && (Boolean(treatment) || typeof trailingBlock === 'function')
+  const noticeField = (
+    <div className="border-border w-full max-w-64 rounded-lg border bg-white p-3">
+      <div className="text-muted flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
+        <label
+          htmlFor="treatment-notice-lead-days"
+          className="after:ml-0.5 after:text-red-600 after:content-['*']"
+        >
+          Días de Aviso de Reposición
+        </label>
+        <InfoHint text="Cuántos días antes de que se acabe la cobertura se le avisa al paciente que debe reponer." />
       </div>
-      {showQuantity && suggestion && (
-        <p className="text-muted text-xs">
-          Sugerido: {suggestion.units}{' '}
-          {selectedMedication?.doseUnit || 'unidades'} para cubrir{' '}
-          {suggestion.days} {suggestion.days === 1 ? 'día' : 'días'} de
-          tratamiento.
-          {String(suggestion.units) !== deliveredQuantity && (
-            <>
-              {' '}
+      <div className="mt-1 flex items-center gap-2">
+        <input
+          id="treatment-notice-lead-days"
+          type="number"
+          min={0}
+          max={365}
+          step={1}
+          inputMode="numeric"
+          required
+          aria-invalid={Boolean(errors.noticeLeadDays)}
+          value={noticeLeadDays}
+          onChange={(event) => {
+            const raw = event.target.value
+            setNoticeEdited(true)
+            setNoticeLeadDays(raw)
+            setValue('noticeLeadDays', raw === '' ? NaN : Number(raw), {
+              shouldDirty: true,
+              shouldValidate: true,
+            })
+          }}
+          className="border-border text-ink focus:border-petroleo h-10 w-20 rounded-lg border bg-white px-3 text-sm outline-none aria-[invalid=true]:border-red-400"
+        />
+        <span className="text-ink text-sm">Días</span>
+        {recommendedNoticeDays != null &&
+          String(recommendedNoticeDays) !== noticeLeadDays && (
+            <p className="text-muted text-xs">
+              Recomendado: {recommendedNoticeDays}{' '}
               <button
                 type="button"
                 className="text-petroleo font-medium underline"
                 onClick={() => {
-                  setDeliveredQuantity(String(suggestion.units))
-                  setValue('deliveredQuantity', suggestion.units, {
+                  setNoticeLeadDays(String(recommendedNoticeDays))
+                  setValue('noticeLeadDays', recommendedNoticeDays, {
                     shouldDirty: true,
                     shouldValidate: true,
                   })
                 }}
               >
-                Usar sugerido
+                Usar
               </button>
-            </>
-          )}
-        </p>
-      )}
-      {showQuantity && errors.deliveredQuantity?.message && (
-        <p className="text-xs text-red-700">
-          {errors.deliveredQuantity.message}
-        </p>
-      )}
-      {errors.quantityPerCycle?.message && (
-        <p className="text-xs text-red-700">
-          {errors.quantityPerCycle.message}
-        </p>
-      )}
-      <div className="border-border rounded-lg border bg-white p-3">
-        <div className="text-muted flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
-          <CalendarDays className="size-4" />
-          Cobertura estimada
-        </div>
-        {preview ? (
-          <>
-            <p className="text-petroleo font-display mt-1 text-xl font-bold tracking-tight">
-              {formatDurationYMD(preview.days, startDate)}
             </p>
-          </>
-        ) : (
-          <p className="text-muted mt-1 text-sm leading-6">
-            {!treatment &&
-            ((frequencyMode === 'weekday' && weekdays.length === 0) ||
-              (frequencyMode === 'monthday' && monthdays.length === 0))
-              ? 'Selecciona los días de toma para ver la cobertura estimada.'
-              : 'Completa la cantidad y la fecha de inicio para ver la cobertura estimada.'}
-          </p>
-        )}
+          )}
       </div>
-    </ModalSection>
+      {errors.noticeLeadDays?.message && (
+        <p className="mt-1 text-xs text-red-700">
+          {errors.noticeLeadDays.message}
+        </p>
+      )}
+    </div>
   )
 
   const notesBlock = (
-    <ModalSection icon={<FileText className="size-4" />} title="Notas">
+    <ModalSection
+      icon={<FileText className="size-4" />}
+      title="Notas"
+      defaultCollapsed={false}
+    >
       <TextAreaField
         label="Notas"
         rows={3}
@@ -1122,32 +1159,106 @@ export function TreatmentForm({
     </ModalSection>
   )
 
-  // En columnas, el bloque inicial (paciente) y los de abajo se reparten de 3 en 3, en el mismo orden.
-  const blocks = [
-    ...(leadingBlock ? [leadingBlock] : []),
+  const responsiblePicker = (embedded: boolean) => (
+    <ResponsiblePicker
+      embedded={embedded}
+      value={watch('responsibleUserId') ?? ''}
+      onChange={(userId) =>
+        setValue('responsibleUserId', userId, { shouldDirty: true })
+      }
+      branchId={watch('branchId')}
+      autoSuggest={!treatment}
+      readOnly={!!treatment && !canChangeResponsible}
+      error={errors.responsibleUserId?.message}
+      suggestedUserIds={[
+        me?.user.id,
+        suggestedResponsibleUserId,
+        defaultResponsibleUserId,
+      ]}
+    />
+  )
+
+  // En columnas: paciente, medicamento y notas a la izquierda; vigencia, dosis y compra a la derecha.
+  const identityBlocks = [
+    leadingBlock ? (
+      <ResponsibleSlotContext.Provider
+        key="leading"
+        value={responsiblePicker(true)}
+      >
+        {leadingBlock}
+      </ResponsibleSlotContext.Provider>
+    ) : (
+      responsiblePicker(false)
+    ),
     medicationBlock,
+  ]
+  const purchaseBlocks = treatment
+    ? [
+        <TreatmentPurchaseCard key="purchase" treatmentId={treatment.id}>
+          {noticeField}
+        </TreatmentPurchaseCard>,
+      ]
+    : trailingBlock
+      ? [
+          typeof trailingBlock === 'function'
+            ? trailingBlock(noticeField)
+            : trailingBlock,
+        ]
+      : []
+  const scheduleBlocks = [
     validityBlock,
     doseBlock,
-    quantityBlock,
-    notesBlock,
+    ...(noticeInPurchase ? [] : [noticeField]),
+    ...purchaseBlocks,
   ]
-  const columnCount = Math.ceil(blocks.length / 3)
+  const columnBlocks = [[...identityBlocks, notesBlock], scheduleBlocks]
+
+  function showInvalid() {
+    setShowFrequencyError(true)
+    setShowPresentationError(true)
+  }
+
+  useEffect(() => {
+    if (!controlRef) return
+    controlRef.current = {
+      hasContent: () => Boolean(watch('medicationId')),
+      submit: () => handleSubmit(submit, showInvalid)(),
+    }
+    return () => {
+      controlRef.current = null
+    }
+  })
 
   return (
     <form
       noValidate
-      onSubmit={handleSubmit(submit, () => setShowFrequencyError(true))}
-      className="grid gap-5"
+      onSubmit={handleSubmit(submit, showInvalid)}
+      className={
+        columns
+          ? "grid gap-3 [&_[class*='gap-1.5']:not([class*='grid-cols-7'])]:gap-0.5 [&_[data-modal-section]>div:first-child]:py-1.5 [&_[data-modal-section]>div:last-child]:gap-2 [&_[data-modal-section]>div:last-child]:p-3"
+          : 'grid gap-5'
+      }
     >
       {columns ? (
         <div
-          className="grid gap-5 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]"
-          style={{ '--cols': columnCount } as CSSProperties}
+          className="grid gap-3 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]"
+          style={{ '--cols': columnBlocks.length } as CSSProperties}
         >
-          {Array.from({ length: columnCount }, (_, column) => (
-            <div key={column} className="grid content-start gap-5">
-              {blocks.slice(column * 3, column * 3 + 3).map((block, row) => (
-                <Fragment key={row}>{block}</Fragment>
+          {columnBlocks.map((column, index) => (
+            <div key={index} className="grid content-start gap-3">
+              {column.map((block, row) => (
+                <SectionNumberContext.Provider
+                  key={row}
+                  value={
+                    columnBlocks
+                      .slice(0, index)
+                      .reduce((sum, previous) => sum + previous.length, 0) +
+                    row +
+                    1
+                  }
+                >
+                  {block}
+                </SectionNumberContext.Provider>
               ))}
             </div>
           ))}
@@ -1157,7 +1268,7 @@ export function TreatmentForm({
           {medicationBlock}
           {validityBlock}
           {doseBlock}
-          {quantityBlock}
+          {!noticeInPurchase && noticeField}
           {notesBlock}
         </>
       )}
@@ -1187,24 +1298,26 @@ export function TreatmentForm({
           />
         </div>
       )}
-      <FormActions>
-        <Button type="button" className="w-full sm:w-auto" onClick={onCancel}>
-          Cancelar
-        </Button>
-        <Button
-          type="submit"
-          variant="primary"
-          className="w-full sm:w-auto"
-          disabled={submitting || unchanged}
-          title={unchanged ? 'No hay cambios para guardar' : undefined}
-        >
-          {submitting
-            ? 'Guardando…'
-            : treatment
-              ? 'Guardar Cambios'
-              : 'Crear Tratamiento'}
-        </Button>
-      </FormActions>
+      {!hideActions && (
+        <FormActions>
+          <Button type="button" className="w-full sm:w-auto" onClick={onCancel}>
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            className="w-full sm:w-auto"
+            disabled={submitting || unchanged}
+            title={unchanged ? 'No hay cambios para guardar' : undefined}
+          >
+            {submitting
+              ? 'Guardando…'
+              : treatment
+                ? 'Guardar Cambios'
+                : (submitLabel ?? 'Crear Tratamiento')}
+          </Button>
+        </FormActions>
+      )}
       {medicationFormOpen && canCreateMedication && (
         <MedicationQuickCreateDialog
           onCreated={(created) => {

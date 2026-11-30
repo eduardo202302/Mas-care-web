@@ -10,7 +10,7 @@ import {
   type SelectHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
 /** Cuántas opciones muestra la lista; el resto aparece al escribir para filtrar. */
@@ -77,6 +77,10 @@ const nativeValue = () =>
 type Props = SelectHTMLAttributes<HTMLSelectElement> & {
   /** Muestra todas las opciones en la lista, sin el límite de 7 ni el "escribe para filtrar". */
   showAll?: boolean
+  /** Oculta la flecha del campo (para campos muy angostos). */
+  hideArrow?: boolean
+  /** Muestra una "x" para limpiar la selección cuando hay un valor elegido. */
+  clearable?: boolean
 }
 
 /**
@@ -97,6 +101,8 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
     'aria-describedby': ariaDescribedBy,
     'aria-invalid': ariaInvalid,
     showAll = false,
+    hideArrow = false,
+    clearable = false,
     children,
     ...nativeProps
   },
@@ -240,6 +246,15 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
     closeList()
   }
 
+  function clear() {
+    const native = nativeRef.current
+    if (!native) return
+    nativeValue().set!.call(native, '')
+    native.dispatchEvent(new Event('change', { bubbles: true }))
+    syncShown()
+    closeList()
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
@@ -272,6 +287,7 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
 
   const { wrapper: wrapperClass, field: fieldClass } = splitClasses(className)
   const emptySelected = shown.value === ''
+  const showClear = clearable && !emptySelected && !disabled
 
   return (
     <div ref={wrapperRef} className={cn('relative min-w-0', wrapperClass)}>
@@ -312,16 +328,33 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
           open && 'placeholder:text-ink/60',
           fieldClass,
           // Deja sitio a la flecha salvo que el llamador fije su propio `pr-*` (campos angostos).
-          !/(^|\s)pr-/.test(fieldClass) && 'pr-9',
+          !hideArrow &&
+            !/(^|\s)pr-/.test(fieldClass) &&
+            (showClear ? 'pr-16' : 'pr-9'),
         )}
       />
-      <ChevronDown
-        aria-hidden="true"
-        className={cn(
-          'text-muted pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 transition-transform',
-          open && 'rotate-180',
-        )}
-      />
+      {showClear && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Limpiar selección"
+          title="Limpiar"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={clear}
+          className="text-muted hover:text-ink absolute top-1/2 right-8 -translate-y-1/2 rounded p-0.5 transition"
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      )}
+      {!hideArrow && (
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            'text-muted pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 transition-transform',
+            open && 'rotate-180',
+          )}
+        />
+      )}
       <select
         {...nativeProps}
         ref={setNativeRef}

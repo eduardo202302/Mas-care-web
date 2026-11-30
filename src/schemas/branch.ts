@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { phoneField } from '@/schemas/phone'
+import { weeklyScheduleSchema } from '@/schemas/schedule'
 
 const optionalDecimal = (min: number, max: number) =>
   z
@@ -42,6 +43,7 @@ export const branchSchema = z.object({
     z.literal(''),
     z.string().trim().email('Ingresa un correo válido.'),
   ]),
+  openingHours: weeklyScheduleSchema,
 })
 
 export type BranchFormValues = z.infer<typeof branchSchema>

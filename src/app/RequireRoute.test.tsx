@@ -78,7 +78,7 @@ describe('RequireRoute', () => {
   it('espera a conocer el menú antes de decidir', () => {
     mockMe({ pending: true })
     renderAt('/tareas')
-    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.queryByText('Pantalla de tareas')).not.toBeInTheDocument()
     expect(screen.queryByText('404')).not.toBeInTheDocument()
   })
 

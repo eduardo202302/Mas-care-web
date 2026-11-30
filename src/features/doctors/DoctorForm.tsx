@@ -5,13 +5,12 @@ import type { FieldPath } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, Plus, Stethoscope, User, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { useStatusDraftChanged } from '@/components/ui/StatusDraft'
 import { ApiError, api } from '@/lib/http'
 import { maskPhoneInput, PHONE_INPUT_MAX_LENGTH } from '@/lib/phone'
@@ -41,9 +40,15 @@ type MedicalCenterList =
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Button type="button" className="shrink-0" onClick={onClick}>
+    <Button
+      type="button"
+      variant="ghost"
+      className="size-6 px-0"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
       <Plus className="size-4" />
-      {label}
     </Button>
   )
 }
@@ -314,12 +319,18 @@ export function DoctorForm({
 
   return (
     <>
-      <form noValidate onSubmit={handleSubmit(submit)} className="grid gap-5">
+      <form
+        noValidate
+        onSubmit={handleSubmit(submit)}
+        className="grid gap-2 [&_[class*='gap-1.5']]:gap-0.5 [&_[data-modal-section]>div:first-child]:py-1.5 [&_[data-modal-section]>div:last-child]:gap-2 [&_[data-modal-section]>div:last-child]:p-3 [&_button[aria-haspopup]]:h-[2.375rem] [&_input]:h-[2.375rem] [&_label]:text-[15px] [&_textarea]:min-h-14"
+      >
         <ModalSection
           icon={<User className="size-4" />}
           title="Datos Del Médico"
+          collapsible
+          defaultCollapsed={false}
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <TextField
               label="Nombre"
               required
@@ -343,7 +354,7 @@ export function DoctorForm({
                 setValue(
                   'licenseNumber',
                   event.target.value
-                    .replace(/D/g, '')
+                    .replace(/[^0-9]/g, '')
                     .slice(0, LICENSE_NUMBER_LENGTH),
                   { shouldDirty: true },
                 )
@@ -385,10 +396,18 @@ export function DoctorForm({
         <ModalSection
           icon={<Stethoscope className="size-4" />}
           title="Especialidades"
+          collapsible
+          defaultCollapsed={false}
+          action={
+            canWriteSpecialties && (
+              <AddButton
+                label="Crear Especialidad"
+                onClick={() => setSpecialtyFormOpen(true)}
+              />
+            )
+          }
         >
-          {specialtyOptions.isLoading ? (
-            <Skeleton className="h-9 w-full" />
-          ) : (
+          {specialtyOptions.isLoading ? null : (
             <>
               <div className="flex flex-wrap items-start gap-2">
                 <MultiSelect
@@ -399,12 +418,6 @@ export function DoctorForm({
                   value={specialtyIds}
                   onChange={setSpecialtyIds}
                 />
-                {canWriteSpecialties && (
-                  <AddButton
-                    label="Crear Especialidad"
-                    onClick={() => setSpecialtyFormOpen(true)}
-                  />
-                )}
               </div>
               {specialtyOptions.isError && (
                 <p role="alert" className="text-sm text-red-700">
@@ -424,10 +437,18 @@ export function DoctorForm({
         <ModalSection
           icon={<Building2 className="size-4" />}
           title="Centros Médicos"
+          collapsible
+          defaultCollapsed={false}
+          action={
+            canWriteCenters && (
+              <AddButton
+                label="Crear Centro Médico"
+                onClick={() => setCenterFormOpen(true)}
+              />
+            )
+          }
         >
-          {centerOptions.isLoading ? (
-            <Skeleton className="h-9 w-full" />
-          ) : (
+          {centerOptions.isLoading ? null : (
             <>
               <div className="flex flex-wrap items-start gap-2">
                 <MultiSelect
@@ -438,12 +459,6 @@ export function DoctorForm({
                   value={medicalCenterIds}
                   onChange={setMedicalCenterIds}
                 />
-                {canWriteCenters && (
-                  <AddButton
-                    label="Crear Centro Médico"
-                    onClick={() => setCenterFormOpen(true)}
-                  />
-                )}
               </div>
               {centerOptions.isError && (
                 <p role="alert" className="text-sm text-red-700">
@@ -493,6 +508,7 @@ export function DoctorForm({
       </form>
       {specialtyFormOpen && (
         <Dialog
+          {...createDialogHeader()}
           title="Crear Especialidad"
           icon={<Stethoscope className="size-5" />}
           compactHeader
@@ -510,6 +526,7 @@ export function DoctorForm({
       )}
       {centerFormOpen && (
         <Dialog
+          {...createDialogHeader()}
           title="Crear Centro Médico"
           icon={<Building2 className="size-5" />}
           compactHeader

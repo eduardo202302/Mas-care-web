@@ -15,6 +15,8 @@ export function PageHeader({
   meta,
   eyebrow,
   below,
+  beside,
+  leading,
   actions,
   size = 'default',
   className,
@@ -27,6 +29,10 @@ export function PageHeader({
   eyebrow?: ReactNode
   /** Contenido pegado bajo el título (acciones rápidas de la ficha). */
   below?: ReactNode
+  /** Contenido en la misma línea del título, tras el dato corto. */
+  beside?: ReactNode
+  /** Contenido antes del título, en la misma línea (p. ej. flecha de volver). */
+  leading?: ReactNode
   actions?: ReactNode
   /** `large` para fichas de detalle, donde el nombre es el protagonista. */
   size?: 'default' | 'large'
@@ -46,7 +52,13 @@ export function PageHeader({
             {eyebrow}
           </div>
         )}
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <div
+          className={cn(
+            'flex min-w-0 flex-wrap gap-x-2 gap-y-0.5',
+            beside || leading ? 'items-center gap-x-4' : 'items-baseline',
+          )}
+        >
+          {leading}
           <h1
             className={cn(
               'font-display text-petroleo font-bold tracking-tight',
@@ -65,6 +77,7 @@ export function PageHeader({
               {meta}
             </span>
           )}
+          {beside}
         </div>
         {subtitle && (
           <p className="text-muted mt-0.5 truncate text-sm" title={subtitle}>

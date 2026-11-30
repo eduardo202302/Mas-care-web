@@ -2,13 +2,12 @@ import { Select } from '@/components/ui/Select'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardList, UserCheck } from 'lucide-react'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import type { paths } from '@/lib/api-types'
 import {
@@ -58,7 +57,6 @@ const control =
 export function TaskFormDialog({
   task,
   patientId: presetPatientId,
-  patientName,
   treatmentId: presetTreatmentId,
   treatmentOptions = [],
   branchId: presetBranchId,
@@ -68,7 +66,6 @@ export function TaskFormDialog({
   /** Si se pasa, el diálogo edita la tarea (PATCH) en vez de crearla. */
   task?: Task
   patientId?: string
-  patientName?: string
   treatmentId?: string
   treatmentOptions?: TaskTreatmentOption[]
   branchId?: string | null
@@ -203,12 +200,9 @@ export function TaskFormDialog({
 
   return (
     <Dialog
-      title={task ? editTitle('tarea', task.title) : 'Crear Tarea'}
-      description={
-        patientName
-          ? `Para ${patientName}`
-          : 'Organiza el seguimiento del equipo.'
-      }
+      {...createDialogHeader(!task)}
+      title={task ? 'Editar Tarea' : 'Crear Tarea'}
+      titleAside={task?.title}
       icon={<ClipboardList className="size-5" />}
       compactHeader
       bodyClassName="pt-3"

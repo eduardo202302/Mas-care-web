@@ -5,6 +5,7 @@ import {
   useId,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -147,10 +148,26 @@ function revealFirstInvalid(root: HTMLElement) {
   window.setTimeout(seek, 80)
 }
 
+const defaultTitleStyle: CSSProperties = { color: '#000', fontSize: '0.9rem' }
+
+/** Cabecera de los diálogos "Crear …": título grande y encabezado compacto. */
+export function createDialogHeader(isCreate = true) {
+  return isCreate
+    ? {
+        titleStyle: { color: '#000', fontSize: '1.5rem' } as CSSProperties,
+        headerClassName: 'py-2',
+      }
+    : {}
+}
+
 export function Dialog({
   title,
+  titleStyle,
   titleAside,
+  titleAsideSeparator = '',
+  titleAsideClassName = 'text-emerald-800',
   description,
+  descriptionClassName = 'text-muted text-sm',
   icon,
   dense = false,
   compactHeader = false,
@@ -166,9 +183,15 @@ export function Dialog({
   footer,
 }: {
   title: string
+  /** Estilo en línea solo del texto del título, sin afectar el texto destacado. */
+  titleStyle?: CSSProperties
   /** Texto destacado a la derecha del título. */
   titleAside?: string
+  /** Separador entre el título y el texto destacado; '' para omitirlo. */
+  titleAsideSeparator?: string
+  titleAsideClassName?: string
   description?: string
+  descriptionClassName?: string
   icon?: ReactNode
   dense?: boolean
   compactHeader?: boolean
@@ -290,20 +313,29 @@ export function Dialog({
               <div className="min-w-0">
                 <h2
                   id={titleId}
-                  title={titleAside ? `${title} · ${titleAside}` : title}
+                  title={
+                    titleAside
+                      ? [title, titleAsideSeparator, titleAside]
+                          .filter(Boolean)
+                          .join(' ')
+                      : title
+                  }
                   className={`font-display text-petroleo truncate font-bold ${compact ? 'text-lg' : 'text-xl'}`}
                 >
-                  {title}
+                  <span style={titleStyle ?? defaultTitleStyle}>{title}</span>
                   {titleAside && (
-                    <span className="text-cuidado ml-2 font-semibold">
-                      · {titleAside}
+                    <span
+                      className={`${titleAsideClassName} ml-2 font-semibold`}
+                    >
+                      {titleAsideSeparator && `${titleAsideSeparator} `}
+                      {titleAside}
                     </span>
                   )}
                 </h2>
                 {description && (
                   <p
                     id={descriptionId}
-                    className={`text-muted text-sm ${compact ? 'mt-0.5' : 'mt-1'}`}
+                    className={`${descriptionClassName} ${compact ? 'mt-0.5' : 'mt-1'}`}
                   >
                     {description}
                   </p>
@@ -349,7 +381,13 @@ export function Dialog({
               <DialogSections>
                 {printable ? (
                   <PrintFrame
-                    title={titleAside ? `${title} · ${titleAside}` : title}
+                    title={
+                      titleAside
+                        ? [title, titleAsideSeparator, titleAside]
+                            .filter(Boolean)
+                            .join(' ')
+                        : title
+                    }
                     subtitle={description}
                   >
                     {children}
@@ -360,8 +398,16 @@ export function Dialog({
               </DialogSections>
             </DialogFooterContext.Provider>
           </div>
-          {footer && <div className="shrink-0">{footer}</div>}
-          <div ref={setFooterSlot} className="shrink-0 empty:hidden" />
+          {footer && (
+            <div data-dialog-footer className="shrink-0">
+              {footer}
+            </div>
+          )}
+          <div
+            ref={setFooterSlot}
+            data-dialog-footer
+            className="shrink-0 empty:hidden"
+          />
         </section>
         {confirmingExit && (
           <ConfirmDialog

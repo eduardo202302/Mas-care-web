@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { UserRound } from 'lucide-react'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import type { components } from '@/lib/api-types'
 import { useAccessibleBranches } from '@/lib/permissions'
 import { createPatientFromForm } from './createPatient'
@@ -32,12 +32,12 @@ export function PatientQuickCreateDialog({
   })
   return (
     <Dialog
+      {...createDialogHeader()}
       title="Crear Paciente"
-      description="Registra sus datos de contacto y atención."
       icon={<UserRound className="size-5" />}
       compactHeader
       bodyClassName="pt-3"
-      size="lg"
+      size="2xl"
       onClose={onClose}
     >
       <PatientForm
@@ -47,6 +47,7 @@ export function PatientQuickCreateDialog({
         }
         onCancel={onClose}
         submitting={create.isPending}
+        hideTreatmentsTab
       />
     </Dialog>
   )

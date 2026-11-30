@@ -19,7 +19,6 @@ import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { MultiSelect } from '@/components/ui/MultiSelect'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { useStatusDraftChanged } from '@/components/ui/StatusDraft'
 import { TextField } from '@/components/ui/TextField'
 import { cn } from '@/lib/cn'
@@ -458,18 +457,7 @@ export function UserForm({
           >
             Sucursales Asignadas
           </span>
-          {branchesLoading ? (
-            <div
-              role="status"
-              aria-busy="true"
-              aria-label="Cargando sucursales…"
-              className="grid gap-2 sm:grid-cols-2"
-            >
-              {Array.from({ length: 2 }).map((_, index) => (
-                <Skeleton key={index} className="h-[46px] rounded-lg" />
-              ))}
-            </div>
-          ) : branches.length ? (
+          {branchesLoading ? null : branches.length ? (
             <>
               <div
                 role="radiogroup"

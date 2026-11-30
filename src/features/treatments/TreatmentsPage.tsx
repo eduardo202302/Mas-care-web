@@ -35,7 +35,6 @@ import {
 import { Button } from '@/components/ui/Button'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
 import { useActiveBranch } from '@/lib/active-branch'
 import { authClient } from '@/lib/auth-client'
 import { api, ApiError } from '@/lib/http'
@@ -76,6 +75,15 @@ type TreatmentRow = Treatment & {
 }
 /** Solo cuenta una entrega o compra real: un tratamiento recién creado no tiene última compra. */
 const lastPurchaseAt = (item: TreatmentRow) => item.last_purchase_at
+
+/** Día del aviso de reposición: fin de cobertura menos los días de aviso del tratamiento. */
+function reminderOn(item: TreatmentRow): string {
+  const end = item.coverageEndOn?.slice(0, 10)
+  if (!end || item.noticeLeadDays == null) return ''
+  const [year = 0, month = 1, day = 1] = end.split('-').map(Number)
+  const date = new Date(year, month - 1, day - item.noticeLeadDays)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
 
 type TreatmentRows = {
   data: TreatmentRow[]
@@ -160,12 +168,13 @@ const columns = [
   'Fin de Cobertura',
   'Días Restantes',
   'Cobertura',
+  'Recordatorio',
 ]
 
 function deliveredLabel(item: TreatmentRow) {
   return deliveredQuantityLabel(
     item.deliveredQuantity,
-    item.medication?.doseUnit,
+    item.doseUnit || item.medication?.doseUnit,
   )
 }
 
@@ -241,7 +250,7 @@ export default function TreatmentsPage() {
     const coverageDay = (item.coverageEndOn ?? '').slice(0, 10)
     return (
       (!applied.branch || item.branchId === applied.branch) &&
-      contains(String(item.numericId), applied.id) &&
+      (!applied.id || String(item.numericId) === applied.id) &&
       contains(item.patient_name, applied.patient) &&
       contains(medicationName(item.medication), applied.medication) &&
       contains(
@@ -284,12 +293,13 @@ export default function TreatmentsPage() {
           return item.coverageEndOn ?? ''
         case 9:
           return item.days_remaining ?? Number.MAX_SAFE_INTEGER
-        default:
+        case 10:
           return derivedStatusLabel(item.derived_status) ?? ''
+        default:
+          return reminderOn(item)
       }
     },
   )
-  const editingItem = items.find((item) => item.id === editingId)
   const tableRows = items.map((item) => {
     const branch = branchMap.get(item.branchId)
     const derivedLabel = derivedStatusLabel(item.derived_status)
@@ -351,6 +361,16 @@ export default function TreatmentsPage() {
           : daysRemainingLabel(item.days_remaining)}
       </span>,
       derivedLabel ? <StatusChip key="derived" status={derivedLabel} /> : null,
+      reminderOn(item) ? (
+        <div key="reminder" className="grid gap-0.5">
+          <span>{formatDate(reminderOn(item))}</span>
+          <span className="text-muted text-xs">
+            {item.noticeLeadDays === 1
+              ? '1 día antes'
+              : `${item.noticeLeadDays} días antes`}
+          </span>
+        </div>
+      ) : null,
     ]
   })
   const openDetail = (item: TreatmentRow) =>
@@ -405,6 +425,7 @@ export default function TreatmentsPage() {
           ? ''
           : daysRemainingLabel(item.days_remaining),
         derivedStatusLabel(item.derived_status) ?? '',
+        reminderOn(item) ? formatDate(reminderOn(item)) : '',
       ]),
     })
   }
@@ -467,7 +488,7 @@ export default function TreatmentsPage() {
             setSearch(event.target.value)
             setPage(1)
           }}
-          placeholder="Paciente, medicamento o nombre del tratamiento"
+          placeholder="Paciente o medicamento"
         />
         <AdvancedFilterButton
           open={filterDraft !== null}
@@ -724,9 +745,7 @@ export default function TreatmentsPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {treatments.isFetching || !branchReady ? (
-          <TableSkeleton columns={columns.length} />
-        ) : (
+        {treatments.isFetching || !branchReady ? null : (
           <DataTable
             columns={columns}
             rows={tableRows}
@@ -770,7 +789,6 @@ export default function TreatmentsPage() {
         <EditTreatmentDialog
           key={editingId}
           treatmentId={editingId}
-          patientName={editingItem?.patient_name}
           onClose={closeEdit}
         />
       )}

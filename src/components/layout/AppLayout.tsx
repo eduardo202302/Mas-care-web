@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Menu,
   Settings2,
   LogOut,
@@ -9,7 +11,6 @@ import {
   UserRound,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { useUiStore } from '@/stores/ui-store'
 import { authClient } from '@/lib/auth-client'
 import { cn } from '@/lib/cn'
@@ -18,18 +19,26 @@ import { buildMenuTree, menuIcon, type MeMenuItem } from '@/lib/menu'
 import { useMe } from '@/lib/permissions'
 import { WorkspaceSelector } from './WorkspaceSelector'
 
-const linkClass = ({ isActive }: { isActive: boolean }) =>
-  cn(
-    'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/70 transition hover:bg-white/8 hover:text-white',
-    isActive && 'bg-white/12 text-white',
-  )
+const linkClass =
+  (collapsed: boolean) =>
+  ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/70 transition hover:bg-white/8 hover:text-white',
+      collapsed && 'md:justify-center md:px-0',
+      isActive && 'bg-white/12 text-white',
+    )
 
 function SidebarLink({ item, nested }: { item: MeMenuItem; nested?: boolean }) {
   const Icon = menuIcon(item.icon)
+  const collapsed = useUiStore((state) => state.sidebarHidden)
   return (
-    <NavLink to={item.path ?? '/'} className={linkClass}>
+    <NavLink
+      to={item.path ?? '/'}
+      className={linkClass(collapsed)}
+      title={item.label}
+    >
       <Icon className={cn(nested ? 'size-4' : 'size-[18px]')} />
-      {item.label}
+      <span className={cn(collapsed && 'md:hidden')}>{item.label}</span>
     </NavLink>
   )
 }
@@ -55,30 +64,52 @@ function SidebarGroup({
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? containsActive
   const Icon = menuIcon(group.icon)
+  const collapsed = useUiStore((state) => state.sidebarHidden)
   return (
     <div>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setToggled(!open)}
-        className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/70 transition hover:bg-white/8 hover:text-white"
+        title={group.label}
+        className={cn(
+          'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-white/70 transition hover:bg-white/8 hover:text-white',
+          collapsed && 'md:justify-center md:px-0',
+        )}
       >
         <Icon className="size-[18px]" />
-        <span className="flex-1 text-left">{group.label}</span>
+        <span className={cn('flex-1 text-left', collapsed && 'md:hidden')}>
+          {group.label}
+        </span>
         <ChevronDown
-          className={cn('size-4 transition', open && 'rotate-180')}
+          className={cn(
+            'size-4 transition',
+            open && 'rotate-180',
+            collapsed && 'md:hidden',
+          )}
           aria-hidden="true"
         />
       </button>
       {open && (
-        <div className="mt-1 ml-4 grid gap-1 border-l border-white/10 pl-2">
+        <div
+          className={cn(
+            'mt-1 ml-4 grid gap-1 border-l border-white/10 pl-2',
+            collapsed && 'md:ml-0 md:border-l-0 md:pl-0',
+          )}
+        >
           {items.map((child) => (
             <SidebarLink key={child.id} item={child} nested />
           ))}
           {withDevLink && (
-            <NavLink to={devLink.path} className={linkClass}>
+            <NavLink
+              to={devLink.path}
+              className={linkClass(collapsed)}
+              title={devLink.label}
+            >
               <Settings2 className="size-4" />
-              {devLink.label}
+              <span className={cn(collapsed && 'md:hidden')}>
+                {devLink.label}
+              </span>
             </NavLink>
           )}
         </div>
@@ -90,20 +121,7 @@ function SidebarGroup({
 /** Sidebar navigation built from the menu the API grants to the user's role. */
 function SidebarNav() {
   const { data: me, isPending } = useMe()
-  if (isPending) {
-    return (
-      <div
-        role="status"
-        aria-busy="true"
-        aria-label="Cargando menú…"
-        className="grid gap-2"
-      >
-        {Array.from({ length: 5 }).map((_, index) => (
-          <Skeleton key={index} className="skeleton-dark h-9 rounded-lg" />
-        ))}
-      </div>
-    )
-  }
+  if (isPending) return null
   const tree = buildMenuTree(me?.menu ?? [])
   return (
     <nav className="grid gap-1" aria-label="Navegación principal">
@@ -119,7 +137,8 @@ function SidebarNav() {
 }
 
 export function AppLayout() {
-  const { sidebarOpen, toggleSidebar } = useUiStore()
+  const { sidebarOpen, toggleSidebar, sidebarHidden, toggleSidebarHidden } =
+    useUiStore()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { data: me } = useMe()
@@ -143,53 +162,98 @@ export function AppLayout() {
     navigate('/acceso', { replace: true })
   }
   return (
-    <div className="bg-modulos text-ink h-screen overflow-hidden">
+    <div className={cn('text-ink pd-shell h-screen overflow-hidden')}>
       <aside
         className={cn(
-          'bg-petroleo fixed inset-y-0 left-0 z-30 flex w-64 -translate-x-full flex-col text-white transition-transform md:translate-x-0',
+          'bg-petroleo fixed inset-y-0 left-0 z-30 flex w-64 -translate-x-full flex-col text-white transition-[transform,width] md:translate-x-0',
+          sidebarHidden && 'md:w-[72px]',
           sidebarOpen && 'max-md:translate-x-0',
         )}
       >
-        <div className="flex h-[76px] items-center gap-3 border-b border-white/10 px-6">
+        <div
+          className={cn(
+            'flex h-[76px] items-center gap-3 border-b border-white/10 px-6',
+            sidebarHidden && 'md:justify-center md:px-0',
+          )}
+        >
           <span className="grid size-9 place-items-center rounded-xl bg-white/10">
             <HeartPulse className="text-cuidado size-5" />
           </span>
-          <div>
+          <div className={cn(sidebarHidden && 'md:hidden')}>
             <div className="font-display text-lg font-bold tracking-tight">
               MAS CARE
             </div>
           </div>
         </div>
-        <div className="px-4 pt-4">
-          <WorkspaceSelector variant="sidebar" />
+        <button
+          type="button"
+          aria-label={sidebarHidden ? 'Mostrar menú' : 'Ocultar menú'}
+          title={sidebarHidden ? 'Mostrar menú' : 'Ocultar menú'}
+          onClick={toggleSidebarHidden}
+          className="text-petroleo border-border absolute top-6 -right-3.5 hidden size-7 place-items-center rounded-lg border bg-white shadow-sm transition hover:bg-slate-50 md:grid"
+        >
+          {sidebarHidden ? (
+            <ChevronRight className="size-4" />
+          ) : (
+            <ChevronLeft className="size-4" />
+          )}
+        </button>
+        <div
+          className={cn(
+            'px-4 pt-4',
+            sidebarHidden && 'md:flex md:justify-center md:px-0',
+          )}
+        >
+          <WorkspaceSelector variant="sidebar" collapsed={sidebarHidden} />
         </div>
-        <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-5">
+        <div
+          className={cn(
+            'sidebar-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-5',
+            sidebarHidden && 'md:px-3',
+          )}
+        >
           <SidebarNav />
         </div>
-        <div className="mt-auto px-4 pb-5">
+        <div className={cn('mt-auto px-4 pb-5', sidebarHidden && 'md:px-3')}>
           <div className="grid gap-1 border-t border-white/10 pt-3">
             <NavLink
               to="/perfil"
               aria-label="Mi perfil"
               title="Mi perfil"
-              className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-white/70 transition hover:bg-white/8 hover:text-white"
+              className={cn(
+                'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-white/70 transition hover:bg-white/8 hover:text-white',
+                sidebarHidden && 'md:justify-center md:px-0',
+              )}
             >
               <UserRound className="size-[18px] shrink-0" />
-              <span className="truncate">{me?.user.name || 'Mi perfil'}</span>
+              <span className={cn('truncate', sidebarHidden && 'md:hidden')}>
+                {me?.user.name || 'Mi perfil'}
+              </span>
             </NavLink>
             <button
               type="button"
-              className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-white/70 transition hover:bg-white/8 hover:text-white"
+              className={cn(
+                'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-white/70 transition hover:bg-white/8 hover:text-white',
+                sidebarHidden && 'md:justify-center md:px-0',
+              )}
               aria-label="Cerrar sesión"
+              title="Cerrar sesión"
               onClick={signOut}
             >
               <LogOut className="size-[18px]" />
-              Cerrar Sesión
+              <span className={cn(sidebarHidden && 'md:hidden')}>
+                Cerrar Sesión
+              </span>
             </button>
           </div>
         </div>
       </aside>
-      <div className="flex h-screen flex-col md:pl-64">
+      <div
+        className={cn(
+          'flex h-screen flex-col',
+          sidebarHidden ? 'md:pl-[72px]' : 'md:pl-64',
+        )}
+      >
         <header className="border-border z-20 flex h-[76px] shrink-0 items-center border-b bg-white/95 px-5 backdrop-blur md:hidden">
           <Button
             variant="ghost"

@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { HeartPulse, Pill, Stethoscope, UserRound, Users } from 'lucide-react'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
@@ -9,7 +8,6 @@ import {
   deliveredQuantityLabel,
   formatDate,
   medicationName,
-  treatmentLabel,
   treatmentPauta,
   treatmentStatusLabel,
   type DoseScheduleFrequency,
@@ -18,7 +16,6 @@ import {
 } from '@/lib/treatments'
 import type { components } from '@/lib/api-types'
 import { InfoCard } from '@/components/ui/InfoCard'
-import { conditionStatusLabels } from './PatientConditionsPanel'
 import { addressText, type CaregiverList } from './PatientCaregiversPanel'
 
 type DoctorLink = components['schemas']['PatientDoctorLink'] & {
@@ -32,12 +29,6 @@ type DoctorLink = components['schemas']['PatientDoctorLink'] & {
 }
 type ConditionLink = components['schemas']['PatientConditionLink'] & {
   condition: { id: string; name: string }
-}
-
-const conditionTone: Record<string, string> = {
-  active: 'bg-amber-50 text-amber-700 border-amber-200',
-  controlled: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  resolved: 'bg-slate-50 text-slate-600 border-slate-200',
 }
 
 const derivedTone: Record<string, string> = {
@@ -162,9 +153,7 @@ export function PatientInfoPackPanel({
           doctorLinks.length > 1 ? `${doctorLinks.length} médicos` : undefined
         }
       >
-        {doctors.isLoading ? (
-          <Skeleton className="h-16 w-full" />
-        ) : primaryDoctor ? (
+        {doctors.isLoading ? null : primaryDoctor ? (
           <>
             <div className="flex items-start gap-3">
               <span className="bg-tealmax/10 text-petroleo grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold">
@@ -228,9 +217,7 @@ export function PatientInfoPackPanel({
             : undefined
         }
       >
-        {caregivers.isLoading ? (
-          <Skeleton className="h-16 w-full" />
-        ) : primaryCaregiver ? (
+        {caregivers.isLoading ? null : primaryCaregiver ? (
           <>
             <div className="flex items-start gap-3">
               <span className="bg-tealmax/10 text-petroleo grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold">
@@ -283,9 +270,7 @@ export function PatientInfoPackPanel({
           activeConditions.length ? String(activeConditions.length) : undefined
         }
       >
-        {conditions.isLoading ? (
-          <Skeleton className="h-16 w-full" />
-        ) : activeConditions.length ? (
+        {conditions.isLoading ? null : activeConditions.length ? (
           <ul className="grid gap-2">
             {activeConditions.map((link) => (
               <li
@@ -294,14 +279,6 @@ export function PatientInfoPackPanel({
               >
                 <span className="text-ink text-sm font-medium">
                   {link.condition.name}
-                </span>
-                <span
-                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                    conditionTone[link.status] ??
-                    'border-border text-muted bg-white'
-                  }`}
-                >
-                  {conditionStatusLabels[link.status]}
                 </span>
               </li>
             ))}
@@ -321,15 +298,11 @@ export function PatientInfoPackPanel({
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-ink text-base font-semibold">
-                  {treatmentLabel(
-                    activeTreatment,
+                  {medicationName(
                     medicationsById.get(activeTreatment.medicationId),
                   )}
                 </p>
                 <p className="text-muted mt-0.5 text-xs">
-                  {activeTreatment.name
-                    ? `${medicationName(medicationsById.get(activeTreatment.medicationId))} · `
-                    : ''}
                   {treatmentStatusLabel(activeTreatment.status)} · desde{' '}
                   {formatDate(activeTreatment.startDate)}
                 </p>
@@ -375,7 +348,9 @@ export function PatientInfoPackPanel({
                 value={
                   deliveredQuantityLabel(
                     activeTreatment.deliveredQuantity,
-                    medicationsById.get(activeTreatment.medicationId)?.doseUnit,
+                    activeTreatment.doseUnit ||
+                      medicationsById.get(activeTreatment.medicationId)
+                        ?.doseUnit,
                   ) || '—'
                 }
               />

@@ -24,12 +24,10 @@ import {
   filterControlClass,
   type ActiveFilterChip,
 } from '@/components/ui/AdvancedFilter'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DataTable } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/Button'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { api } from '@/lib/http'
 import { PAGE_ROWS, pageQuery } from '@/lib/paging'
 import { useMe } from '@/lib/permissions'
@@ -40,6 +38,7 @@ import {
   transferFiltersToSearch,
   type GlobalTransferList,
 } from '@/lib/transfers'
+import { foldText } from '@/lib/text'
 
 type BranchList =
   paths['/api/v1/branches']['get']['responses'][200]['content']['application/json']
@@ -132,7 +131,7 @@ export default function TransfersPage() {
   }
 
   // La API no tiene `q`: la búsqueda se aplica a las filas cargadas.
-  const needle = search.trim().toLowerCase()
+  const needle = foldText(search.trim())
   const loadedTransfers = transfers.data?.data ?? []
   const branchNameOptions = (side: 'from_branch' | 'to_branch') =>
     Array.from(
@@ -145,7 +144,7 @@ export default function TransfersPage() {
       ]),
     ).sort((a, b) => a.localeCompare(b, 'es'))
   const matchesExtra = (row: (typeof loadedTransfers)[number]) =>
-    contains(String(row.numeric_id), extra.id) &&
+    (!extra.id || String(row.numeric_id) === extra.id) &&
     contains(row.patient.full_name, extra.patient) &&
     (!extra.fromBranch || row.from_branch.name === extra.fromBranch) &&
     (!extra.toBranch || row.to_branch.name === extra.toBranch) &&
@@ -156,17 +155,16 @@ export default function TransfersPage() {
     .filter(
       (row) =>
         !needle ||
-        [
-          row.numeric_id,
-          row.patient.full_name,
-          row.from_branch.name,
-          row.to_branch.name,
-          row.reason,
-          row.created_by.name,
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(needle),
+        foldText(
+          [
+            row.numeric_id,
+            row.patient.full_name,
+            row.from_branch.name,
+            row.to_branch.name,
+            row.reason,
+            row.created_by.name,
+          ].join(' '),
+        ).includes(needle),
     )
   const items = applyColumnSort(visibleTransfers, sort, (row, index) =>
     index === 0
@@ -207,15 +205,7 @@ export default function TransfersPage() {
     if (extra[key])
       chips.push({ key, label: extraLabels[key], value: extra[key] })
 
-  if (mePending) {
-    return (
-      <div className="grid gap-4" aria-busy="true">
-        <Skeleton className="h-9 w-72" />
-        <Skeleton className="h-20 w-full rounded-xl" />
-        <Skeleton className="h-96 w-full rounded-xl" />
-      </div>
-    )
-  }
+  if (mePending) return null
   // Same 404 RequireRoute shows for a role whose menu excludes the path, so
   // this screen never reveals its existence to non-privileged roles.
   if (!privileged) return <NotFoundPage />
@@ -433,9 +423,7 @@ export default function TransfersPage() {
       )}
 
       <div className="min-h-0 flex-1">
-        {transfers.isLoading ? (
-          <TableSkeleton columns={7} />
-        ) : (
+        {transfers.isLoading ? null : (
           <DataTable
             columns={transferColumns}
             rows={items.map((row) => [

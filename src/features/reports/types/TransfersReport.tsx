@@ -11,7 +11,6 @@ import { ReportChart } from '../components/ReportChart'
 import { ReportErrorState } from '../components/ReportErrorState'
 import { ExportButton } from '../components/ExportButton'
 import { DefinitionHelp } from '../components/DefinitionHelp'
-import { Skeleton } from '@/components/ui/Skeleton'
 
 /** Transfers report: indicators, by_month series, by origin/destination branch, free-text reason breakdown. */
 export function TransfersReport({ filters }: { filters: ReportFilters }) {
@@ -23,7 +22,7 @@ export function TransfersReport({ filters }: { filters: ReportFilters }) {
       ),
   })
 
-  if (query.isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
+  if (query.isLoading) return null
   if (query.isError) {
     return (
       <ReportErrorState

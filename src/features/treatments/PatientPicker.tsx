@@ -1,17 +1,35 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Search, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { api } from '@/lib/http'
 import { formatPhone } from '@/lib/phone'
+import { formatAgeLabel } from '@/schemas/patient'
 import { cn } from '@/lib/cn'
 import { toTitleCase } from '@/lib/titleCase'
+import { ResponsibleSlotContext } from './responsible-slot'
 import type { paths } from '@/lib/api-types'
 
 type PatientList =
   paths['/api/v1/patients']['get']['responses'][200]['content']['application/json']
 export type PickerPatient = PatientList['data'][number]
+
+/** Edad y condición principal junto al nombre del paciente, cada una precedida por « · ». */
+function PatientNameExtras({
+  patient,
+}: {
+  patient: { primaryConditionName?: string | null; birthDate?: string | null }
+}) {
+  const text = [
+    formatAgeLabel(patient.birthDate?.slice(0, 10)),
+    patient.primaryConditionName ?? '',
+  ]
+    .filter(Boolean)
+    .map((part) => ` · ${part}`)
+    .join('')
+  return text ? <span className="text-muted font-normal">{text}</span> : null
+}
 
 const fieldClass =
   'border-border text-ink placeholder:text-muted/70 focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm transition outline-none focus:ring-2'
@@ -50,6 +68,7 @@ export function PatientPicker({
   const t = (text: string) => (inline ? toTitleCase(text) : text)
   const [search, setSearch] = useState('')
   const [listOpen, setListOpen] = useState(false)
+  const responsible = useContext(ResponsibleSlotContext)
   const term = useDebounced(search.trim())
   const patients = useQuery({
     queryKey: ['patients', 'picker', { q: term, branchId }],
@@ -62,6 +81,22 @@ export function PatientPicker({
     enabled: !value,
   })
   const items = patients.data?.data ?? []
+  // Un paciente recién creado llega sin su condición principal (se asocia después):
+  // se completa desde su ficha.
+  const needsCondition =
+    Boolean(value) && value?.primaryConditionName === undefined
+  const detail = useQuery({
+    queryKey: ['patients', value?.id],
+    queryFn: () =>
+      api<PickerPatient>(
+        `/api/v1/patients/${encodeURIComponent(value?.id ?? '')}`,
+      ),
+    enabled: needsCondition,
+  })
+  const selected =
+    value && needsCondition && detail.data
+      ? { ...value, primaryConditionName: detail.data.primaryConditionName }
+      : value
 
   const field = (
     <div className={inline ? 'relative grid gap-1.5' : 'grid gap-1.5'}>
@@ -76,6 +111,7 @@ export function PatientPicker({
           <div className="min-w-0">
             <p className="text-ink truncate text-sm font-semibold">
               {value.fullName}
+              <PatientNameExtras patient={selected ?? value} />
             </p>
             <p className="text-muted truncate text-xs">
               ID: <span className="font-semibold">{value.numericId}</span>
@@ -197,6 +233,46 @@ export function PatientPicker({
       }
     >
       {field}
+      {responsible}
+    </ModalSection>
+  )
+}
+
+/** Sección "Paciente" de solo lectura para editar un tratamiento. */
+export function TreatmentPatientCard({ patientId }: { patientId: string }) {
+  const patient = useQuery({
+    queryKey: ['patients', patientId],
+    queryFn: () =>
+      api<PickerPatient>(`/api/v1/patients/${encodeURIComponent(patientId)}`),
+  })
+  const responsible = useContext(ResponsibleSlotContext)
+  return (
+    <ModalSection icon={<UserRound className="size-4" />} title="Paciente">
+      <div className="grid gap-1.5">
+        <span className="text-ink text-sm font-medium">Paciente</span>
+        <div className="border-border rounded-lg border bg-white px-3 py-2">
+          {patient.data ? (
+            <>
+              <p className="text-ink truncate text-sm font-semibold">
+                {patient.data.fullName}
+                <PatientNameExtras patient={patient.data} />
+              </p>
+              <p className="text-muted truncate text-xs">
+                ID:{' '}
+                <span className="font-semibold">{patient.data.numericId}</span>
+                {patient.data.phone
+                  ? ` · ${formatPhone(patient.data.phone)}`
+                  : ''}
+              </p>
+            </>
+          ) : (
+            <p className="text-muted text-sm">
+              {patient.isError ? 'No pudimos cargar el paciente.' : 'Cargando…'}
+            </p>
+          )}
+        </div>
+      </div>
+      {responsible}
     </ModalSection>
   )
 }

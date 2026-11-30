@@ -24,10 +24,13 @@ const catalog: MenuItemDto[] = [
 ]
 
 describe('RoleForm', () => {
-  it('no muestra la sección de permisos, solo pantallas', () => {
+  it('muestra pantallas y una pestaña con los dos permisos adicionales', async () => {
+    const user = userEvent.setup()
     render(<RoleForm catalog={catalog} onSave={vi.fn()} onCancel={vi.fn()} />)
-    expect(screen.queryByText('Permisos')).toBeNull()
     expect(screen.getByText('Pantallas Permitidas')).toBeTruthy()
+    await user.click(screen.getByRole('tab', { name: 'Permisos' }))
+    expect(screen.getByText('Ver todas las reposiciones')).toBeTruthy()
+    expect(screen.getByText('Modificar Responsable')).toBeTruthy()
   })
 
   it('no deja crear un rol sin pantallas', async () => {

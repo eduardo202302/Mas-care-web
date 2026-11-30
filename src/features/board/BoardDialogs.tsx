@@ -4,7 +4,6 @@ import { CalendarClock, PackageX } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/Toast'
 import { api } from '@/lib/http'
 import type { components } from '@/lib/api-types'
@@ -154,12 +153,9 @@ export function StockOutDialog({
 
 export function BoardNoticeDialog({
   card,
-  keepStatus = false,
   onClose,
 }: {
   card: BoardCard
-  /** El usuario ya movió la reposición: registrar el aviso no la cambia de estado. */
-  keepStatus?: boolean
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -171,20 +167,7 @@ export function BoardNoticeDialog({
       ),
   })
 
-  if (patient.isLoading) {
-    return (
-      <Dialog
-        title={`Seguimiento al Paciente: ${card.patient.nombre}`}
-        description={card.medication.nombre}
-        onClose={onClose}
-      >
-        <div className="grid gap-3" aria-busy="true">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-28 w-full" />
-        </div>
-      </Dialog>
-    )
-  }
+  if (patient.isLoading) return null
   if (patient.isError || !patient.data) {
     return (
       <Dialog title="Seguimiento al Paciente" onClose={onClose}>
@@ -207,8 +190,6 @@ export function BoardNoticeDialog({
   return (
     <NoticeDialog
       target={target}
-      keepStatus={keepStatus}
-      stageEditable={false}
       onClose={onClose}
       onLogged={() => {
         void queryClient.invalidateQueries({ queryKey: ['board'] })

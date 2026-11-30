@@ -22,11 +22,9 @@ import {
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TextField } from '@/components/ui/TextField'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { InfoCard, InfoFact } from '@/components/ui/InfoCard'
-import { editTitle } from '@/lib/editTitle'
 import { api, ApiError } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
@@ -218,13 +216,7 @@ export default function DoctorDetailPage() {
     })
   }
 
-  if (doctor.isLoading)
-    return (
-      <div className="grid gap-4">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    )
+  if (doctor.isLoading) return null
   if (doctor.isError || !doctor.data)
     return (
       <div>
@@ -429,9 +421,7 @@ export default function DoctorDetailPage() {
           badge={patientLinks.length ? String(patientLinks.length) : undefined}
           className="lg:col-span-2"
         >
-          {patients.isLoading ? (
-            <Skeleton className="h-10 w-full" />
-          ) : patientLinks.length ? (
+          {patients.isLoading ? null : patientLinks.length ? (
             <ul className="grid gap-2 sm:grid-cols-2">
               {patientLinks.map((link) => (
                 <li
@@ -479,11 +469,8 @@ export default function DoctorDetailPage() {
       {editing && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
-            title={editTitle(
-              'médico',
-              `${record.firstName} ${record.lastName}`,
-            )}
-            description="Actualiza los datos del médico."
+            title="Editar Médico"
+            titleAside={`${record.firstName} ${record.lastName} - ${record.numericId}`}
             icon={<UserRound className="size-5" />}
             compactHeader
             bodyClassName="pt-3"

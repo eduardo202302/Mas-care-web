@@ -7,7 +7,7 @@ import { SearchField } from '@/components/ui/SearchField'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
@@ -25,8 +25,6 @@ import {
 } from '@/components/ui/AdvancedFilter'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
-import { editTitle } from '@/lib/editTitle'
 import { api, ApiError } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
@@ -514,9 +512,7 @@ export default function MedicalCentersPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {centers.isFetching ? (
-          <TableSkeleton columns={5} />
-        ) : (
+        {centers.isFetching ? null : (
           <DataTable
             columns={columnHeaders}
             rows={tableRows}
@@ -556,16 +552,21 @@ export default function MedicalCentersPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
+            {...createDialogHeader(!editing && !viewOnly)}
             title={
               viewOnly
                 ? 'Ver Centro Médico'
                 : editing
-                  ? editTitle('centro médico', editing?.name)
+                  ? 'Editar Centro Médico'
                   : 'Crear Centro Médico'
+            }
+            titleAside={
+              editing && !viewOnly
+                ? `${editing.name} - ${editing.numericId}`
+                : undefined
             }
             icon={<Building2 className="size-5" />}
             compactHeader
-            description="Datos del centro donde atienden los médicos."
             onClose={closeForm}
             size="lg"
             headerAction={

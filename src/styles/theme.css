@@ -1,0 +1,204 @@
+/*
+ * Tema menta global (mismo diseño de la ficha del paciente) para todos los
+ * módulos y diálogos. Solo apariencia: colores, bordes, radios y sombras salen
+ * de las variables --pd-* definidas en patient-detail.css. Los componentes
+ * compartidos se enganchan por rol/atributo, sin tocar su lógica.
+ */
+
+/* ---------- Superficies blancas -> vidrio menta ---------- */
+.bg-white:not([class*='size-']):not([class*='rounded-full']) {
+  background-color: rgb(236 249 243 / 90%);
+}
+.rounded-xl.border.bg-white,
+.rounded-2xl.border.bg-white {
+  background: linear-gradient(180deg, #eefaf5, #e3f5ee);
+  border-color: rgb(255 255 255 / 80%);
+  border-radius: var(--pd-radius);
+  box-shadow:
+    0 10px 24px -12px rgb(7 120 90 / 30%),
+    0 1px 3px rgb(7 120 90 / 10%);
+}
+.rounded-xl.border.bg-white > header.border-b {
+  background: linear-gradient(90deg, #c3ecd6 0%, #d3f2e2 100%);
+  border-bottom-color: rgb(255 255 255 / 60%);
+}
+.bg-surface {
+  background-color: rgb(232 248 241 / 70%);
+}
+
+/* ---------- Botones ---------- */
+button[class*='bg-tealmax'][class*='text-white'],
+a[class*='bg-tealmax'][class*='text-white'] {
+  background: linear-gradient(180deg, #0f98a2 0%, #08717a 100%);
+  border: 1px solid #07616a;
+  box-shadow:
+    0 8px 16px -6px rgb(8 100 110 / 55%),
+    inset 0 1px 0 rgb(255 255 255 / 30%);
+}
+button[class*='bg-tealmax'][class*='text-white']:hover:not(:disabled),
+a[class*='bg-tealmax'][class*='text-white']:hover {
+  background: linear-gradient(180deg, #12a6b1 0%, #0a7f89 100%);
+}
+button[class*='bg-modulos'][class*='border-border'],
+button[class*='border-border'][class*='hover:bg-surface'] {
+  color: var(--pd-ink);
+  background: linear-gradient(180deg, #f1fbf6, var(--pd-card));
+  border-color: var(--pd-border);
+  box-shadow: var(--pd-shadow-soft);
+}
+button[class*='bg-modulos'][class*='border-border']:hover:not(:disabled),
+button[class*='border-border'][class*='hover:bg-surface']:hover:not(:disabled) {
+  background: var(--pd-head-2);
+}
+button[class*='bg-red-50'][class*='text-red-800'] {
+  background: linear-gradient(180deg, #fdeff0, var(--pd-alert-bg));
+  border-color: #f2bcc1;
+}
+button.rounded-lg,
+a.rounded-lg {
+  border-radius: var(--pd-radius-sm);
+}
+
+/* ---------- Campos de formulario ---------- */
+input:not(
+  [type='checkbox'],
+  [type='radio'],
+  [type='range'],
+  [type='file'],
+  [type='hidden'],
+  [type='color']
+),
+textarea,
+select:not(.sr-only) {
+  color: var(--pd-ink);
+  background: linear-gradient(180deg, #f4fcf8, #ebf8f2);
+  border-color: var(--pd-border);
+  border-radius: var(--pd-radius-sm);
+  box-shadow: inset 0 1px 2px rgb(7 120 90 / 8%);
+}
+input::placeholder,
+textarea::placeholder {
+  color: #7d9ca0;
+}
+input:not([type='checkbox'], [type='radio']):focus,
+textarea:focus,
+select:focus {
+  border-color: var(--pd-teal);
+  box-shadow: 0 0 0 3px rgb(11 137 144 / 18%);
+}
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--pd-green);
+}
+[role='listbox'] {
+  color: var(--pd-ink);
+  background: linear-gradient(180deg, #f1fbf6, #e6f6ef);
+  border-color: rgb(255 255 255 / 80%);
+  border-radius: var(--pd-radius-sm);
+  box-shadow:
+    0 18px 36px -14px rgb(7 100 80 / 40%),
+    0 1px 3px rgb(7 120 90 / 12%);
+}
+[role='option'][aria-selected='true'],
+[role='option']:hover {
+  background: var(--pd-head-2);
+}
+
+/* ---------- Pestañas (componente Tabs) ---------- */
+[role='tablist'].border-b {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 0.3rem;
+  overflow-x: auto;
+  background: linear-gradient(180deg, #c3ebd5, #b6e5ca);
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: var(--pd-radius-sm);
+  box-shadow: inset 0 1px 3px rgb(7 120 90 / 14%);
+}
+[role='tablist'].border-b > [role='tab'] {
+  color: var(--pd-ink);
+  border-width: 0;
+  border-radius: 10px;
+}
+[role='tablist'].border-b > [role='tab'][aria-selected='true'] {
+  font-weight: 700;
+  background: linear-gradient(180deg, #fbfffd, #e9f8f1);
+  box-shadow:
+    0 4px 10px -3px rgb(7 120 90 / 38%),
+    inset 0 1px 0 #fff;
+}
+
+/* ---------- Tablas ---------- */
+table thead,
+table thead th {
+  color: var(--pd-ink);
+  background: linear-gradient(90deg, #c3ecd6 0%, #d3f2e2 100%);
+}
+table tbody tr:hover {
+  background-color: rgb(255 255 255 / 40%);
+}
+[class*='divide-border'] > * {
+  border-color: var(--pd-divider);
+}
+
+/* ---------- Diálogos ---------- */
+div[role='presentation'].fixed.inset-0 {
+  background: rgb(8 56 60 / 46%);
+  backdrop-filter: blur(4px);
+}
+section[role='dialog'],
+section[role='alertdialog'] {
+  background:
+    radial-gradient(
+      ellipse 55% 30% at 100% 0%,
+      rgb(150 221 183 / 55%),
+      transparent 70%
+    ),
+    linear-gradient(180deg, #e9f9f1, #d9f2e5);
+  border: 1px solid rgb(255 255 255 / 80%);
+  border-radius: 20px;
+  box-shadow:
+    0 30px 80px -24px rgb(6 78 70 / 55%),
+    inset 0 1px 0 rgb(255 255 255 / 80%);
+}
+section[role='dialog'] > header,
+section[role='alertdialog'] > header {
+  background: linear-gradient(90deg, #b6e8cc 0%, #c9efd9 55%, #d7f3e3 100%);
+  border-bottom: 1px solid rgb(255 255 255 / 60%);
+}
+section[role='dialog'] > header h2,
+section[role='alertdialog'] > header h2 {
+  color: var(--pd-ink);
+  font-weight: 700;
+}
+section[role='dialog'] > header .bg-modulos {
+  color: var(--pd-green);
+  background: radial-gradient(circle at 35% 25%, #f0fff7, #bfeed5);
+  border: 1px solid rgb(255 255 255 / 80%);
+  box-shadow:
+    0 6px 12px -5px rgb(7 120 90 / 40%),
+    inset 0 2px 3px rgb(255 255 255 / 85%);
+}
+section[role='alertdialog'] > header svg {
+  color: var(--pd-green);
+}
+section[role='dialog'] > [data-dialog-footer] > *,
+section[role='alertdialog'] > [data-dialog-footer] {
+  background: linear-gradient(90deg, #b6e8cc 0%, #c9efd9 55%, #d7f3e3 100%);
+  border-top: 1px solid rgb(255 255 255 / 60%);
+}
+
+/* ---------- Impresión: sin fondos de color ---------- */
+@media print {
+  .bg-white:not([class*='size-']):not([class*='rounded-full']) {
+    background-color: #fff;
+  }
+}
+
+/* Campo bloqueado: fondo verde para distinguirlo de uno editable. */
+input[disabled].field-locked {
+  color: #0d6b4a;
+  background: #cdeedd;
+  border-color: #8ad6ae;
+  box-shadow: none;
+}

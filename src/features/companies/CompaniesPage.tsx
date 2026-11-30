@@ -3,7 +3,15 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, AtSign, Building2, MapPin, Phone, Plus } from 'lucide-react'
+import {
+  Activity,
+  AtSign,
+  Building2,
+  Hash,
+  MapPin,
+  Phone,
+  Plus,
+} from 'lucide-react'
 import { SearchField } from '@/components/ui/SearchField'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
@@ -19,19 +27,18 @@ import {
   type ActiveFilterChip,
 } from '@/components/ui/AdvancedFilter'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
   StatusDraftProvider,
   useStatusDraft,
 } from '@/components/ui/StatusDraft'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
 import { applyColumnSort, useColumnSort } from '@/lib/table-sort'
 import type { CompanyFormValues } from '@/schemas/company'
+import { parseSchedule } from '@/schemas/schedule'
 import type { components, paths } from '@/lib/api-types'
 import { CompanyForm } from './CompanyForm'
 import { CopyLinkButton } from './CopyLink'
@@ -59,6 +66,7 @@ const statusOptions: { value: CompanyStatusFilter; label: string }[] = [
 ]
 type CompanyFilters = {
   status: CompanyStatusFilter
+  id: string
   name: string
   email: string
   phone: string
@@ -67,13 +75,19 @@ type CompanyFilters = {
 
 const emptyFilters: CompanyFilters = {
   status: '',
+  id: '',
   name: '',
   email: '',
   phone: '',
   city: '',
 }
 
-type CompanyTextKey = 'name' | 'email' | 'phone' | 'city'
+type CompanyTextKey = 'id' | 'name' | 'email' | 'phone' | 'city'
+
+function companyTextValue(company: Company, key: CompanyTextKey): string {
+  if (key === 'id') return String(company.numericId)
+  return company[key] ?? ''
+}
 
 function uniqueSorted(
   values: (string | null | undefined)[],
@@ -89,6 +103,7 @@ const textFilters: {
   label: string
   icon: ReactNode
 }[] = [
+  { key: 'id', label: 'ID', icon: <Hash className="size-4" /> },
   { key: 'name', label: 'Compañía', icon: <Building2 className="size-4" /> },
   { key: 'email', label: 'Correo', icon: <AtSign className="size-4" /> },
   { key: 'phone', label: 'WhatsApp', icon: <Phone className="size-4" /> },
@@ -223,7 +238,7 @@ export default function CompaniesPage() {
     textFilters.map(({ key }) => [
       key,
       uniqueSorted(
-        loadedCompanies.map((company) => company[key]),
+        loadedCompanies.map((company) => companyTextValue(company, key)),
         applied[key],
         filterDraft?.[key] ?? '',
       ),
@@ -234,7 +249,8 @@ export default function CompaniesPage() {
       (!applied.status ||
         (applied.status === 'active') === (company.status === 'active')) &&
       textFilters.every(
-        ({ key }) => !applied[key] || (company[key] ?? '') === applied[key],
+        ({ key }) =>
+          !applied[key] || companyTextValue(company, key) === applied[key],
       ),
   )
   const sortedCompanies = applyColumnSort(
@@ -315,6 +331,7 @@ export default function CompaniesPage() {
           },
         ]
       : []),
+    ...(applied.id ? [{ key: 'id', label: 'ID', value: applied.id }] : []),
     ...(applied.name
       ? [{ key: 'name', label: 'Compañía', value: applied.name }]
       : []),
@@ -451,9 +468,7 @@ export default function CompaniesPage() {
       )}
 
       <div className="min-h-0 flex-1">
-        {companies.isFetching ? (
-          <TableSkeleton columns={6} avatar />
-        ) : (
+        {companies.isFetching ? null : (
           <DataTable
             columns={columnHeaders}
             rows={tableRows}
@@ -491,11 +506,13 @@ export default function CompaniesPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
-            title={
-              editing ? editTitle('compañía', editing.name) : 'Crear Compañía'
+            {...createDialogHeader(!editing)}
+            title={editing ? 'Editar Compañía' : 'Crear Compañía'}
+            titleAside={
+              editing ? `${editing.name} - ${editing.numericId}` : undefined
             }
-            description="Completa la información y revisa los enlaces generados."
-            icon={<Building2 className="size-6" />}
+            icon={<Building2 className="size-5" />}
+            compactHeader={!editing}
             size="lg"
             onClose={closeForm}
             headerAction={
@@ -534,6 +551,9 @@ export default function CompaniesPage() {
                       description: editing.description ?? '',
                       linkedinUrl: editing.linkedinUrl ?? '',
                       googleMapsApiKey: editing.googleMapsApiKey ?? '',
+                      businessHours: parseSchedule(
+                        (editing as { businessHours?: unknown }).businessHours,
+                      ),
                     }
                   : undefined
               }

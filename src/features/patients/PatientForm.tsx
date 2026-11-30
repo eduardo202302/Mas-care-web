@@ -1,5 +1,11 @@
 import { Select } from '@/components/ui/Select'
-import { useEffect, useState } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -9,11 +15,13 @@ import {
   HeartPulse,
   MapPin,
   Phone,
+  Plus,
   Pill,
   Stethoscope,
   UserRound,
 } from 'lucide-react'
 import { AddressMapPicker } from '@/components/AddressMapPicker'
+import { cn } from '@/lib/cn'
 import { CustomFields } from '@/components/CustomFields'
 import {
   useCustomProperties,
@@ -33,11 +41,13 @@ import { DOCUMENT_INPUT_MAX_LENGTH, maskDocumentInput } from '@/lib/document'
 import { PHONE_INPUT_MAX_LENGTH, maskPhoneInput } from '@/lib/phone'
 import {
   patientCreateSchema,
+  formatAgeLabel,
+  isAdultBirthDate,
   patientSchema,
   todayISO,
   type PatientFormValues,
 } from '@/schemas/patient'
-import { createTreatmentFromForm } from '@/lib/treatments'
+import { registerPurchase } from '@/features/client-registration/usePurchaseRegistration'
 import { newIdempotencyKey } from '@/lib/operations'
 import { useUiStore } from '@/stores/ui-store'
 import { PatientDoctorsPanel } from './PatientDoctorsPanel'
@@ -77,10 +87,10 @@ function normalizeCustom(values: Record<string, unknown>): string {
 
 type BranchOption = Pick<components['schemas']['Branch'], 'id' | 'name'>
 
-type PatientTab = 'datos' | 'medicos' | 'tratamientos' | 'condiciones'
+type PatientTab = 'datos' | 'tratamientos'
 
 const controlClass =
-  'border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400'
+  'border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-8 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400'
 
 export function PatientForm({
   branches,
@@ -88,12 +98,14 @@ export function PatientForm({
   onSave,
   onCancel,
   submitting = false,
+  hideTreatmentsTab = false,
 }: {
   branches: BranchOption[]
   patient?: components['schemas']['Patient']
   onSave: (values: PatientFormValues) => Promise<string | void>
   onCancel: () => void
   submitting?: boolean
+  hideTreatmentsTab?: boolean
 }) {
   const canWrite = useCan('patients:write')
   const activeBranchId = useUiStore((state) => state.activeBranchId)
@@ -111,29 +123,27 @@ export function PatientForm({
   const [pendingConditions, setPendingConditions] = useState<
     PendingCondition[]
   >([])
-  const [pendingTreatments, setPendingTreatments] = useState<
+  const [pendingTreatments, setPendingTreatmentsState] = useState<
     PendingTreatment[]
   >([])
+  // La lista se actualiza de forma síncrona: al enviar, el tratamiento escrito
+  // en la pestaña se agrega justo antes de crear al paciente.
+  const pendingTreatmentsRef = useRef<PendingTreatment[]>([])
+  const setPendingTreatments: Dispatch<SetStateAction<PendingTreatment[]>> = (
+    action,
+  ) => {
+    pendingTreatmentsRef.current =
+      typeof action === 'function'
+        ? action(pendingTreatmentsRef.current)
+        : action
+    setPendingTreatmentsState(pendingTreatmentsRef.current)
+  }
+  const treatmentFlushRef = useRef<(() => Promise<boolean>) | null>(null)
   const [createdPatientId, setCreatedPatientId] = useState<string | null>(null)
-  // Al editar, los contadores de las pestañas salen de las mismas consultas
-  // (y la misma caché) que usan los paneles de cada pestaña.
+  // Médicos y condiciones se guardan al instante por su cuenta: cuentan como cambio al editar.
+  const [relationsChanged, setRelationsChanged] = useState(false)
+  // El contador de la pestaña Tratamientos comparte consulta y caché con su panel.
   const patientId = patient?.id ?? ''
-  const linkedDoctors = useQuery({
-    queryKey: ['patients', patientId, 'doctors'],
-    queryFn: () =>
-      api<{ data: unknown[] }>(
-        `/api/v1/patients/${encodeURIComponent(patientId)}/doctors`,
-      ),
-    enabled: Boolean(patientId),
-  })
-  const linkedConditions = useQuery({
-    queryKey: ['patients', patientId, 'conditions'],
-    queryFn: () =>
-      api<{ data: unknown[] }>(
-        `/api/v1/patients/${encodeURIComponent(patientId)}/conditions`,
-      ),
-    enabled: Boolean(patientId),
-  })
   const linkedTreatments = useQuery({
     queryKey: ['treatments', { patientId }],
     queryFn: () =>
@@ -171,6 +181,7 @@ export function PatientForm({
           sector: addressText(patient.addressDetails, 'sector'),
           latitude: addressText(patient.addressDetails, 'latitude'),
           longitude: addressText(patient.addressDetails, 'longitude'),
+          zone: addressText(patient.addressDetails, 'zone'),
           preferredChannel: patient.preferredChannel,
           careNotes: patient.careNotes ?? '',
           responsibleUserId: patient.responsibleUserId ?? '',
@@ -189,6 +200,7 @@ export function PatientForm({
           sector: '',
           latitude: '',
           longitude: '',
+          zone: '',
           preferredChannel: 'whatsapp',
           careNotes: '',
           responsibleUserId: '',
@@ -204,6 +216,7 @@ export function PatientForm({
   const customDefs = useCustomProperties('patient').data?.data ?? []
 
   const documentId = watch('documentId')
+  const birthDate = watch('birthDate')
   const phone = watch('phone')
   const primaryBranchId = watch('primaryBranchId')
   const [debouncedDuplicateInput, setDebouncedDuplicateInput] = useState({
@@ -280,7 +293,6 @@ export function PatientForm({
           method: 'POST',
           body: JSON.stringify({
             healthConditionId: item.healthConditionId,
-            status: item.status,
             diagnosedOn: item.diagnosedOn || null,
             notes: item.notes || null,
             isPrimary: item.isPrimary,
@@ -291,10 +303,16 @@ export function PatientForm({
         current.filter((c) => c.healthConditionId !== item.healthConditionId),
       )
     }
-    const treatmentsToSend = [...pendingTreatments]
+    const treatmentsToSend = [...pendingTreatmentsRef.current]
     const treatmentGroupId = newIdempotencyKey()
     for (const item of treatmentsToSend) {
-      await createTreatmentFromForm(patientId, item.values, treatmentGroupId)
+      await registerPurchase(
+        patientId,
+        item.values,
+        item.purchase,
+        item.progress,
+        treatmentGroupId,
+      )
       setPendingTreatments((current) => current.filter((t) => t !== item))
     }
   }
@@ -306,6 +324,7 @@ export function PatientForm({
     Boolean(patient) &&
     !isDirty &&
     !statusChanged &&
+    !relationsChanged &&
     normalizeCustom(customValues) === normalizeCustom(initialCustomValues)
 
   async function submit(values: PatientFormValues) {
@@ -315,6 +334,14 @@ export function PatientForm({
       return
     }
     setCustomErrors({})
+    if (!patient) {
+      // El tratamiento escrito en su pestaña se agrega antes de crear al paciente.
+      const treatmentOk = (await treatmentFlushRef.current?.()) ?? true
+      if (!treatmentOk) {
+        setActiveTab('tratamientos')
+        return
+      }
+    }
     let patientId: string
     try {
       if (patient) {
@@ -376,269 +403,312 @@ export function PatientForm({
 
   const tabs: TabItem<PatientTab>[] = [
     { value: 'datos', label: 'Datos' },
-    {
-      value: 'medicos',
-      label: 'Médicos',
-      icon: <Stethoscope className="size-4" />,
-      badge: patient ? linkedDoctors.data?.data.length : pendingDoctors.length,
-    },
-    {
-      value: 'tratamientos',
-      label: 'Tratamientos',
-      icon: <Pill className="size-4" />,
-      badge: patient
-        ? linkedTreatments.data?.data.length
-        : pendingTreatments.length,
-    },
-    {
-      value: 'condiciones',
-      label: 'Condiciones',
-      icon: <HeartPulse className="size-4" />,
-      badge: patient
-        ? linkedConditions.data?.data.length
-        : pendingConditions.length,
-    },
+    ...(hideTreatmentsTab
+      ? []
+      : [
+          {
+            value: 'tratamientos' as const,
+            label: 'Tratamientos',
+            icon: <Pill className="size-4" />,
+            badge: patient
+              ? linkedTreatments.data?.data.length
+              : pendingTreatments.length,
+          },
+        ]),
   ]
 
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className="grid gap-5">
-      <Tabs tabs={tabs} value={activeTab} onChange={setActiveTab} />
+    <form onSubmit={handleSubmit(submit)} noValidate className="grid gap-3">
+      {tabs.length > 1 && (
+        <Tabs tabs={tabs} value={activeTab} onChange={setActiveTab} />
+      )}
       {activeTab === 'datos' && (
         <>
-          <ModalSection
-            icon={<UserRound className="size-4" />}
-            title="Identificación"
-            collapsible
-            defaultCollapsed
-            forceOpen={Boolean(
-              errors.fullName ||
-              errors.documentId ||
-              errors.birthDate ||
-              documentDuplicate,
-            )}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <TextField
-                  label="Nombre Completo"
-                  required
-                  placeholder="Nombre y apellidos"
-                  {...register('fullName')}
-                  error={errors.fullName?.message}
-                />
-              </div>
-              <TextField
-                label="Documento"
-                required={!patient}
-                placeholder="DPI, cédula o pasaporte"
-                maxLength={DOCUMENT_INPUT_MAX_LENGTH}
-                {...register('documentId', {
-                  onChange: (e) => {
-                    e.target.value = maskDocumentInput(e.target.value)
-                  },
-                })}
-                error={
-                  errors.documentId?.message ??
-                  (documentDuplicate
-                    ? 'Ya existe un paciente con este documento.'
-                    : undefined)
-                }
-              />
-              <TextField
-                label="Fecha de Nacimiento"
-                type="date"
-                min="1900-01-01"
-                max={todayISO()}
-                {...register('birthDate')}
-                error={errors.birthDate?.message}
-              />
-            </div>
-          </ModalSection>
-
-          <ModalSection
-            icon={<Phone className="size-4" />}
-            title="Contacto"
-            collapsible
-            defaultCollapsed
-            forceOpen={Boolean(errors.phone || errors.email || phoneDuplicate)}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextField
-                label="WhatsApp"
-                required={!patient}
-                type="tel"
-                placeholder="(809) 555-1234"
-                maxLength={PHONE_INPUT_MAX_LENGTH}
-                {...register('phone', {
-                  onChange: (e) => {
-                    e.target.value = maskPhoneInput(e.target.value)
-                  },
-                })}
-                error={
-                  errors.phone?.message ??
-                  (phoneDuplicate
-                    ? 'Ya existe un paciente con este teléfono.'
-                    : undefined)
-                }
-              />
-              <TextField
-                label="Correo Electrónico"
-                type="email"
-                placeholder="paciente@correo.com"
-                {...register('email')}
-                error={errors.email?.message}
-              />
-            </div>
-          </ModalSection>
-
-          <ModalSection
-            icon={<MapPin className="size-4" />}
-            title="Dirección"
-            collapsible
-            defaultCollapsed
-            forceOpen={Boolean(
-              errors.address ||
-              errors.state ||
-              errors.city ||
-              errors.sector ||
-              errors.latitude ||
-              errors.longitude,
-            )}
-            action={
-              <AddressMapPicker
-                getValues={() => ({
-                  address: getValues('address') ?? '',
-                  city: getValues('city') ?? '',
-                  state: getValues('state') ?? '',
-                  sector: getValues('sector') ?? '',
-                  latitude: getValues('latitude') ?? '',
-                  longitude: getValues('longitude') ?? '',
-                })}
-                onApply={(next) => {
-                  setValue('address', next.address, { shouldDirty: true })
-                  setValue('city', next.city, { shouldDirty: true })
-                  setValue('state', next.state, { shouldDirty: true })
-                  setValue('sector', next.sector, { shouldDirty: true })
-                  setValue('latitude', next.latitude, { shouldDirty: true })
-                  setValue('longitude', next.longitude, {
-                    shouldDirty: true,
-                  })
-                }}
-              />
-            }
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <TextAreaField
-                  label="Dirección"
-                  placeholder="G5CJ+2X Santo Domingo Este"
-                  {...register('address')}
-                  error={errors.address?.message}
-                />
-              </div>
-              <TextField
-                label="Región"
-                {...register('state')}
-                error={errors.state?.message}
-              />
-              <TextField
-                label="Ciudad"
-                {...register('city')}
-                error={errors.city?.message}
-              />
-              <TextField
-                label="Sector"
-                {...register('sector')}
-                error={errors.sector?.message}
-              />
-              <TextField
-                label="Latitud"
-                placeholder="14.6349"
-                {...register('latitude')}
-                error={errors.latitude?.message}
-              />
-              <TextField
-                label="Longitud"
-                placeholder="-90.5069"
-                {...register('longitude')}
-                error={errors.longitude?.message}
-              />
-            </div>
-          </ModalSection>
-
-          <ModalSection
-            icon={<Stethoscope className="size-4" />}
-            title="Atención"
-            collapsible
-            defaultCollapsed
-            forceOpen={Boolean(errors.primaryBranchId || errors.careNotes)}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1.5">
-                <label
-                  htmlFor="patient-branch"
-                  className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']"
-                >
-                  Sucursal
-                </label>
-                <div className="relative">
-                  <Select
-                    id="patient-branch"
-                    {...register('primaryBranchId')}
-                    aria-invalid={Boolean(errors.primaryBranchId)}
-                    aria-describedby={
-                      errors.primaryBranchId
-                        ? 'patient-branch-error'
-                        : undefined
+          <div className="grid items-start gap-2 lg:grid-cols-2 [&_[class*='gap-1.5']]:gap-0.5 [&_[data-modal-section]>div:first-child]:py-1.5 [&_[data-modal-section]>div:last-child]:gap-2 [&_[data-modal-section]>div:last-child]:p-3 [&_input]:h-8">
+            <div className="grid content-start gap-2">
+              <ModalSection
+                icon={<UserRound className="size-4" />}
+                title="Información General"
+                collapsible
+                defaultCollapsed={false}
+                forceOpen={Boolean(
+                  errors.fullName ||
+                  errors.documentId ||
+                  errors.birthDate ||
+                  documentDuplicate,
+                )}
+              >
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <TextField
+                      label="Nombre Completo"
+                      required
+                      placeholder="Nombre y apellidos"
+                      {...register('fullName')}
+                      error={errors.fullName?.message}
+                    />
+                  </div>
+                  <TextField
+                    label="Fecha de Nacimiento"
+                    type="date"
+                    required={!patient}
+                    labelEnd={formatAgeLabel(birthDate)}
+                    min="1900-01-01"
+                    max={todayISO()}
+                    {...register('birthDate')}
+                    error={errors.birthDate?.message}
+                  />
+                  <TextField
+                    label="Cédula o Pasaporte"
+                    required={!patient && isAdultBirthDate(birthDate)}
+                    placeholder="000-0000000-0 o AB0000000"
+                    maxLength={DOCUMENT_INPUT_MAX_LENGTH}
+                    {...register('documentId', {
+                      onChange: (e) => {
+                        e.target.value = maskDocumentInput(e.target.value)
+                      },
+                    })}
+                    error={
+                      errors.documentId?.message ??
+                      (documentDuplicate
+                        ? 'Ya existe un paciente con este documento.'
+                        : undefined)
                     }
-                    className={`${control} appearance-none pr-9`}
-                  >
-                    {branches.map((branch) => (
-                      <option key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <ChevronDown
-                    className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
-                    aria-hidden="true"
                   />
                 </div>
-                {errors.primaryBranchId?.message && (
-                  <p id="patient-branch-error" className="text-xs text-red-700">
-                    {errors.primaryBranchId.message}
-                  </p>
+              </ModalSection>
+
+              <ModalSection
+                icon={<HeartPulse className="size-4" />}
+                title="Condiciones"
+                collapsible
+                defaultCollapsed={false}
+                action={
+                  canWrite ? (
+                    <Button
+                      type="button"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => setCondicionesAddOpen(true)}
+                    >
+                      <Plus className="size-3.5" />
+                      Agregar
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {patient ? (
+                  <PatientConditionsPanel
+                    inline
+                    patientId={patient.id}
+                    onChanged={() => setRelationsChanged(true)}
+                    addOpen={condicionesAddOpen}
+                    onCloseAdd={() => setCondicionesAddOpen(false)}
+                  />
+                ) : (
+                  <PendingConditionsPanel
+                    inline
+                    pending={pendingConditions}
+                    setPending={setPendingConditions}
+                    addOpen={condicionesAddOpen}
+                    onCloseAdd={() => setCondicionesAddOpen(false)}
+                  />
                 )}
-                {!patient &&
-                  recommendedBranchId &&
-                  primaryBranchId === recommendedBranchId && (
-                    <p className="text-muted text-xs">
-                      Sucursal recomendada: la tuya.
-                    </p>
-                  )}
-              </div>
-              <div className="grid gap-1.5 sm:col-span-2">
-                <label
-                  htmlFor="patient-notes"
-                  className="text-ink text-sm font-medium"
-                >
-                  Notas de Cuidado{' '}
-                  <span className="text-muted font-normal">(Opcional)</span>
-                </label>
-                <TextAreaField
-                  id="patient-notes"
-                  className="min-h-8 py-1.5 text-xs"
-                  placeholder="Alergias, indicaciones o detalles relevantes…"
-                  {...register('careNotes')}
-                />
-                {errors.careNotes?.message && (
-                  <p className="text-xs text-red-700">
-                    {errors.careNotes.message}
-                  </p>
+              </ModalSection>
+              <ModalSection
+                icon={<Stethoscope className="size-4" />}
+                title="Médicos"
+                collapsible
+                defaultCollapsed={false}
+                action={
+                  canWrite ? (
+                    <Button
+                      type="button"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => setMedicosAddOpen(true)}
+                    >
+                      <Plus className="size-3.5" />
+                      Agregar
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {patient ? (
+                  <PatientDoctorsPanel
+                    inline
+                    patientId={patient.id}
+                    onChanged={() => setRelationsChanged(true)}
+                    addOpen={medicosAddOpen}
+                    onCloseAdd={() => setMedicosAddOpen(false)}
+                  />
+                ) : (
+                  <PendingDoctorsPanel
+                    inline
+                    pending={pendingDoctors}
+                    setPending={setPendingDoctors}
+                    addOpen={medicosAddOpen}
+                    onCloseAdd={() => setMedicosAddOpen(false)}
+                  />
                 )}
-              </div>
+              </ModalSection>
             </div>
-          </ModalSection>
+            <div className="grid content-start gap-2">
+              <ModalSection
+                icon={<Phone className="size-4" />}
+                title="Contacto"
+                collapsible
+                defaultCollapsed={false}
+                forceOpen={Boolean(
+                  errors.phone ||
+                  errors.email ||
+                  phoneDuplicate ||
+                  errors.primaryBranchId,
+                )}
+              >
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <TextField
+                    label="WhatsApp"
+                    required={!patient}
+                    type="tel"
+                    placeholder="(809) 555-1234"
+                    maxLength={PHONE_INPUT_MAX_LENGTH}
+                    {...register('phone', {
+                      onChange: (e) => {
+                        e.target.value = maskPhoneInput(e.target.value)
+                      },
+                    })}
+                    error={
+                      errors.phone?.message ??
+                      (phoneDuplicate
+                        ? 'Ya existe un paciente con este teléfono.'
+                        : undefined)
+                    }
+                  />
+                  <TextField
+                    label="Correo Electrónico"
+                    type="email"
+                    placeholder="paciente@correo.com"
+                    {...register('email')}
+                    error={errors.email?.message}
+                  />
+                  <div className="grid gap-1.5">
+                    <label
+                      htmlFor="patient-branch"
+                      className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']"
+                    >
+                      Sucursal
+                    </label>
+                    <div className="relative">
+                      <Select
+                        id="patient-branch"
+                        {...register('primaryBranchId')}
+                        aria-invalid={Boolean(errors.primaryBranchId)}
+                        aria-describedby={
+                          errors.primaryBranchId
+                            ? 'patient-branch-error'
+                            : undefined
+                        }
+                        className={`${control} appearance-none pr-9`}
+                      >
+                        {branches.map((branch) => (
+                          <option key={branch.id} value={branch.id}>
+                            {branch.name}
+                          </option>
+                        ))}
+                      </Select>
+                      <ChevronDown
+                        className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    {errors.primaryBranchId?.message && (
+                      <p
+                        id="patient-branch-error"
+                        className="text-xs text-red-700"
+                      >
+                        {errors.primaryBranchId.message}
+                      </p>
+                    )}
+                    {!patient &&
+                      recommendedBranchId &&
+                      primaryBranchId === recommendedBranchId && (
+                        <p className="text-muted text-xs">
+                          Sucursal recomendada: la tuya.
+                        </p>
+                      )}
+                  </div>
+                </div>
+              </ModalSection>
+
+              <ModalSection
+                icon={<MapPin className="size-4" />}
+                title="Dirección"
+                collapsible
+                defaultCollapsed={false}
+                forceOpen={Boolean(
+                  errors.address ||
+                  errors.state ||
+                  errors.city ||
+                  errors.sector ||
+                  errors.zone,
+                )}
+                action={
+                  <AddressMapPicker
+                    getValues={() => ({
+                      address: getValues('address') ?? '',
+                      city: getValues('city') ?? '',
+                      state: getValues('state') ?? '',
+                      sector: getValues('sector') ?? '',
+                      latitude: getValues('latitude') ?? '',
+                      longitude: getValues('longitude') ?? '',
+                      zone: getValues('zone') ?? '',
+                    })}
+                    onApply={(next) => {
+                      const options = { shouldDirty: true }
+                      setValue('address', next.address, options)
+                      setValue('city', next.city, options)
+                      setValue('state', next.state, options)
+                      setValue('sector', next.sector, options)
+                      setValue('latitude', next.latitude, options)
+                      setValue('longitude', next.longitude, options)
+                      if (next.zone !== undefined)
+                        setValue('zone', next.zone, options)
+                    }}
+                  />
+                }
+              >
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <TextAreaField
+                      label="Dirección"
+                      placeholder="G5CJ+2X Santo Domingo Este"
+                      {...register('address')}
+                      error={errors.address?.message}
+                    />
+                  </div>
+                  <TextField
+                    label="Provincia"
+                    {...register('state')}
+                    error={errors.state?.message}
+                  />
+                  <TextField
+                    label="Ciudad"
+                    {...register('city')}
+                    error={errors.city?.message}
+                  />
+                  <TextField
+                    label="Sector"
+                    {...register('sector')}
+                    error={errors.sector?.message}
+                  />
+                  <TextField
+                    label="Zona"
+                    {...register('zone')}
+                    error={errors.zone?.message}
+                  />
+                </div>
+              </ModalSection>
+            </div>
+          </div>
           <CustomFields
             entity="patient"
             values={customValues}
@@ -648,81 +718,32 @@ export function PatientForm({
         </>
       )}
 
-      {activeTab === 'medicos' && (
-        <div className="grid gap-3">
-          <RelationTabHeader
-            description="Médicos asociados a este paciente."
-            addLabel="Agregar Médico"
-            canWrite={canWrite}
-            onAdd={() => setMedicosAddOpen(true)}
-          />
+      {(activeTab === 'tratamientos' || !patient) && (
+        <div
+          className={cn('grid gap-3', activeTab !== 'tratamientos' && 'hidden')}
+        >
           {patient ? (
-            <PatientDoctorsPanel
-              patientId={patient.id}
-              addOpen={medicosAddOpen}
-              onCloseAdd={() => setMedicosAddOpen(false)}
-            />
-          ) : (
-            <PendingDoctorsPanel
-              pending={pendingDoctors}
-              setPending={setPendingDoctors}
-              addOpen={medicosAddOpen}
-              onCloseAdd={() => setMedicosAddOpen(false)}
-            />
-          )}
-        </div>
-      )}
-
-      {activeTab === 'tratamientos' && (
-        <div className="grid gap-3">
-          <RelationTabHeader
-            description="Tratamientos de este paciente."
-            addLabel="Agregar Tratamiento"
-            canWrite={canWrite}
-            onAdd={() => setTratamientosAddOpen(true)}
-          />
-          {patient ? (
-            <PatientTreatmentsPanel
-              patientId={patient.id}
-              patientName={patient.fullName}
-              defaultBranchId={patient.primaryBranchId}
-              defaultResponsibleUserId={patient.responsibleUserId}
-              addOpen={tratamientosAddOpen}
-              onCloseAdd={() => setTratamientosAddOpen(false)}
-            />
+            <>
+              <RelationTabHeader
+                description="Tratamientos de este paciente."
+                addLabel="Agregar Tratamiento"
+                canWrite={canWrite}
+                onAdd={() => setTratamientosAddOpen(true)}
+              />
+              <PatientTreatmentsPanel
+                patientId={patient.id}
+                defaultBranchId={patient.primaryBranchId}
+                defaultResponsibleUserId={patient.responsibleUserId}
+                addOpen={tratamientosAddOpen}
+                onCloseAdd={() => setTratamientosAddOpen(false)}
+              />
+            </>
           ) : (
             <PendingTreatmentsPanel
               pending={pendingTreatments}
               setPending={setPendingTreatments}
-              patientName={watch('fullName')}
               defaultBranchId={primaryBranchId}
-              addOpen={tratamientosAddOpen}
-              onCloseAdd={() => setTratamientosAddOpen(false)}
-            />
-          )}
-        </div>
-      )}
-
-      {activeTab === 'condiciones' && (
-        <div className="grid gap-3">
-          <RelationTabHeader
-            description="Condiciones de salud de este paciente."
-            addLabel="Agregar Condición"
-            canWrite={canWrite}
-            onAdd={() => setCondicionesAddOpen(true)}
-          />
-          {patient ? (
-            <PatientConditionsPanel
-              patientId={patient.id}
-              addOpen={condicionesAddOpen}
-              onCloseAdd={() => setCondicionesAddOpen(false)}
-            />
-          ) : (
-            <PendingConditionsPanel
-              pending={pendingConditions}
-              setPending={setPendingConditions}
-              addOpen={condicionesAddOpen}
-              onCloseAdd={() => setCondicionesAddOpen(false)}
+              flushRef={treatmentFlushRef}
             />
           )}
         </div>

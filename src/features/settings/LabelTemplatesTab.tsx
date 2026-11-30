@@ -5,7 +5,6 @@ import { Pencil, Plus, Star, Tag } from 'lucide-react'
 import { BranchTag } from '@/components/BranchTag'
 import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/Button'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { api } from '@/lib/http'
 import type { paths } from '@/lib/api-types'
 import { useCan } from '@/lib/permissions'
@@ -107,16 +106,7 @@ export function LabelTemplatesTab() {
         </p>
       )}
 
-      {templates.isLoading ? (
-        <div
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-          aria-busy="true"
-        >
-          {[0, 1, 2].map((item) => (
-            <Skeleton key={item} className="h-40 w-full rounded-xl" />
-          ))}
-        </div>
-      ) : data.length === 0 ? (
+      {templates.isLoading ? null : data.length === 0 ? (
         <EmptyState
           title="Aún no hay etiquetas"
           description="Diseña una etiqueta para imprimirla al entregar los medicamentos de un tratamiento."

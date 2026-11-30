@@ -9,7 +9,6 @@ import { MetricCard, SimpleMetricCard } from '../components/MetricCard'
 import { ReportChart } from '../components/ReportChart'
 import { ReportErrorState } from '../components/ReportErrorState'
 import { ExportButton } from '../components/ExportButton'
-import { Skeleton } from '@/components/ui/Skeleton'
 
 /** Adherence report: global metric, by_month/by_branch/by_medication breakdowns, avg delay, manual adjustments. */
 export function AdherenceReport({ filters }: { filters: ReportFilters }) {
@@ -21,14 +20,7 @@ export function AdherenceReport({ filters }: { filters: ReportFilters }) {
       ),
   })
 
-  if (query.isLoading) {
-    return (
-      <div className="grid gap-4">
-        <Skeleton className="h-24 w-full rounded-xl" />
-        <Skeleton className="h-72 w-full rounded-xl" />
-      </div>
-    )
-  }
+  if (query.isLoading) return null
 
   if (query.isError) {
     return (

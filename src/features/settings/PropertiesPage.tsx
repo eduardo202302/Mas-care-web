@@ -10,7 +10,6 @@ import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import { TextAreaField } from '@/components/ui/TextAreaField'
-import { editTitle } from '@/lib/editTitle'
 import { api, ApiError } from '@/lib/http'
 import {
   propertyTypes,
@@ -115,12 +114,8 @@ function PropertyDialog({
 
   return (
     <Dialog
-      title={editing ? editTitle('propiedad', draft.label) : 'Crear Propiedad'}
-      description={
-        editing
-          ? 'La clave y el tipo no cambian para no invalidar los datos guardados.'
-          : undefined
-      }
+      title={editing ? 'Editar Propiedad' : 'Crear Propiedad'}
+      titleAside={editing ? draft.label.trim() || undefined : undefined}
       icon={<SlidersHorizontal className="size-5" />}
       compactHeader
       bodyClassName="pt-3"

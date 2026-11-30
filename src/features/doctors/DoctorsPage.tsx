@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   BadgeCheck,
+  Hash,
   Phone,
   Plus,
   Stethoscope,
@@ -15,7 +16,7 @@ import { SearchField } from '@/components/ui/SearchField'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
@@ -34,8 +35,6 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader'
 import { MoreBubble } from '@/components/ui/MoreBubble'
 import { Button } from '@/components/ui/Button'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
-import { editTitle } from '@/lib/editTitle'
 import { api, ApiError } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
@@ -69,6 +68,7 @@ const activeOptions: { value: ActiveFilter; label: string }[] = [
 
 type DoctorFilters = {
   isActive: ActiveFilter
+  id: string
   name: string
   license: string
   phone: string
@@ -77,6 +77,7 @@ type DoctorFilters = {
 
 const emptyFilters: DoctorFilters = {
   isActive: DEFAULT_ACTIVE,
+  id: '',
   name: '',
   license: '',
   phone: '',
@@ -102,10 +103,11 @@ function clinicNames(item: DoctorWithLinks) {
 }
 
 const textFilters: {
-  key: 'name' | 'license' | 'phone' | 'specialty'
+  key: 'id' | 'name' | 'license' | 'phone' | 'specialty'
   label: string
   icon: ReactNode
 }[] = [
+  { key: 'id', label: 'ID', icon: <Hash className="size-4" /> },
   { key: 'name', label: 'Médico', icon: <UserRound className="size-4" /> },
   {
     key: 'license',
@@ -244,6 +246,11 @@ export default function DoctorsPage() {
   const phoneText = (item: DoctorWithLinks) =>
     item.phone ? formatPhone(item.phone) : ''
   const textOptions = {
+    id: uniqueSorted(
+      loaded.map((item) => String(item.numericId)),
+      applied.id,
+      filterDraft?.id ?? '',
+    ),
     name: uniqueSorted(
       loaded.map((item) => `${item.firstName} ${item.lastName}`),
       applied.name,
@@ -268,6 +275,7 @@ export default function DoctorsPage() {
   const items = applyColumnSort(
     loaded.filter(
       (item) =>
+        (!applied.id || String(item.numericId) === applied.id) &&
         (!applied.name ||
           `${item.firstName} ${item.lastName}` === applied.name) &&
         (!applied.license || item.licenseNumber === applied.license) &&
@@ -484,9 +492,7 @@ export default function DoctorsPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {doctors.isFetching ? (
-          <TableSkeleton columns={7} />
-        ) : (
+        {doctors.isFetching ? null : (
           <DataTable
             columns={[
               'ID',
@@ -534,17 +540,15 @@ export default function DoctorsPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
-            title={
+            {...createDialogHeader(!editing)}
+            title={editing ? 'Editar Médico' : 'Crear Médico'}
+            titleAside={
               editing
-                ? editTitle(
-                    'médico',
-                    `${editing.firstName} ${editing.lastName}`,
-                  )
-                : 'Crear Médico'
+                ? `${editing.firstName} ${editing.lastName} - ${editing.numericId}`
+                : undefined
             }
             icon={<Stethoscope className="size-5" />}
             compactHeader
-            description="Datos de contacto y colegiatura del Médico."
             bodyClassName="pt-2"
             onClose={closeForm}
             size="lg"

@@ -1,5 +1,7 @@
 import { Select } from '@/components/ui/Select'
 import type { ReactNode } from 'react'
+import { ListChecks } from 'lucide-react'
+import { ModalSection } from '@/components/ui/ModalSection'
 import {
   formatCustomValue,
   useCustomProperties,
@@ -227,11 +229,11 @@ export function CustomValuesView({
   return (
     <>
       {groups.map((group) => (
-        <section
+        <ModalSection
           key={group.name}
-          className="border-border rounded-xl border bg-white p-5"
+          icon={<ListChecks className="size-4" />}
+          title={group.name}
         >
-          <h2 className="text-petroleo mb-4 font-semibold">{group.name}</h2>
           <dl className="grid gap-3 text-sm">
             {group.items.map((item) => (
               <div key={item.label}>
@@ -242,7 +244,7 @@ export function CustomValuesView({
               </div>
             ))}
           </dl>
-        </section>
+        </ModalSection>
       ))}
     </>
   )

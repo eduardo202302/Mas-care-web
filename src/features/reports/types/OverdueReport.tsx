@@ -12,7 +12,6 @@ import { ReportChart } from '../components/ReportChart'
 import { ReportTable } from '../components/ReportTable'
 import { ReportErrorState } from '../components/ReportErrorState'
 import { ExportButton } from '../components/ExportButton'
-import { Skeleton } from '@/components/ui/Skeleton'
 
 /** Overdue report: indicators, by_branch breakdown, avg delay, paginated detail list (delivered-late vs still-pending). */
 export function OverdueReport({ filters }: { filters: ReportFilters }) {
@@ -26,14 +25,7 @@ export function OverdueReport({ filters }: { filters: ReportFilters }) {
       ),
   })
 
-  if (query.isLoading) {
-    return (
-      <div className="grid gap-4">
-        <Skeleton className="h-24 w-full rounded-xl" />
-        <Skeleton className="h-96 w-full rounded-xl" />
-      </div>
-    )
-  }
+  if (query.isLoading) return null
 
   if (query.isError) {
     return (

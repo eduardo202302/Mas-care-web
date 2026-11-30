@@ -4,7 +4,6 @@ import { ClipboardList, History, MessageSquare, Send } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { ModalSection } from '@/components/ui/ModalSection'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { Tabs } from '@/components/ui/Tabs'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { FormFooter } from '@/components/ui/FormMode'
@@ -146,12 +145,7 @@ export function TaskDetailDialog({
           />
 
           <div role="tabpanel">
-            {events.isLoading ? (
-              <div className="grid gap-3" aria-busy="true">
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-4 w-64" />
-              </div>
-            ) : events.isError ? (
+            {events.isLoading ? null : events.isError ? (
               <p role="alert" className="text-sm text-red-700">
                 No pudimos cargar el historial. {events.error.message}
               </p>

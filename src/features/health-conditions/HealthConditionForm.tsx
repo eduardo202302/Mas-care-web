@@ -81,6 +81,8 @@ export function HealthConditionForm({
         <ModalSection
           icon={<HeartPulse className="size-4" />}
           title="Datos de la Condición"
+          collapsible
+          defaultCollapsed={false}
         >
           <TextField
             label="Nombre"

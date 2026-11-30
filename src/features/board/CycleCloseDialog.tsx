@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { PackageCheck, PackageOpen, ShoppingCart } from 'lucide-react'
+import { PackageCheck, ShoppingCart } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { ModalSection } from '@/components/ui/ModalSection'
@@ -12,22 +12,19 @@ import { api } from '@/lib/http'
 import { todayDateOnly } from '@/lib/prescription'
 import type { BoardCard } from '@/lib/board'
 
-export type CycleOutcome = 'delivered' | 'not_picked_up'
 type Origin = 'ours' | 'external'
 
 /**
- * Al cerrar un ciclo (entregado o no retirado) se pregunta de dónde salió el
- * medicamento. Con «Con Nosotros» se registra la entrega o el no retiro normal;
- * con «En Otro Lado» se registra la compra externa y el ciclo se cierra igual.
+ * Al cerrar un ciclo como entregado se pregunta de dónde salió el medicamento.
+ * Con «Con Nosotros» se registra la entrega; con «En Otro Lado» se registra la
+ * compra externa y el ciclo se cierra igual.
  */
 export function CycleCloseDialog({
   card,
-  outcome,
   onClose,
   onCompleted,
 }: {
   card: BoardCard
-  outcome: CycleOutcome
   onClose: () => void
   onCompleted: () => void
 }) {
@@ -65,22 +62,6 @@ export function CycleCloseDialog({
     onError: (error) => toast.push(error.message, 'error'),
   })
 
-  const notPickedUp = useMutation({
-    mutationFn: () =>
-      api(
-        `/api/v1/cycles/${encodeURIComponent(card.cycle_id)}/mark-not-picked-up`,
-        {
-          method: 'POST',
-        },
-      ),
-    onSuccess: async () => {
-      await onCompleted()
-      toast.push('Ciclo marcado como no retirado.', 'success')
-      onClose()
-    },
-    onError: (error) => toast.push(error.message, 'error'),
-  })
-
   const closeExternal = useMutation({
     mutationFn: () =>
       api(
@@ -88,7 +69,6 @@ export function CycleCloseDialog({
         {
           method: 'POST',
           body: JSON.stringify({
-            outcome,
             quantity: Number(suggestedQuantity),
             purchased_on: date,
             ...(place.trim() ? { place: place.trim() } : {}),
@@ -104,8 +84,7 @@ export function CycleCloseDialog({
     onError: (error) => toast.push(error.message, 'error'),
   })
 
-  const pending =
-    deliver.isPending || notPickedUp.isPending || closeExternal.isPending
+  const pending = deliver.isPending || closeExternal.isPending
   const invalidQuantity =
     origin === 'external' &&
     (!suggestedQuantity ||
@@ -115,24 +94,16 @@ export function CycleCloseDialog({
   function submit() {
     if (pending || invalidQuantity) return
     if (origin === 'external') closeExternal.mutate()
-    else if (outcome === 'delivered') deliver.mutate()
-    else notPickedUp.mutate()
+    else deliver.mutate()
   }
 
-  const title =
-    outcome === 'delivered' ? 'Marcar Entregado' : 'Marcar No Retirado'
+  const title = 'Marcar Entregado'
 
   return (
     <Dialog
       title={title}
       description={`${card.patient.nombre} · ${card.medication.nombre}`}
-      icon={
-        outcome === 'delivered' ? (
-          <PackageCheck className="size-5" />
-        ) : (
-          <PackageOpen className="size-5" />
-        )
-      }
+      icon={<PackageCheck className="size-5" />}
       compactHeader
       bodyClassName="pt-3"
       onClose={onClose}
@@ -157,18 +128,12 @@ export function CycleCloseDialog({
               {
                 value: 'ours' as Origin,
                 label: 'Con Nosotros',
-                hint:
-                  outcome === 'delivered'
-                    ? 'Se registra la entrega y se extiende la cobertura.'
-                    : 'No la retiró de la farmacia.',
+                hint: 'Se registra la entrega y se extiende la cobertura.',
               },
               {
                 value: 'external' as Origin,
                 label: 'En Otro Lado',
-                hint:
-                  outcome === 'delivered'
-                    ? 'Se registra la compra y se cierra el ciclo.'
-                    : 'Se registra la compra y el ciclo queda como no retirado.',
+                hint: 'Se registra la compra y se cierra el ciclo.',
               },
             ].map((option) => (
               <label
@@ -252,19 +217,11 @@ export function CycleCloseDialog({
             Cancelar
           </Button>
           <Button type="submit" variant="primary" disabled={pending}>
-            <ButtonIcon outcome={outcome} />
+            <PackageCheck className="size-4" />
             {pending ? 'Guardando…' : title}
           </Button>
         </FormActions>
       </form>
     </Dialog>
-  )
-}
-
-function ButtonIcon({ outcome }: { outcome: CycleOutcome }) {
-  return outcome === 'delivered' ? (
-    <PackageCheck className="size-4" />
-  ) : (
-    <PackageOpen className="size-4" />
   )
 }

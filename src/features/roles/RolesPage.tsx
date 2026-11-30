@@ -24,8 +24,7 @@ import {
   useStatusDraft,
 } from '@/components/ui/StatusDraft'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Dialog } from '@/components/ui/Dialog'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import type { components } from '@/lib/api-types'
 import { api } from '@/lib/http'
 import type { MenuItemDto } from '@/lib/menu'
@@ -33,6 +32,7 @@ import { PAGE_ROWS, pageQuery } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
 import { applyColumnSort, useColumnSort } from '@/lib/table-sort'
 import { RoleForm, type RoleSavePayload } from './RoleForm'
+import { foldText } from '@/lib/text'
 
 type RoleDto = components['schemas']['Role']
 type RoleStateFilter = '' | 'active' | 'inactive'
@@ -118,7 +118,7 @@ export default function RolesPage() {
     ])
 
   const save = useMutation({
-    mutationFn: ({ values, items }: RoleSavePayload) => {
+    mutationFn: ({ values, items, extraPermissions }: RoleSavePayload) => {
       const description = values.description || null
       if (editing) {
         // El estado del interruptor del encabezado viaja en el mismo PATCH.
@@ -128,6 +128,7 @@ export default function RolesPage() {
               ...values,
               description,
               items,
+              extraPermissions,
               isActive: statusDraft.value,
             }
         return api<RoleDto>(`/api/v1/roles/${encodeURIComponent(editing.id)}`, {
@@ -137,7 +138,12 @@ export default function RolesPage() {
       }
       return api<RoleDto>('/api/v1/roles', {
         method: 'POST',
-        body: JSON.stringify({ ...values, description, items }),
+        body: JSON.stringify({
+          ...values,
+          description,
+          items,
+          extraPermissions,
+        }),
       })
     },
     onSuccess: async () => {
@@ -196,23 +202,23 @@ export default function RolesPage() {
   }
 
   // La API no filtra roles: búsqueda y filtros se aplican a la página cargada.
-  const needle = search.trim().toLowerCase()
+  const needle = foldText(search.trim())
   const idNeedle = applied.id.trim()
-  const nameNeedle = applied.name.trim().toLowerCase()
-  const descriptionNeedle = applied.description.trim().toLowerCase()
+  const nameNeedle = foldText(applied.name.trim())
+  const descriptionNeedle = foldText(applied.description.trim())
   const loadedRoles = roles.data?.data ?? []
   const visibleRoles = loadedRoles.filter((role) => {
     return (
       (!needle ||
-        `${role.numericId} ${role.name} ${role.description ?? ''}`
-          .toLowerCase()
-          .includes(needle)) &&
+        foldText(
+          `${role.numericId} ${role.name} ${role.description ?? ''}`,
+        ).includes(needle)) &&
       (!applied.state || role.isActive === (applied.state === 'active')) &&
       (!applied.kind || role.isSystem === (applied.kind === 'system')) &&
       (!idNeedle || String(role.numericId) === idNeedle) &&
-      (!nameNeedle || role.name.toLowerCase().includes(nameNeedle)) &&
+      (!nameNeedle || foldText(role.name).includes(nameNeedle)) &&
       (!descriptionNeedle ||
-        (role.description ?? '').toLowerCase().includes(descriptionNeedle))
+        foldText(role.description).includes(descriptionNeedle))
     )
   })
   const list = applyColumnSort(visibleRoles, sort, (role, index) =>
@@ -494,9 +500,7 @@ export default function RolesPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {roles.isPending ? (
-          <TableSkeleton columns={6} />
-        ) : (
+        {roles.isPending ? null : (
           <DataTable
             columns={roleColumns}
             rows={tableRows}
@@ -528,15 +532,20 @@ export default function RolesPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
+            {...createDialogHeader(!editing && !viewOnly)}
             size="lg"
             title={
               viewOnly
                 ? `Ver Rol: ${editing?.name}`
                 : editing
-                  ? `Editar rol ${editing.name}`
+                  ? 'Editar Rol'
                   : 'Crear Rol'
             }
-            description="Marca las pantallas que este rol puede ver."
+            titleAside={
+              editing && !viewOnly
+                ? `${editing.name} - ${editing.numericId}`
+                : undefined
+            }
             icon={<ShieldCheck className="size-5" />}
             compactHeader
             bodyClassName="pt-3"
@@ -568,9 +577,7 @@ export default function RolesPage() {
                 No pudimos cargar el menú. {catalog.error.message}
               </p>
             )}
-            {catalog.isPending ? (
-              <TableSkeleton columns={5} />
-            ) : (
+            {catalog.isPending ? null : (
               <RoleForm
                 key={editing?.id ?? 'new'}
                 role={editing ?? undefined}

@@ -9,15 +9,22 @@ import {
   Phone,
   PhoneCall,
   Pill,
+  ClipboardList,
+  ListChecks,
   Plus,
+  Printer,
+  Stethoscope,
   StickyNote,
+  TriangleAlert,
+  UserRound,
   Users,
+  type LucideIcon,
 } from 'lucide-react'
 import {
   CustomValuesView,
   customPropertyGroups,
 } from '@/components/CustomFields'
-import { editTitle } from '@/lib/editTitle'
+import { cn } from '@/lib/cn'
 import { useCustomProperties } from '@/lib/custom-properties'
 import {
   PropertiesDialog,
@@ -29,12 +36,12 @@ import {
 } from '@/components/RecordActionsMenu'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/Button'
+import { TreatmentPrintView } from './TreatmentPrintView'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { Dialog } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { api, ApiError } from '@/lib/http'
@@ -42,6 +49,7 @@ import { useCan } from '@/lib/permissions'
 import { readOrigin } from '@/lib/navigation-origin'
 import type { components } from '@/lib/api-types'
 import {
+  coverageReachesEndDate,
   derivedStatusLabel,
   formatDate,
   formatQuantity,
@@ -61,7 +69,9 @@ import {
   PauseDialog,
   useSetAutomationPaused,
 } from '@/features/messaging/PauseAutomation'
+import { NewCycleDialog } from '@/features/board/NewCycleDialog'
 import { LabelPrintDialog } from '@/features/settings/LabelPrintDialog'
+import { TreatmentPatientCard } from './PatientPicker'
 import { TreatmentForm } from './TreatmentForm'
 import {
   invalidateTreatmentQueries,
@@ -99,31 +109,24 @@ const kindTitle: Record<ActivityKind, string> = {
 }
 
 function Panel({
+  icon: Icon,
   title,
   children,
   action,
-  inlineAction = false,
 }: {
+  icon: LucideIcon
   title: string
   children: ReactNode
   action?: ReactNode
-  /** Deja la acción pegada al título en vez de empujarla al extremo derecho. */
-  inlineAction?: boolean
 }) {
   return (
-    <section className="border-border rounded-xl border bg-white p-5 print:overflow-hidden">
-      <div
-        className={
-          inlineAction
-            ? 'print-card-header mb-4 flex items-center gap-2 print:-mx-5 print:-mt-5 print:rounded-t-xl print:px-5 print:py-2.5'
-            : 'print-card-header mb-4 flex items-center justify-between gap-2 print:-mx-5 print:-mt-5 print:rounded-t-xl print:px-5 print:py-2.5'
-        }
-      >
-        <h2 className="text-petroleo font-semibold">{title}</h2>
-        {action}
-      </div>
+    <ModalSection
+      icon={<Icon className="size-4" />}
+      title={title}
+      action={action}
+    >
       {children}
-    </section>
+    </ModalSection>
   )
 }
 
@@ -139,6 +142,7 @@ export default function TreatmentDetailPage() {
   const originState = origin ? { from: origin } : undefined
   const queryClient = useQueryClient()
   const canWrite = useCan('treatments:write')
+  const [replenishOpen, setReplenishOpen] = useState(false)
   const canManage = useCan('treatments:manage')
   const navigate = useNavigate()
   const [purging, setPurging] = useState(false)
@@ -158,6 +162,7 @@ export default function TreatmentDetailPage() {
   const [action, setAction] = useState<TreatmentActionType | null>(null)
   const [askingPause, setAskingPause] = useState(false)
   const [printingLabel, setPrintingLabel] = useState(false)
+  const [printing, setPrinting] = useState(false)
   const automation = useSetAutomationPaused('treatments', id, [
     ['treatments', id],
     ['outbox'],
@@ -305,8 +310,7 @@ export default function TreatmentDetailPage() {
     statusDraft.reset()
   }
 
-  if (treatment.isLoading)
-    return <Skeleton className="h-96 w-full rounded-xl" />
+  if (treatment.isLoading) return null
   if (treatment.isError || !treatment.data) {
     return (
       <div>
@@ -407,7 +411,7 @@ export default function TreatmentDetailPage() {
       name: 'Datos',
       items: [
         { label: 'Paciente', value: patient.data?.fullName },
-        { label: 'Medicamento', value: medicationFullName(medication) },
+        { label: 'Medicamento', value: medicationFullName(medication, record) },
         { label: 'Cantidad por Ciclo', value: String(record.quantityPerCycle) },
         { label: 'Inicio', value: formatDate(record.startDate) },
         { label: 'Notas', value: record.notes },
@@ -446,336 +450,406 @@ export default function TreatmentDetailPage() {
     </button>
   )
 
+  const colScroll = 'app-scroll xl:max-h-full xl:min-h-0 xl:overflow-y-auto'
+  const renderBody = (printMode: boolean) => (
+    <div
+      className={cn(
+        'grid items-start gap-4 xl:grid-cols-[minmax(250px,0.9fr)_minmax(360px,1.35fr)_minmax(230px,0.8fr)]',
+        !printMode && 'xl:h-full xl:grid-rows-[minmax(0,1fr)]',
+      )}
+    >
+      <div
+        className={cn(
+          'grid min-w-0 content-start gap-4',
+          !printMode && colScroll,
+        )}
+      >
+        <Panel icon={Pill} title="Datos del Tratamiento">
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="text-muted">Cantidad por Ciclo</dt>
+              <dd className="mt-0.5 font-medium">
+                {String(record.quantityPerCycle)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Creación</dt>
+              <dd className="mt-0.5 font-medium">
+                {formatDate(record.createdAt)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Vencimiento</dt>
+              <dd className="mt-0.5 font-medium">
+                {record.endDate ? (
+                  <span className={isExpired ? 'text-red-600' : undefined}>
+                    {formatDate(record.endDate)}
+                  </span>
+                ) : (
+                  <span className="text-muted font-normal">Sin definir</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Fin Cobertura Medicamento</dt>
+              <dd className="mt-0.5 font-medium">
+                {formatDate(record.coverageEndOn)}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-muted">Doctor</dt>
+              <dd className="mt-0.5 font-medium">
+                {record.prescriberName || '—'}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-muted">Notas</dt>
+              <dd className="mt-0.5 font-medium whitespace-pre-wrap">
+                {record.notes || 'Sin notas'}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-muted">Avisos Automáticos</dt>
+              <dd className="mt-0.5 font-medium">
+                {(record as { automationPaused?: boolean }).automationPaused
+                  ? 'Pausados'
+                  : 'Activos'}
+              </dd>
+            </div>
+          </dl>
+        </Panel>
+        {siblingIds.length > 0 && (
+          <Panel icon={ListChecks} title="Medicamentos de esta indicación">
+            <div className="app-scroll overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="text-muted border-border border-b text-xs font-semibold tracking-wide uppercase">
+                    <th className="py-2 pr-3">Producto</th>
+                    <th className="py-2 pr-3">Cantidad</th>
+                    <th className="py-2 pr-3">Unidad</th>
+                    <th className="py-2 pr-3">Frecuencia</th>
+                    <th className="py-2">Hora de toma</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(siblings.data?.data ?? [])
+                    .filter((item) => item.id !== id)
+                    .map((item) => {
+                      const itemMedication = medications.data?.data.find(
+                        (candidate) => candidate.id === item.medicationId,
+                      )
+                      const schedule = siblingSchedules.data?.get(item.id)
+                      const columns = schedule
+                        ? frequencyColumns(schedule)
+                        : { frequency: 'Sin horario', whenToTake: '—' }
+                      return (
+                        <tr
+                          key={item.id}
+                          className="border-border border-b last:border-0"
+                        >
+                          <td className="py-2 pr-3">
+                            <Link
+                              to={`/pacientes/${encodeURIComponent(patientId)}/tratamientos/${encodeURIComponent(item.id)}`}
+                              state={originState}
+                              className="text-tealmax hover:underline"
+                            >
+                              {medicationName(itemMedication)}
+                            </Link>
+                          </td>
+                          <td className="py-2 pr-3">
+                            {formatQuantity(item.dosePerIntake)}
+                          </td>
+                          <td className="py-2 pr-3">
+                            {item.doseUnit ||
+                              itemMedication?.doseUnit ||
+                              'unidad'}
+                          </td>
+                          <td className="py-2 pr-3">{columns.frequency}</td>
+                          <td className="py-2">{columns.whenToTake}</td>
+                        </tr>
+                      )
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        )}
+        <InventoryPanel
+          treatmentId={id}
+          onReplenish={
+            canWrite &&
+            record.status === 'active' &&
+            !coverageReachesEndDate(record.endDate, record.coverageEndOn)
+              ? () => setReplenishOpen(true)
+              : undefined
+          }
+        />
+        <CustomValuesView entity="treatment" values={treatmentValues} />
+      </div>
+
+      {printMode ? (
+        <section className="border-border min-w-0 rounded-xl border bg-white p-5">
+          <p className="text-tealmax text-sm font-semibold">
+            {medicationFullName(medication, record) || '—'}
+          </p>
+          <h3 className="text-petroleo mt-4 mb-2 text-sm font-bold">
+            Historial
+          </h3>
+          <ActivityHistory
+            patientId={patientId}
+            treatmentId={id}
+            emptyTitle="Sin actividad todavía"
+            emptyDescription="Las notas, llamadas, correos, reuniones y cambios de este tratamiento aparecerán aquí."
+          />
+          <h3 className="text-petroleo mt-6 mb-2 text-sm font-bold">Dosis</h3>
+          <DoseScheduleCard
+            treatmentId={id}
+            medicationLabel={medicationName(medication)}
+            doseUnit={record?.doseUnit || medication?.doseUnit || ''}
+            showChangeButton={false}
+          />
+          <DoseTimeline treatmentId={id} />
+        </section>
+      ) : (
+        <section
+          className={cn(
+            'border-border min-h-[420px] min-w-0 rounded-xl border bg-white p-5',
+            !printMode && colScroll,
+          )}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <div className="bg-modulos flex rounded-lg p-1">
+                {tabButton('history', 'Historial')}
+                {tabButton('doses', 'Dosis')}
+              </div>
+              <span
+                className="text-tealmax min-w-0 truncate text-base font-semibold print:overflow-visible print:whitespace-normal"
+                title={medicationFullName(medication, record) || undefined}
+              >
+                {medicationFullName(medication, record) || '—'}
+              </span>
+            </div>
+            {tab === 'history' && canWriteActivity && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  className="bg-white hover:bg-[#c3e9cf]"
+                  onClick={() => setKind('note')}
+                >
+                  <FileText className="size-4" />
+                  Nota
+                </Button>
+                <Button
+                  className="bg-white hover:bg-[#c3e9cf]"
+                  onClick={() => setKind('call')}
+                >
+                  <Phone className="size-4" />
+                  Llamada
+                </Button>
+                <Button
+                  className="bg-white hover:bg-[#c3e9cf]"
+                  onClick={() => setKind('email')}
+                >
+                  <Mail className="size-4" />
+                  Correo
+                </Button>
+                <Button
+                  className="bg-white hover:bg-[#c3e9cf]"
+                  onClick={() => setKind('meeting')}
+                >
+                  <Users className="size-4" />
+                  Reunión
+                </Button>
+              </div>
+            )}
+          </div>
+          {tab === 'history' ? (
+            <div className="mt-6">
+              <ActivityHistory
+                patientId={patientId}
+                treatmentId={id}
+                emptyTitle="Sin actividad todavía"
+                emptyDescription="Las notas, llamadas, correos, reuniones y cambios de este tratamiento aparecerán aquí."
+              />
+            </div>
+          ) : (
+            <div className="mt-6">
+              <DoseScheduleCard
+                treatmentId={id}
+                medicationLabel={medicationName(medication)}
+                doseUnit={record?.doseUnit || medication?.doseUnit || ''}
+              />
+              <DoseTimeline treatmentId={id} />
+            </div>
+          )}
+        </section>
+      )}
+
+      <div
+        className={cn(
+          'grid min-w-0 content-start gap-4',
+          !printMode && colScroll,
+        )}
+      >
+        <Panel icon={UserRound} title="Paciente">
+          <dl className="grid gap-2 text-sm">
+            <div className="flex min-w-0 gap-1.5">
+              <dt className="text-muted shrink-0">Sucursal:</dt>
+              <dd className="text-ink min-w-0 truncate font-medium">
+                {branch?.name ?? '—'}
+              </dd>
+            </div>
+            <div className="flex min-w-0 gap-1.5">
+              <dt className="text-muted shrink-0">Paciente:</dt>
+              <dd className="min-w-0 truncate">
+                <Link
+                  to={`/pacientes/${patientId}`}
+                  className="text-petroleo hover:text-tealmax font-semibold hover:underline"
+                >
+                  {patient.data?.fullName ?? 'Ver paciente'}
+                </Link>
+              </dd>
+            </div>
+            {/* Solo la condición principal: el listado completo vive en la
+                    ficha del paciente. */}
+            {patient.data?.primaryConditionName && (
+              <div className="flex min-w-0 gap-1.5">
+                <dt className="text-muted shrink-0">Condición:</dt>
+                <dd className="text-ink min-w-0 truncate font-medium">
+                  {patient.data.primaryConditionName}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </Panel>
+        <Panel
+          icon={Stethoscope}
+          title="Médicos"
+          action={
+            !printMode &&
+            canWriteActivity && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-6 px-0"
+                aria-expanded={doctorAddOpen}
+                aria-label="Agregar médico"
+                onClick={() => setDoctorAddOpen(true)}
+              >
+                <Plus className="size-4" />
+              </Button>
+            )
+          }
+        >
+          <PatientDoctorsPanel
+            patientId={patientId}
+            addOpen={doctorAddOpen}
+            onCloseAdd={() => setDoctorAddOpen(false)}
+          />
+        </Panel>
+        <Panel icon={ClipboardList} title="Tareas Abiertas">
+          {tasks.data?.data.length ? (
+            <ul className="grid gap-3">
+              {tasks.data.data.map((task) => (
+                <li
+                  key={task.id}
+                  className="border-border border-b pb-3 last:border-0 last:pb-0"
+                >
+                  <p className="text-ink text-sm font-semibold">{task.title}</p>
+                  <p className="text-muted mt-0.5 text-xs">
+                    {taskTypeLabels[task.type]} · {taskDueLabel(task)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted text-sm">Sin tareas abiertas.</p>
+          )}
+        </Panel>
+        <Panel icon={TriangleAlert} title="Incidencias Abiertas">
+          {openIncidents.length ? (
+            <ul className="grid gap-3">
+              {openIncidents.map((incident) => (
+                <li
+                  key={incident.id}
+                  className="border-border border-b pb-3 last:border-0 last:pb-0"
+                >
+                  <Link
+                    to={`/incidencias?incident=${incident.id}`}
+                    className="text-petroleo hover:text-tealmax text-sm font-semibold hover:underline"
+                  >
+                    {incidentTypeLabels[incident.type]}
+                  </Link>
+                  <p className="text-muted mt-1 line-clamp-2 text-xs">
+                    {incident.description}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted text-sm">Sin incidencias abiertas.</p>
+          )}
+        </Panel>
+      </div>
+    </div>
+  )
+
   return (
-    <div>
-      {/* Barra fija: `-top-8` + `-mt-8` cancelan el `py-8` de <main>, que es el
-          contenedor de scroll (AppLayout). Vive FUERA del wrapper `.animate-in`
-          porque la animación deja un `transform` aplicado y un ancestro
-          transformado puede impedir que `position: sticky` se pegue. */}
-      <div className="bg-modulos border-border sticky -top-8 z-20 -mx-5 -mt-8 border-b px-5 pt-2.5 pb-2 md:-mx-8 md:px-8 lg:-mx-10 lg:px-10">
+    <div className="flex h-full min-h-0 flex-col">
+      {/* Encabezado fijo: las columnas de abajo tienen su propio scroll. */}
+      <div className="border-border mb-4 shrink-0 border-b pb-2">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
             <Link
               to={backTo}
-              className="text-muted hover:text-petroleo inline-flex items-center gap-1 text-xs"
+              className="text-muted hover:text-petroleo inline-flex items-center gap-1.5 text-base font-medium"
             >
-              <ArrowLeft className="size-3.5" />
+              <ArrowLeft className="size-4" />
               {origin?.label ?? patient.data?.fullName ?? 'Paciente'}
             </Link>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-muted text-[11px] font-semibold tracking-wide uppercase">
-                Tratamiento
+            {derived ? (
+              <StatusChip
+                status={derived}
+                className="px-2 py-0.5 text-[11px]"
+              />
+            ) : (
+              <span className="text-muted text-xs">
+                {treatmentStatusLabel(record.status)}
               </span>
-              {derived ? (
-                <StatusChip
-                  status={derived}
-                  className="px-2 py-0.5 text-[11px]"
-                />
-              ) : (
-                <span className="text-muted text-xs">
-                  {treatmentStatusLabel(record.status)}
-                </span>
-              )}
-              {record.prescription_flag && (
-                <StatusChip
-                  status="Receta por renovar"
-                  className="px-2 py-0.5 text-[11px]"
-                />
-              )}
-            </div>
+            )}
+            {record.prescription_flag && (
+              <StatusChip
+                status="Receta por renovar"
+                className="px-2 py-0.5 text-[11px]"
+              />
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              className="w-10 bg-white px-0 hover:bg-[#c3e9cf]"
+              aria-label="Imprimir ficha completa del tratamiento"
+              title="Imprimir ficha completa"
+              disabled={printing}
+              onClick={() => setPrinting(true)}
+            >
+              <Printer className="size-4" />
+            </Button>
             <RecordActionsMenu actions={actions} />
           </div>
         </div>
-        <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <h1 className="font-display text-petroleo truncate text-xl font-bold tracking-tight print:overflow-visible print:whitespace-normal">
+        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="font-display text-petroleo truncate text-3xl font-bold tracking-tight print:overflow-visible print:whitespace-normal">
             {medicationName(medication)}
           </h1>
-          <span className="text-tealmax shrink-0 text-xs font-medium">
+          <span className="text-tealmax shrink-0 text-sm font-medium">
             #{record.numericId}
           </span>
         </div>
       </div>
 
-      <div className="animate-in">
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(250px,0.9fr)_minmax(360px,1.35fr)_minmax(230px,0.8fr)]">
-          <div className="grid min-w-0 gap-4">
-            <Panel title="Datos del Tratamiento">
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt className="text-muted">Cantidad por Ciclo</dt>
-                  <dd className="mt-0.5">{String(record.quantityPerCycle)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Creación</dt>
-                  <dd className="mt-0.5">{formatDate(record.createdAt)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Vencimiento</dt>
-                  <dd className="mt-0.5">
-                    {record.endDate ? (
-                      <span className={isExpired ? 'text-red-600' : undefined}>
-                        {formatDate(record.endDate)}
-                      </span>
-                    ) : (
-                      <span className="text-muted">Sin definir</span>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Fin Cobertura Medicamento</dt>
-                  <dd className="mt-0.5">{formatDate(record.coverageEndOn)}</dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-muted">Doctor</dt>
-                  <dd className="mt-0.5">{record.prescriberName || '—'}</dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-muted">Notas</dt>
-                  <dd className="mt-0.5 whitespace-pre-wrap">
-                    {record.notes || 'Sin notas'}
-                  </dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-muted">Avisos Automáticos</dt>
-                  <dd className="mt-0.5">
-                    {(record as { automationPaused?: boolean }).automationPaused
-                      ? 'Pausados'
-                      : 'Activos'}
-                  </dd>
-                </div>
-              </dl>
-            </Panel>
-            {siblingIds.length > 0 && (
-              <Panel title="Medicamentos de esta indicación">
-                <div className="app-scroll overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="text-muted border-border border-b text-xs font-semibold tracking-wide uppercase">
-                        <th className="py-2 pr-3">Producto</th>
-                        <th className="py-2 pr-3">Cantidad</th>
-                        <th className="py-2 pr-3">Unidad</th>
-                        <th className="py-2 pr-3">Frecuencia</th>
-                        <th className="py-2">Hora de toma</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(siblings.data?.data ?? [])
-                        .filter((item) => item.id !== id)
-                        .map((item) => {
-                          const itemMedication = medications.data?.data.find(
-                            (candidate) => candidate.id === item.medicationId,
-                          )
-                          const schedule = siblingSchedules.data?.get(item.id)
-                          const columns = schedule
-                            ? frequencyColumns(schedule)
-                            : { frequency: 'Sin horario', whenToTake: '—' }
-                          return (
-                            <tr
-                              key={item.id}
-                              className="border-border border-b last:border-0"
-                            >
-                              <td className="py-2 pr-3">
-                                <Link
-                                  to={`/pacientes/${encodeURIComponent(patientId)}/tratamientos/${encodeURIComponent(item.id)}`}
-                                  state={originState}
-                                  className="text-tealmax hover:underline"
-                                >
-                                  {medicationName(itemMedication)}
-                                </Link>
-                              </td>
-                              <td className="py-2 pr-3">
-                                {formatQuantity(item.dosePerIntake)}
-                              </td>
-                              <td className="py-2 pr-3">
-                                {itemMedication?.doseUnit || 'unidad'}
-                              </td>
-                              <td className="py-2 pr-3">{columns.frequency}</td>
-                              <td className="py-2">{columns.whenToTake}</td>
-                            </tr>
-                          )
-                        })}
-                    </tbody>
-                  </table>
-                </div>
-              </Panel>
-            )}
-            <InventoryPanel treatmentId={id} />
-            <CustomValuesView entity="treatment" values={treatmentValues} />
-          </div>
-
-          <section className="border-border min-h-[420px] min-w-0 rounded-xl border bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-3">
-                <div className="bg-surface flex rounded-lg p-1">
-                  {tabButton('history', 'Historial')}
-                  {tabButton('doses', 'Dosis')}
-                </div>
-                <span
-                  className="text-tealmax min-w-0 truncate text-sm font-semibold print:overflow-visible print:whitespace-normal"
-                  title={medicationFullName(medication) || undefined}
-                >
-                  {medicationFullName(medication) || '—'}
-                </span>
-              </div>
-              {tab === 'history' && canWriteActivity && (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    className="bg-white hover:bg-[#c3e9cf]"
-                    onClick={() => setKind('note')}
-                  >
-                    <FileText className="size-4" />
-                    Nota
-                  </Button>
-                  <Button
-                    className="bg-white hover:bg-[#c3e9cf]"
-                    onClick={() => setKind('call')}
-                  >
-                    <Phone className="size-4" />
-                    Llamada
-                  </Button>
-                  <Button
-                    className="bg-white hover:bg-[#c3e9cf]"
-                    onClick={() => setKind('email')}
-                  >
-                    <Mail className="size-4" />
-                    Correo
-                  </Button>
-                  <Button
-                    className="bg-white hover:bg-[#c3e9cf]"
-                    onClick={() => setKind('meeting')}
-                  >
-                    <Users className="size-4" />
-                    Reunión
-                  </Button>
-                </div>
-              )}
-            </div>
-            {tab === 'history' ? (
-              <div className="mt-6">
-                <ActivityHistory
-                  patientId={patientId}
-                  treatmentId={id}
-                  emptyTitle="Sin actividad todavía"
-                  emptyDescription="Las notas, llamadas, correos, reuniones y cambios de este tratamiento aparecerán aquí."
-                />
-              </div>
-            ) : (
-              <div className="mt-6">
-                <DoseScheduleCard
-                  treatmentId={id}
-                  medicationLabel={medicationName(medication)}
-                  doseUnit={medication?.doseUnit ?? ''}
-                />
-                <DoseTimeline treatmentId={id} />
-              </div>
-            )}
-          </section>
-
-          <div className="grid min-w-0 gap-4">
-            <Panel title="Paciente">
-              <dl className="grid gap-2 text-sm">
-                <div className="flex min-w-0 gap-1.5">
-                  <dt className="text-muted shrink-0">Sucursal:</dt>
-                  <dd className="text-ink min-w-0 truncate font-medium">
-                    {branch?.name ?? '—'}
-                  </dd>
-                </div>
-                <div className="flex min-w-0 gap-1.5">
-                  <dt className="text-muted shrink-0">Paciente:</dt>
-                  <dd className="min-w-0 truncate">
-                    <Link
-                      to={`/pacientes/${patientId}`}
-                      className="text-petroleo hover:text-tealmax font-semibold hover:underline"
-                    >
-                      {patient.data?.fullName ?? 'Ver paciente'}
-                    </Link>
-                  </dd>
-                </div>
-                {/* Solo la condición principal: el listado completo vive en la
-                    ficha del paciente. */}
-                {patient.data?.primaryConditionName && (
-                  <div className="flex min-w-0 gap-1.5">
-                    <dt className="text-muted shrink-0">Condición:</dt>
-                    <dd className="text-ink min-w-0 truncate font-medium">
-                      {patient.data.primaryConditionName}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </Panel>
-            <Panel
-              title="Médicos"
-              inlineAction
-              action={
-                canWriteActivity && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="size-6 px-0"
-                    aria-expanded={doctorAddOpen}
-                    aria-label="Agregar médico"
-                    onClick={() => setDoctorAddOpen(true)}
-                  >
-                    <Plus className="size-4" />
-                  </Button>
-                )
-              }
-            >
-              <PatientDoctorsPanel
-                patientId={patientId}
-                addOpen={doctorAddOpen}
-                onCloseAdd={() => setDoctorAddOpen(false)}
-              />
-            </Panel>
-            <Panel title="Tareas Abiertas">
-              {tasks.data?.data.length ? (
-                <ul className="grid gap-3">
-                  {tasks.data.data.map((task) => (
-                    <li
-                      key={task.id}
-                      className="border-border border-b pb-3 last:border-0 last:pb-0"
-                    >
-                      <p className="text-ink text-sm font-semibold">
-                        {task.title}
-                      </p>
-                      <p className="text-muted mt-0.5 text-xs">
-                        {taskTypeLabels[task.type]} · {taskDueLabel(task)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted text-sm">Sin tareas abiertas.</p>
-              )}
-            </Panel>
-            <Panel title="Incidencias Abiertas">
-              {openIncidents.length ? (
-                <ul className="grid gap-3">
-                  {openIncidents.map((incident) => (
-                    <li
-                      key={incident.id}
-                      className="border-border border-b pb-3 last:border-0 last:pb-0"
-                    >
-                      <Link
-                        to={`/incidencias?incident=${incident.id}`}
-                        className="text-petroleo hover:text-tealmax text-sm font-semibold hover:underline"
-                      >
-                        {incidentTypeLabels[incident.type]}
-                      </Link>
-                      <p className="text-muted mt-1 line-clamp-2 text-xs">
-                        {incident.description}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted text-sm">Sin incidencias abiertas.</p>
-              )}
-            </Panel>
-          </div>
-        </div>
+      <div className="animate-in app-scroll min-h-0 flex-1 overflow-y-auto xl:overflow-hidden">
+        {renderBody(false)}
 
         {kind && (
           <Dialog
@@ -881,6 +955,15 @@ export default function TreatmentDetailPage() {
             onClose={() => setPropertiesOpen(false)}
           />
         )}
+        {printing && (
+          <TreatmentPrintView
+            title={`Ficha del Tratamiento · ${medicationName(medication)}`}
+            subtitle={patient.data?.fullName}
+            onDone={() => setPrinting(false)}
+          >
+            {renderBody(true)}
+          </TreatmentPrintView>
+        )}
         {printingLabel && (
           <LabelPrintDialog
             treatmentId={id}
@@ -891,17 +974,18 @@ export default function TreatmentDetailPage() {
         {editing && (
           <StatusDraftProvider changed={statusDraft.changed}>
             <Dialog
-              title={editTitle(
-                'Tratamiento',
-                record.name || medicationName(medication),
-              )}
-              description="Define la pauta, la cobertura y los datos de la receta."
+              title="Editar Tratamiento"
+              titleStyle={{ color: '#000', fontSize: '0.9rem' }}
+              titleAside={`${medicationName(medication)} - ${record.numericId}`}
+              titleAsideSeparator=""
+              titleAsideClassName="text-emerald-800"
               icon={<Pill className="size-5" />}
               compactHeader
               printable
+              headerClassName="py-2"
               bodyClassName="pt-0"
               onClose={closeEdit}
-              size="lg"
+              size="2xl"
               headerAction={
                 canManage ? (
                   <StatusToggle
@@ -914,8 +998,11 @@ export default function TreatmentDetailPage() {
               }
             >
               <TreatmentForm
+                columns
+                leadingBlock={
+                  <TreatmentPatientCard patientId={record.patientId} />
+                }
                 treatment={record}
-                patientName={patient.data?.fullName}
                 medications={medications.data?.data ?? []}
                 branches={branches.data?.data ?? []}
                 doctors={doctorPicker.data?.data ?? []}
@@ -950,6 +1037,15 @@ export default function TreatmentDetailPage() {
             treatment={record}
             onClose={() => setAction(null)}
             onCompleted={invalidate}
+          />
+        )}
+        {replenishOpen && (
+          <NewCycleDialog
+            initialTreatment={{
+              patientId: record.patientId,
+              treatmentId: record.id,
+            }}
+            onClose={() => setReplenishOpen(false)}
           />
         )}
       </div>

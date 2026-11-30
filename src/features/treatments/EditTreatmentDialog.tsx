@@ -6,7 +6,6 @@ import {
   StatusDraftProvider,
   useStatusDraft,
 } from '@/components/ui/StatusDraft'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import {
@@ -16,6 +15,7 @@ import {
 } from '@/lib/treatments'
 import type { paths } from '@/lib/api-types'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
+import { TreatmentPatientCard } from './PatientPicker'
 import { TreatmentForm } from './TreatmentForm'
 import {
   invalidateTreatmentQueries,
@@ -38,12 +38,10 @@ type DoctorPickerList = {
 
 export function EditTreatmentDialog({
   treatmentId,
-  patientName,
   onSaved,
   onClose,
 }: {
   treatmentId: string
-  patientName?: string
   onSaved?: () => void
   onClose: () => void
 }) {
@@ -70,14 +68,6 @@ export function EditTreatmentDialog({
     queryFn: () =>
       api<DoctorPickerList>('/api/v1/doctors?isActive=true&rows=100'),
     enabled: canReadDoctors,
-  })
-  const patient = useQuery({
-    queryKey: ['patients', editing.data?.patientId],
-    queryFn: () =>
-      api<{ fullName: string }>(
-        `/api/v1/patients/${encodeURIComponent(editing.data!.patientId)}`,
-      ),
-    enabled: !patientName && Boolean(editing.data?.patientId),
   })
 
   // Inactivo = pausado; el interruptor se aplica recién al guardar.
@@ -110,16 +100,25 @@ export function EditTreatmentDialog({
   return (
     <StatusDraftProvider changed={statusDraft.changed}>
       <Dialog
-        title={editTitle(
-          'Tratamiento',
-          editing.data?.name || (medication ? medicationName(medication) : ''),
-        )}
-        description="Define la pauta, la cobertura y los datos de la receta."
+        title="Editar Tratamiento"
+        titleStyle={{ color: '#000', fontSize: '0.9rem' }}
+        titleAside={
+          [
+            editing.data?.name ||
+              (medication ? medicationName(medication) : ''),
+            editing.data?.numericId,
+          ]
+            .filter(Boolean)
+            .join(' - ') || undefined
+        }
+        titleAsideSeparator=""
+        titleAsideClassName="text-emerald-800"
         icon={<Pill className="size-5" />}
         compactHeader
         printable
+        headerClassName="py-2"
         bodyClassName="pt-0"
-        size="lg"
+        size="2xl"
         onClose={onClose}
         headerAction={
           editing.data && canManage ? (
@@ -134,9 +133,12 @@ export function EditTreatmentDialog({
       >
         {editing.data ? (
           <TreatmentForm
+            columns
+            leadingBlock={
+              <TreatmentPatientCard patientId={editing.data.patientId} />
+            }
             key={editing.data.id}
             treatment={editing.data}
-            patientName={patientName ?? patient.data?.fullName}
             medications={medications.data?.data ?? []}
             branches={branches.data?.data ?? []}
             doctors={doctors.data?.data ?? []}

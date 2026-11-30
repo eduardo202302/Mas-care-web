@@ -19,7 +19,6 @@ const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'))
 const BoardPage = lazy(() => import('@/features/board/BoardPage'))
 const IncidentsPage = lazy(() => import('@/features/incidents/IncidentsPage'))
 const StockPage = lazy(() => import('@/features/settings/StockPage'))
-const StagesPage = lazy(() => import('@/features/settings/StagesPage'))
 const AvisosPage = lazy(() => import('@/features/messaging/AvisosPage'))
 const ProfilePage = lazy(() => import('@/features/profile/ProfilePage'))
 const PropertiesPage = lazy(() => import('@/features/settings/PropertiesPage'))
@@ -34,6 +33,9 @@ const MedicationsPage = lazy(
 )
 const TreatmentsPage = lazy(
   () => import('@/features/treatments/TreatmentsPage'),
+)
+const ClientRegistrationPage = lazy(
+  () => import('@/features/client-registration/ClientRegistrationPage'),
 )
 const UsersPage = lazy(() => import('@/features/users/UsersPage'))
 const CompaniesPage = lazy(() => import('@/features/companies/CompaniesPage'))
@@ -115,6 +117,10 @@ export const router = createBrowserRouter([
                     element: <TreatmentDetailPage />,
                   },
                   { path: '/tratamientos', element: <TreatmentsPage /> },
+                  {
+                    path: '/registro-cliente',
+                    element: <ClientRegistrationPage />,
+                  },
                   { path: '/medicamentos', element: <MedicationsPage /> },
                   { path: '/medicos', element: <DoctorsPage /> },
                   { path: '/medicos/:id', element: <DoctorDetailPage /> },
@@ -139,7 +145,6 @@ export const router = createBrowserRouter([
                   },
                   { path: '/ajustes/plantillas', element: <TemplatesPage /> },
                   { path: '/ajustes/existencias', element: <StockPage /> },
-                  { path: '/ajustes/etapas', element: <StagesPage /> },
                   { path: '/ajustes/propiedades', element: <PropertiesPage /> },
                   { path: '/ajustes/roles', element: <RolesPage /> },
                   { path: '/ajustes/menu', element: <MenuPage /> },

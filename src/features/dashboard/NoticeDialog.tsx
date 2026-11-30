@@ -1,12 +1,13 @@
-import { Select } from '@/components/ui/Select'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ClipboardCheck,
+  History,
   ListChecks,
   MessagesSquare,
   UserRoundCheck,
 } from 'lucide-react'
+import { Select } from '@/components/ui/Select'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
@@ -14,25 +15,59 @@ import { ModalSection } from '@/components/ui/ModalSection'
 import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { useToast } from '@/components/ui/Toast'
-import { moveCycle } from '@/features/board/board-api'
 import { ApiError, api } from '@/lib/http'
-import { isOpenCycle, type BoardCard, type CycleStatus } from '@/lib/board'
-import type { NoticeTarget } from '@/lib/operations'
-import { effectiveStage, usePipeline } from '@/lib/pipeline'
-import { DeliveryDialog } from './DeliveryDialog'
+import { isOpenCycle, type BoardCard } from '@/lib/board'
+import { formatDateTime12h, type NoticeTarget } from '@/lib/operations'
+import { formatDateOnly } from '@/lib/prescription'
+import { partsToTime, timeToParts } from '@/lib/treatments'
+import {
+  FOLLOW_UP_CHANNELS,
+  FOLLOW_UP_FIELDS,
+  FOLLOW_UP_FIELD_LABELS,
+  FOLLOW_UP_LABELS,
+  followUpBody,
+  followUpDefaults,
+  todayLocal,
+  missingFollowUpFields,
+  pickupProblem,
+  type FollowUpChannel,
+  type FollowUpField,
+  type FollowUpState,
+  type FollowUpValues,
+  type PickupHours,
+} from './follow-up-fields'
 
-type ContactChannel = 'whatsapp' | 'email' | 'telegram' | 'call'
+type FollowUpEvent = {
+  id: string
+  from_state: FollowUpState | null
+  to_state: FollowUpState
+  occurred_at: string
+  user: { id: string; name: string } | null
+  channel: FollowUpChannel | null
+  contact_name: string | null
+  note: string | null
+  delivered_by: string | null
+  pharmacy: string | null
+  purchased_on: string | null
+  pickup_on: string | null
+  pickup_at: string | null
+  delivered_at: string | null
+  quantity: number | null
+}
 
-const CHANNELS: { value: ContactChannel; label: string }[] = [
-  { value: 'whatsapp', label: 'WhatsApp' },
-  { value: 'email', label: 'Gmail' },
-  { value: 'telegram', label: 'Telegram' },
-  { value: 'call', label: 'Llamada' },
-]
+type FollowUp = {
+  cycle_id: string
+  version: number
+  current_state: FollowUpState
+  allowed_next: FollowUpState[]
+  closed: boolean
+  events: FollowUpEvent[]
+  pickup_hours: PickupHours | null
+}
 
 function initialChannel(
   preferred: NoticeTarget['preferredChannel'],
-): ContactChannel {
+): FollowUpChannel {
   return preferred === 'whatsapp' ||
     preferred === 'telegram' ||
     preferred === 'call'
@@ -40,36 +75,62 @@ function initialChannel(
     : 'whatsapp'
 }
 
+const controlClass =
+  'border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 shrink-0 appearance-none rounded-lg border bg-white text-sm transition outline-none focus:ring-2'
+
 const selectClass =
   'border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm transition outline-none focus:ring-2'
 
+const FIELD_ERRORS: Record<FollowUpField, string> = {
+  pickup_on: 'Indica la fecha de recogida.',
+  pickup_at: 'Indica la fecha y hora de recogida.',
+  delivered_at: 'Indica la fecha y hora de entrega.',
+  channel: 'Elige el canal.',
+  contact_name: 'Indica con quién se habló.',
+  note: 'Escribe una nota.',
+  delivered_by: 'Indica quién entrega.',
+  delivered_on: 'Indica la fecha de entrega.',
+  pharmacy: 'Indica la farmacia.',
+  purchased_on: 'Indica la fecha de compra.',
+  quantity: 'Indica la cantidad.',
+}
+
+function eventDetails(event: FollowUpEvent): string[] {
+  const channel = FOLLOW_UP_CHANNELS.find((c) => c.value === event.channel)
+  return [
+    channel && `Canal: ${channel.label}`,
+    event.contact_name && `Habló con: ${event.contact_name}`,
+    event.delivered_by &&
+      `${event.to_state === 'entregado' ? 'Recibe' : 'Entrega'}: ${event.delivered_by}`,
+    event.pharmacy && `Farmacia: ${event.pharmacy}`,
+    event.purchased_on && `Compra: ${formatDateOnly(event.purchased_on)}`,
+    event.delivered_at &&
+      `Entregado el: ${formatDateTime12h(event.delivered_at)}`,
+    event.pickup_at
+      ? `Recogida: ${formatDateTime12h(event.pickup_at)}`
+      : event.pickup_on && `Recogida: ${formatDateOnly(event.pickup_on)}`,
+    event.quantity !== null && `Cantidad: ${event.quantity}`,
+    event.note && `Nota: ${event.note}`,
+  ].filter((line): line is string => Boolean(line))
+}
+
 export function NoticeDialog({
   target,
-  keepStatus = false,
-  stageEditable = true,
   onClose,
   onLogged,
 }: {
   target: NoticeTarget
-  /** La reposición ya se movió: no se propone avanzarla a "Avisado" al registrar el seguimiento. */
-  keepStatus?: boolean
-  /** En `false` el estado se muestra pero no se puede cambiar (el tablero no cambia estados). */
-  stageEditable?: boolean
   onClose: () => void
   onLogged?: () => void
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const [channel, setChannel] = useState<ContactChannel>(
-    initialChannel(target.preferredChannel),
-  )
-  const [contactName, setContactName] = useState('')
-  const [note, setNote] = useState('')
+  const [toState, setToState] = useState<FollowUpState | ''>('')
+  const [values, setValues] = useState<FollowUpValues>({
+    channel: initialChannel(target.preferredChannel),
+  })
   const [showErrors, setShowErrors] = useState(false)
-  const [chosenStageId, setChosenStageId] = useState<string | null>(null)
-  const [delivering, setDelivering] = useState(false)
 
-  // La reposición abierta del tratamiento: su etapa es el "estado" que se puede cambiar aquí.
   const cycles = useQuery({
     queryKey: ['cycles', 'followup', target.treatmentId],
     queryFn: () =>
@@ -77,76 +138,49 @@ export function NoticeDialog({
         `/api/v1/cycles?treatment_ids=${encodeURIComponent(target.treatmentId)}&rows=5`,
       ),
   })
-  const pipeline = usePipeline().data
+  const treatment = useQuery({
+    queryKey: ['treatments', target.treatmentId],
+    queryFn: () =>
+      api<{ numericId: string }>(
+        `/api/v1/treatments/${encodeURIComponent(target.treatmentId)}`,
+      ),
+  })
   const openCycle = cycles.data?.data.find(isOpenCycle)
-  const stages = [...(pipeline?.stages ?? [])].sort(
-    (a, b) => a.position - b.position,
-  )
-  const currentStage =
-    openCycle && pipeline
-      ? effectiveStage(
-          pipeline,
-          openCycle.status,
-          (openCycle as { stage_id?: string | null }).stage_id,
-        )
-      : undefined
-  // Registrar un seguimiento desde "Creado" propone pasarla a "Avisado", como antes; se puede cambiar.
-  const suggestedStage =
-    stageEditable && !keepStatus && openCycle?.status === 'to_notify'
-      ? stages.find((stage) => stage.system_status === 'notified')
-      : undefined
-  const selectedStageId = stageEditable
-    ? (chosenStageId ?? suggestedStage?.id ?? currentStage?.id ?? '')
-    : (currentStage?.id ?? '')
-  const targetStage = stages.find((stage) => stage.id === selectedStageId)
-  const stageChanged = Boolean(
-    openCycle && targetStage && targetStage.id !== currentStage?.id,
-  )
-  const fromCancelled = currentStage?.name.trim().toLowerCase() === 'cancelado'
+  // Un ciclo ya cerrado no tiene siguiente estado, pero su historial sigue visible.
+  const lastCycle = openCycle ?? cycles.data?.data[0]
+  const cycleId = lastCycle?.cycle_id
 
-  const nameMissing = !contactName.trim()
-  const noteMissing = !note.trim()
+  const followUp = useQuery({
+    queryKey: ['cycles', cycleId, 'follow-up'],
+    enabled: Boolean(cycleId),
+    queryFn: () =>
+      api<FollowUp>(`/api/v1/cycles/${encodeURIComponent(cycleId!)}/follow-up`),
+  })
+  const data = followUp.data
+  const allowed = data?.allowed_next ?? []
+  const chosen = toState && allowed.includes(toState) ? toState : ''
+  const fields = chosen ? FOLLOW_UP_FIELDS[chosen] : []
+  const missing = chosen ? missingFollowUpFields(chosen, values) : []
+  const pickupError =
+    chosen === 'entregado'
+      ? pickupProblem(values.pickup_at ?? '', data?.pickup_hours)
+      : null
 
-  const log = useMutation({
-    mutationFn: async (confirmOutOfStock: boolean) => {
-      // Primero el cambio de etapa: si falla (existencias, versión…) no queda un seguimiento a medias.
-      if (
-        openCycle &&
-        targetStage &&
-        stageChanged &&
-        targetStage.system_status !== 'closed'
-      ) {
-        if (targetStage.system_status !== openCycle.status) {
-          await moveCycle(openCycle.cycle_id, {
-            to_status: targetStage.system_status as CycleStatus,
-            stage_id: targetStage.id,
-            expected_version: openCycle.version,
-            ...(confirmOutOfStock ? { confirm_out_of_stock: true } : {}),
-          })
-        } else {
-          await api(
-            `/api/v1/cycles/${encodeURIComponent(openCycle.cycle_id)}/stage`,
-            {
-              method: 'PATCH',
-              body: JSON.stringify({ stage_id: targetStage.id }),
-            },
-          )
-        }
-      }
-      await api(
-        `/api/v1/treatments/${encodeURIComponent(target.treatmentId)}/notice-logged`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            channel,
-            contact_name: contactName.trim(),
-            note: note.trim(),
-            // La etapa la decide el desplegable, no el registro del seguimiento.
-            advance: false,
-          }),
-        },
-      )
-    },
+  function setValue(field: FollowUpField, value: string) {
+    setValues((current) => ({ ...current, [field]: value }))
+  }
+
+  const save = useMutation({
+    mutationFn: (confirmOutOfStock: boolean) =>
+      api(`/api/v1/cycles/${encodeURIComponent(data!.cycle_id)}/follow-up`, {
+        method: 'POST',
+        body: JSON.stringify({
+          to_state: chosen,
+          expected_version: data!.version,
+          ...followUpBody(chosen as FollowUpState, values),
+          ...(confirmOutOfStock ? { confirm_out_of_stock: true } : {}),
+        }),
+      }),
     onSuccess: async () => {
       onLogged?.()
       await Promise.all([
@@ -154,38 +188,191 @@ export function NoticeDialog({
         queryClient.invalidateQueries({ queryKey: ['board'] }),
         queryClient.invalidateQueries({ queryKey: ['cycles'] }),
         queryClient.invalidateQueries({ queryKey: ['pipeline'] }),
+        queryClient.invalidateQueries({ queryKey: ['treatments'] }),
         queryClient.invalidateQueries({
           queryKey: ['patients', target.patientId, 'activities'],
         }),
       ])
       toast.push(
-        'Seguimiento registrado en el historial del paciente.',
+        `Estado actualizado a «${FOLLOW_UP_LABELS[chosen as FollowUpState]}».`,
         'success',
       )
-      // Entregar pide su propia fecha y cantidad: se abre su diálogo.
-      if (stageChanged && targetStage?.system_status === 'closed')
-        setDelivering(true)
-      else onClose()
+      onClose()
     },
   })
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (log.isPending) return
-    if (nameMissing || noteMissing) {
+    if (save.isPending || !chosen) return
+    if (missing.length || pickupError) {
       setShowErrors(true)
       return
     }
-    log.mutate(false)
+    save.mutate(false)
   }
 
   const stockConflict =
-    log.error instanceof ApiError && log.error.code === 'STOCK_OUT_OF_STOCK'
+    save.error instanceof ApiError && save.error.code === 'STOCK_OUT_OF_STOCK'
+  const staleVersion =
+    save.error instanceof ApiError && save.error.code === 'STALE_VERSION'
+
+  function renderField({ field, required }: (typeof fields)[number]) {
+    const error =
+      field === 'pickup_at' && pickupError
+        ? pickupError
+        : showErrors && missing.includes(field)
+          ? FIELD_ERRORS[field]
+          : undefined
+    const label =
+      field === 'delivered_by' && chosen === 'entregado'
+        ? 'Persona que Recibe'
+        : FOLLOW_UP_FIELD_LABELS[field]
+    if (field === 'channel') {
+      return (
+        <label key={field} className="grid content-start gap-1.5">
+          <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
+            {label}
+          </span>
+          <Select
+            value={values.channel ?? ''}
+            onChange={(event) => setValue('channel', event.target.value)}
+            className={selectClass}
+          >
+            {FOLLOW_UP_CHANNELS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )
+    }
+    if (field === 'note') {
+      return (
+        <div key={field} className="sm:col-span-2">
+          <TextAreaField
+            label={label}
+            required={required}
+            value={values.note ?? ''}
+            maxLength={2000}
+            error={error}
+            onChange={(event) => setValue('note', event.target.value)}
+          />
+        </div>
+      )
+    }
+    if (field === 'delivered_at' || field === 'pickup_at') {
+      const isPickup = field === 'pickup_at'
+      const [date = '', clock = ''] = (values[field] ?? '').split('T')
+      const parts = timeToParts(clock)
+      const update = (nextDate: string, patch: Partial<typeof parts>) =>
+        setValue(
+          field,
+          nextDate ? `${nextDate}T${partsToTime({ ...parts, ...patch })}` : '',
+        )
+      return (
+        <div key={field} className="grid content-start gap-1.5 sm:col-span-2">
+          <span className="text-ink text-sm font-medium">{label}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <input
+              type="date"
+              aria-label={isPickup ? 'Fecha de recogida' : 'Fecha de entrega'}
+              {...(isPickup ? { min: todayLocal() } : {})}
+              value={date}
+              onChange={(event) => update(event.target.value, {})}
+              className={`${controlClass} min-w-40 flex-1 px-3`}
+            />
+            <div className="flex items-center gap-1">
+              <Select
+                aria-label="Hora"
+                showAll
+                value={parts.hour12}
+                onChange={(event) =>
+                  update(date || todayLocal(), {
+                    hour12: Number(event.target.value),
+                  })
+                }
+                className={`${controlClass} w-[3.75rem] pr-6 pl-2`}
+              >
+                {Array.from({ length: 12 }, (_, index) => index + 1).map(
+                  (hour) => (
+                    <option key={hour} value={hour}>
+                      {hour}
+                    </option>
+                  ),
+                )}
+              </Select>
+              <span className="text-muted">:</span>
+              <Select
+                aria-label="Minutos"
+                showAll
+                value={parts.minute}
+                onChange={(event) =>
+                  update(date || todayLocal(), {
+                    minute: Number(event.target.value),
+                  })
+                }
+                className={`${controlClass} w-[3.75rem] pr-6 pl-2`}
+              >
+                {[0, 15, 30, 45].map((minute) => (
+                  <option key={minute} value={minute}>
+                    {String(minute).padStart(2, '0')}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                aria-label="AM o PM"
+                showAll
+                value={parts.period}
+                onChange={(event) =>
+                  update(date || todayLocal(), {
+                    period: event.target.value as 'AM' | 'PM',
+                  })
+                }
+                className={`${controlClass} w-[4.25rem] pr-6 pl-2`}
+              >
+                <option value="AM">AM</option>
+                <option value="PM">PM</option>
+              </Select>
+            </div>
+          </div>
+          {error && <span className="text-xs text-red-700">{error}</span>}
+        </div>
+      )
+    }
+    const isDate =
+      field === 'delivered_on' ||
+      field === 'purchased_on' ||
+      field === 'pickup_on'
+    return (
+      <TextField
+        key={field}
+        label={label}
+        required={required}
+        type={isDate ? 'date' : field === 'quantity' ? 'number' : 'text'}
+        {...(field === 'quantity' ? { min: 0, step: 'any' } : {})}
+        {...(field === 'pickup_on' ? { min: todayLocal() } : {})}
+        {...(isDate ? {} : { maxLength: 160, autoComplete: 'off' })}
+        value={values[field] ?? ''}
+        error={error}
+        onChange={(event) => setValue(field, event.target.value)}
+      />
+    )
+  }
 
   return (
     <Dialog
-      title={`Seguimiento al Paciente: ${target.patientName}`}
-      description={target.medicationName}
+      title="Seguimiento al Paciente"
+      titleStyle={{ color: '#000', fontSize: '0.9rem' }}
+      titleAside={target.patientName}
+      titleAsideSeparator=""
+      titleAsideClassName="text-emerald-800"
+      description={
+        treatment.data
+          ? `${target.medicationName} - ${treatment.data.numericId}`
+          : target.medicationName
+      }
+      descriptionClassName="font-display text-lg font-semibold text-emerald-800"
       icon={<UserRoundCheck className="size-6" />}
       compactHeader
       bodyClassName="pt-3"
@@ -197,110 +384,132 @@ export function NoticeDialog({
           title="Estado Del Tratamiento"
           defaultCollapsed={false}
         >
-          <label className="grid gap-1.5">
-            <span className="text-ink text-sm font-medium">Estado</span>
-            <Select
-              showAll
-              value={selectedStageId}
-              disabled={!openCycle || log.isPending || !stageEditable}
-              onChange={(event) => setChosenStageId(event.target.value)}
-              className={selectClass}
-            >
-              {!openCycle && (
-                <option value="">
-                  {cycles.isLoading ? 'Cargando…' : 'Sin reposición abierta'}
-                </option>
+          {followUp.isLoading || cycles.isLoading ? (
+            <p className="text-muted text-sm">Cargando…</p>
+          ) : followUp.isError ? (
+            <p role="alert" className="text-sm text-red-700">
+              No pudimos cargar el seguimiento. {followUp.error.message}
+            </p>
+          ) : !data ? (
+            <p className="text-muted text-sm">
+              Este tratamiento no tiene reposiciones: el estado no se puede
+              cambiar desde aquí.
+            </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid content-start gap-1.5">
+                  <span className="text-ink text-sm font-medium">
+                    Estado Actual
+                  </span>
+                  <span className="bg-tealmax/10 text-ink inline-flex h-10 w-fit items-center rounded-lg px-3 text-sm font-semibold">
+                    {FOLLOW_UP_LABELS[data.current_state]}
+                  </span>
+                </div>
+                <label className="grid content-start gap-1.5">
+                  <span className="text-ink text-sm font-medium">
+                    Nuevo Estado
+                  </span>
+                  <Select
+                    value={chosen}
+                    disabled={allowed.length === 0 || save.isPending}
+                    onChange={(event) => {
+                      const next = event.target.value as FollowUpState | ''
+                      setToState(next)
+                      if (next)
+                        setValues((current) => ({
+                          ...current,
+                          ...followUpDefaults(
+                            next,
+                            new Date(),
+                            data?.pickup_hours,
+                          ),
+                        }))
+                      setShowErrors(false)
+                    }}
+                    className={selectClass}
+                  >
+                    <option value="">
+                      {allowed.length ? 'Selecciona un estado…' : '—'}
+                    </option>
+                    {allowed.map((state) => (
+                      <option key={state} value={state}>
+                        {FOLLOW_UP_LABELS[state]}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              </div>
+              {allowed.length === 0 && (
+                <p className="text-muted text-xs">
+                  {data.closed
+                    ? 'La reposición está cerrada: no hay más estados a los que pasar.'
+                    : `«${FOLLOW_UP_LABELS[data.current_state]}» es un estado final: no hay más estados a los que pasar.`}
+                </p>
               )}
-              {stages.map((stage) => (
-                <option
-                  key={stage.id}
-                  value={stage.id}
-                  disabled={
-                    fromCancelled &&
-                    (stage.system_status === 'prepared' ||
-                      stage.system_status === 'closed')
-                  }
-                >
-                  {stage.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {!stageEditable && (
-            <p className="text-muted text-xs">
-              El estado no se cambia desde el tablero: usa el Seguimiento en la
-              ficha del paciente.
-            </p>
-          )}
-          {stageEditable && cycles.isSuccess && !openCycle && (
-            <p className="text-muted text-xs">
-              Este tratamiento no tiene una reposición abierta: el estado no se
-              puede cambiar desde aquí.
-            </p>
+            </>
           )}
         </ModalSection>
 
-        <ModalSection
-          icon={<MessagesSquare className="size-4" />}
-          title="Contacto Con El Paciente"
-          defaultCollapsed={false}
-        >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="grid content-start gap-1.5">
-              <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
-                Canal de Comunicación
-              </span>
-              <Select
-                value={channel}
-                onChange={(event) =>
-                  setChannel(event.target.value as ContactChannel)
-                }
-                className={selectClass}
-              >
-                {CHANNELS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </label>
+        {chosen && fields.length > 0 && (
+          <ModalSection
+            icon={<MessagesSquare className="size-4" />}
+            title={`Datos De ${FOLLOW_UP_LABELS[chosen]}`}
+            defaultCollapsed={false}
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {fields.map(renderField)}
+            </div>
+          </ModalSection>
+        )}
 
-            <TextField
-              label="Nombre de Quien Respondió"
-              required
-              value={contactName}
-              maxLength={160}
-              autoComplete="off"
-              error={
-                showErrors && nameMissing
-                  ? 'Indica quién respondió.'
-                  : undefined
-              }
-              onChange={(event) => setContactName(event.target.value)}
-            />
-          </div>
+        {data && (
+          <ModalSection
+            icon={<History className="size-4" />}
+            title="Historial De Estados"
+            defaultCollapsed={false}
+          >
+            <ol className="grid gap-3">
+              {data.events.map((event) => {
+                const details = eventDetails(event)
+                return (
+                  <li
+                    key={event.id}
+                    className="border-border grid gap-0.5 border-l-2 pl-3 text-sm"
+                  >
+                    <p className="text-ink font-medium">
+                      {FOLLOW_UP_LABELS[event.to_state]}
+                      <span className="text-muted ml-2 text-xs font-normal">
+                        {formatDateTime12h(event.occurred_at)}
+                        {event.user?.name ? ` · ${event.user.name}` : ''}
+                      </span>
+                    </p>
+                    {details.map((line) => (
+                      <p key={line} className="text-muted text-xs">
+                        {line}
+                      </p>
+                    ))}
+                  </li>
+                )
+              })}
+            </ol>
+          </ModalSection>
+        )}
 
-          <TextAreaField
-            label="Nota"
-            required
-            value={note}
-            maxLength={2000}
-            error={
-              showErrors && noteMissing ? 'Escribe de qué se habló.' : undefined
-            }
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </ModalSection>
-
-        {log.isError && (
+        {save.isError && (
           <div role="alert" className="grid gap-2 text-sm text-red-700">
-            <p>No pudimos registrar el seguimiento. {log.error.message}</p>
+            <p>
+              No pudimos cambiar el estado.{' '}
+              {staleVersion
+                ? 'La reposición cambió mientras tanto: cierra y vuelve a abrir el seguimiento.'
+                : save.error.message}
+            </p>
             {stockConflict && (
               <Button
                 type="button"
                 className="w-fit"
-                disabled={log.isPending}
-                onClick={() => log.mutate(true)}
+                disabled={save.isPending}
+                onClick={() => save.mutate(true)}
               >
                 Continuar sin existencias
               </Button>
@@ -310,32 +519,19 @@ export function NoticeDialog({
 
         <FormActions>
           <Button type="button" className="w-full sm:w-auto" onClick={onClose}>
-            Cancelar
+            Cerrar
           </Button>
           <Button
             type="submit"
             variant="primary"
             className="w-full sm:w-auto"
-            disabled={log.isPending}
+            disabled={save.isPending || !chosen}
           >
             <ClipboardCheck className="size-4" />
-            {log.isPending ? 'Registrando…' : 'Registrar Aviso'}
+            {save.isPending ? 'Guardando…' : 'Guardar Estado'}
           </Button>
         </FormActions>
       </form>
-      {delivering && (
-        <DeliveryDialog
-          treatmentId={target.treatmentId}
-          patientName={target.patientName}
-          medicationName={target.medicationName}
-          onClose={onClose}
-          onCompleted={() => {
-            void queryClient.invalidateQueries({ queryKey: ['board'] })
-            void queryClient.invalidateQueries({ queryKey: ['cycles'] })
-            onClose()
-          }}
-        />
-      )}
     </Dialog>
   )
 }

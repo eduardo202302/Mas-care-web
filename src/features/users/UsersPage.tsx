@@ -7,6 +7,7 @@ import {
   AtSign,
   Building2,
   CalendarDays,
+  Hash,
   KeyRound,
   MessageCircle,
   MessageSquare,
@@ -19,7 +20,7 @@ import {
 import { SearchField } from '@/components/ui/SearchField'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
@@ -41,9 +42,6 @@ import {
 } from '@/components/ui/AdvancedFilter'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
-import { Skeleton } from '@/components/ui/Skeleton'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { formatPhone } from '@/lib/phone'
@@ -66,6 +64,7 @@ const isUserActive = (user: object) =>
 
 type UserFilters = {
   status: '' | 'active' | 'inactive'
+  id: string
   role: string
   branch: string
   whatsapp: string
@@ -76,6 +75,7 @@ type UserFilters = {
 
 const emptyFilters: UserFilters = {
   status: '',
+  id: '',
   role: '',
   branch: '',
   whatsapp: '',
@@ -296,35 +296,6 @@ function UserDetail({
   )
 }
 
-function UserDetailSkeleton() {
-  return (
-    <div role="status" aria-busy="true" aria-label="Cargando…" className="mt-5">
-      <div className="bg-surface flex items-center gap-4 rounded-xl p-4">
-        <Skeleton className="size-14 shrink-0 rounded-full" />
-        <div className="grid gap-2">
-          <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-3.5 w-56" />
-        </div>
-      </div>
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="grid gap-2">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-        ))}
-      </div>
-      <div className="mt-5 grid gap-2">
-        <Skeleton className="h-4 w-32" />
-        <div className="flex gap-2">
-          <Skeleton className="h-6 w-24 rounded-full" />
-          <Skeleton className="h-6 w-20 rounded-full" />
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export default function UsersPage() {
   const canManage = useCan('users:write')
   const queryClient = useQueryClient()
@@ -364,7 +335,7 @@ export default function UsersPage() {
   const branches = useQuery({
     queryKey: ['branches', 'organization'],
     queryFn: () => api<BranchList>('/api/v1/branches?scope=organization'),
-    enabled: formOpen,
+    enabled: formOpen || filterDraft !== null,
   })
   const canReadRoles = useCan('roles:read')
   const roles = useQuery({
@@ -462,12 +433,17 @@ export default function UsersPage() {
   ).sort((a, b) => a.localeCompare(b, 'es'))
   const branchOptions = Array.from(
     new Set([
+      ...(branches.data?.data ?? []).map((branch) => branch.name),
       ...loadedUsers.flatMap((user) =>
         user.branches.map((branch) => branch.name),
       ),
       ...(applied.branch ? [applied.branch] : []),
     ]),
   ).sort((a, b) => a.localeCompare(b, 'es'))
+  const idOptions = distinctOptions(
+    loadedUsers.map((user) => String(user.numericId)),
+    applied.id,
+  )
   const usernameOptions = distinctOptions(
     loadedUsers.map((user) => user.username),
     applied.username,
@@ -481,6 +457,7 @@ export default function UsersPage() {
     return (
       (!applied.status ||
         isUserActive(user) === (applied.status === 'active')) &&
+      (!applied.id || String(user.numericId) === applied.id) &&
       (!applied.role || userRole(user) === applied.role) &&
       (!applied.branch ||
         user.branches.some((branch) => branch.name === applied.branch)) &&
@@ -591,6 +568,7 @@ export default function UsersPage() {
           },
         ]
       : []),
+    ...(applied.id ? [{ key: 'id', label: 'ID', value: applied.id }] : []),
     ...(applied.role
       ? [{ key: 'role', label: 'Rol', value: applied.role }]
       : []),
@@ -749,6 +727,16 @@ export default function UsersPage() {
               <option value="inactive">Inactivos</option>
             </Select>
           </FilterField>
+          <FilterField label="ID" icon={<Hash className="size-4" />}>
+            <FilterSelect
+              label="ID del usuario"
+              value={filterDraft.id}
+              options={idOptions}
+              onChange={(value) =>
+                setFilterDraft({ ...filterDraft, id: value })
+              }
+            />
+          </FilterField>
           <FilterField label="Sucursal" icon={<Building2 className="size-4" />}>
             <Select
               aria-label="Sucursal del usuario"
@@ -828,9 +816,7 @@ export default function UsersPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {users.isFetching ? (
-          <TableSkeleton columns={5} avatar />
-        ) : (
+        {users.isFetching ? null : (
           <DataTable
             columns={columnHeaders}
             rows={tableRows}
@@ -876,9 +862,7 @@ export default function UsersPage() {
             regeneratePin.reset()
           }}
         >
-          {selectedUser.isLoading ? (
-            <UserDetailSkeleton />
-          ) : selectedUser.isError ? (
+          {selectedUser.isLoading ? null : selectedUser.isError ? (
             <p role="alert" className="mt-5 text-sm text-red-700">
               No pudimos cargar este usuario. {selectedUser.error.message}
             </p>
@@ -902,13 +886,10 @@ export default function UsersPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
-            title={
-              editing ? editTitle('usuario', editing.name) : 'Crear Usuario'
-            }
-            description={
-              editing
-                ? 'Actualiza los datos y el acceso de este usuario.'
-                : 'Crea una cuenta con acceso a esta organización.'
+            {...createDialogHeader(!editing)}
+            title={editing ? 'Editar Usuario' : 'Crear Usuario'}
+            titleAside={
+              editing ? `${editing.name} - ${editing.numericId}` : undefined
             }
             icon={<UserRound className="size-5" />}
             compactHeader

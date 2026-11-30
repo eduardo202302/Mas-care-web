@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { phoneField } from './phone'
+import { hasOpenDay, weeklyScheduleSchema } from './schedule'
 
 export const companyStatuses = ['active', 'inactive'] as const
 
@@ -97,6 +98,9 @@ export const companyFormSchema = z.object({
   description: optionalTextField(2_000),
   linkedinUrl: optionalTextField(300),
   googleMapsApiKey: optionalTextField(500),
+  businessHours: weeklyScheduleSchema.refine(hasOpenDay, {
+    message: 'Indica el horario: abre al menos un día.',
+  }),
 })
 
 export type CompanyFormValues = z.infer<typeof companyFormSchema>

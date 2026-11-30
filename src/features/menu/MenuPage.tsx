@@ -6,15 +6,13 @@ import { RowActions } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
   StatusDraftProvider,
   useStatusDraft,
 } from '@/components/ui/StatusDraft'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
-import { editTitle } from '@/lib/editTitle'
 import { api, ApiError } from '@/lib/http'
 import { buildMenuTree, type MenuItemDto } from '@/lib/menu'
 import { useMe } from '@/lib/permissions'
@@ -199,9 +197,7 @@ export default function MenuPage() {
         </p>
       )}
       {isOwner &&
-        (menu.isPending ? (
-          <TableSkeleton columns={5} />
-        ) : tree.length ? (
+        (menu.isPending ? null : tree.length ? (
           <MenuOrderTable
             tree={tree}
             disabled={reorder.isPending}
@@ -218,11 +214,9 @@ export default function MenuPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
-            title={
-              editing
-                ? editTitle('ítem de menú', editing.label)
-                : 'Crear Ítem de Menú'
-            }
+            {...createDialogHeader(!editing)}
+            title={editing ? 'Editar Ítem de Menú' : 'Crear Ítem de Menú'}
+            titleAside={editing?.label}
             icon={<ListTree className="size-5" />}
             compactHeader
             bodyClassName="pt-3"

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Stethoscope } from 'lucide-react'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import type { components } from '@/lib/api-types'
 import { createDoctorFromForm } from '@/features/patients/createDoctor'
 import { DoctorForm } from './DoctorForm'
@@ -28,6 +28,7 @@ export function DoctorQuickCreateDialog({
   })
   return (
     <Dialog
+      {...createDialogHeader()}
       title="Crear Médico"
       icon={<Stethoscope className="size-5" />}
       compactHeader

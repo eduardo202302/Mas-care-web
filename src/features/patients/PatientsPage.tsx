@@ -20,11 +20,10 @@ import { SearchField } from '@/components/ui/SearchField'
 import { BranchTag } from '@/components/BranchTag'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { CustomPropertyFilter } from '@/components/CustomFields'
-import { editTitle } from '@/lib/editTitle'
 import { type ColumnDef, type SortPart } from '@/lib/cycle-table'
 import { Pagination } from '@/components/Pagination'
 import { formatPhone } from '@/lib/phone'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
@@ -42,7 +41,6 @@ import {
 } from '@/components/ui/AdvancedFilter'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
 import { useActiveBranch } from '@/lib/active-branch'
 import { api, ApiError } from '@/lib/http'
 import { formatCustomValue, useCustomProperties } from '@/lib/custom-properties'
@@ -53,6 +51,7 @@ import type { components, paths } from '@/lib/api-types'
 import type { PatientFormValues } from '@/schemas/patient'
 import { PatientForm } from './PatientForm'
 import { createPatientFromForm } from './createPatient'
+import { splitPatientAddress } from './patientPayload'
 
 type PatientList =
   paths['/api/v1/patients']['get']['responses'][200]['content']['application/json']
@@ -299,18 +298,10 @@ export default function PatientsPage() {
   const update = useMutation({
     mutationFn: (values: PatientFormValues) => {
       if (!editing) throw new Error('Selecciona un paciente para editar.')
-      const { address, state, city, sector, latitude, longitude, ...rest } =
-        values
+      const { rest, addressDetails } = splitPatientAddress(values)
       const body: components['schemas']['PatientPatch'] = {
         ...rest,
-        addressDetails: {
-          ...(address ? { address } : {}),
-          ...(state ? { region: state } : {}),
-          ...(city ? { city } : {}),
-          ...(sector ? { sector } : {}),
-          ...(latitude ? { latitude: Number(latitude) } : {}),
-          ...(longitude ? { longitude: Number(longitude) } : {}),
-        },
+        addressDetails,
         documentId: values.documentId || null,
         birthDate: values.birthDate || null,
         phone: values.phone || null,
@@ -991,9 +982,7 @@ export default function PatientsPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {patients.isFetching || !branchReady ? (
-          <TableSkeleton columns={columnKeys.length} />
-        ) : (
+        {patients.isFetching || !branchReady ? null : (
           <DataTable
             columns={columnKeys.map(
               (key) =>
@@ -1047,21 +1036,16 @@ export default function PatientsPage() {
       {formOpen && (editing ? canUpdate : canCreate) && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
-            title={
-              editing
-                ? editTitle('paciente', editing.fullName)
-                : 'Crear Paciente'
-            }
-            description={
-              editing
-                ? 'Actualiza los datos de la ficha.'
-                : 'Registra sus datos de contacto y atención.'
+            {...createDialogHeader(!editing)}
+            title={editing ? 'Editar Paciente' : 'Crear Paciente'}
+            titleAside={
+              editing ? `${editing.fullName} - ${editing.numericId}` : undefined
             }
             icon={<UserRound className="size-5" />}
             compactHeader
             bodyClassName="pt-3"
             onClose={closeForm}
-            size="lg"
+            size="2xl"
             headerAction={
               editing && canUpdate ? (
                 <StatusToggle

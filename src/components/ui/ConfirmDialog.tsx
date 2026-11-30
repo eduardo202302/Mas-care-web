@@ -54,7 +54,7 @@ export function ConfirmDialog({
           </h2>
         </header>
         <div className="text-ink px-5 py-5 text-sm">{description}</div>
-        <div className="flex justify-end gap-3 px-5 pb-5">
+        <div data-dialog-footer className="flex justify-end gap-3 px-5 py-4">
           <button
             type="button"
             onClick={onClose}

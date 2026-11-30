@@ -22,7 +22,6 @@ import { SearchField } from '@/components/ui/SearchField'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/EmptyState'
-import { Skeleton } from '@/components/ui/Skeleton'
 import {
   ActiveFilterChips,
   AdvancedFilterButton,
@@ -59,6 +58,7 @@ import {
   ResolveIncidentDialog,
 } from './IncidentDialogs'
 import { IncidentFormDialog } from './IncidentFormDialog'
+import { foldText } from '@/lib/text'
 
 type UserList =
   paths['/api/v1/users']['get']['responses'][200]['content']['application/json']
@@ -265,7 +265,7 @@ export default function IncidentsPage() {
   }
 
   // La API no tiene `q`: la búsqueda se aplica a las tarjetas ya cargadas.
-  const needle = search.trim().toLowerCase()
+  const needle = foldText(search.trim())
   const loadedIncidents = [
     newIncidents,
     inProgressIncidents,
@@ -295,16 +295,15 @@ export default function IncidentsPage() {
     const cards = all.filter(matchesExtra)
     return needle
       ? cards.filter((incident) =>
-          [
-            incident.description,
-            incident.patient?.fullName,
-            incident.branch?.name,
-            incident.assignee?.name,
-            incidentTypeLabels[incident.type],
-          ]
-            .join(' ')
-            .toLowerCase()
-            .includes(needle),
+          foldText(
+            [
+              incident.description,
+              incident.patient?.fullName,
+              incident.branch?.name,
+              incident.assignee?.name,
+              incidentTypeLabels[incident.type],
+            ].join(' '),
+          ).includes(needle),
         )
       : cards
   }
@@ -644,20 +643,7 @@ export default function IncidentsPage() {
         </div>
       )}
 
-      {isLoading || !branchReady ? (
-        <div className="flex gap-4" role="status" aria-busy="true">
-          {Array.from({ length: 3 }).map((_, index) => (
-            <div
-              key={index}
-              className="border-border w-[min(85vw,320px)] shrink-0 rounded-xl border bg-white p-3 xl:w-auto xl:flex-1"
-            >
-              <Skeleton className="h-5 w-28" />
-              <Skeleton className="mt-3 h-36 w-full" />
-              <Skeleton className="mt-3 h-36 w-full" />
-            </div>
-          ))}
-        </div>
-      ) : total === 0 ? (
+      {isLoading || !branchReady ? null : total === 0 ? (
         <EmptyState
           title="Sin incidencias"
           description="Cuando se cree una incidencia o falten existencias, aparecerá en este pipeline."

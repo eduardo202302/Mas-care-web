@@ -1,19 +1,21 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 @import 'tailwindcss';
+@import './styles/patient-detail.css';
+@import './styles/theme.css';
 
 :root {
   --tealmax: #0e7c86;
   --petroleo: #0a3d4a;
   --cuidado: #2db88a;
   --coral: #ff8a5b;
-  --fondo: #f4f9fa;
+  --fondo: #e8f8f1;
   --fondo-modulos: #def5e3;
-  --borde: #e3eef0;
+  --borde: #c3e8d8;
   --expired-bg: #fdecea;
   --expired-text: #8e1b1b;
   --expired-border: #f5b5b0;
-  --ink: #173c44;
-  --muted: #71878c;
+  --ink: #173b43;
+  --muted: #5a7c82;
   font-family: 'DM Sans', sans-serif;
   color: var(--ink);
   background: var(--fondo-modulos);
@@ -68,32 +70,6 @@ input {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-.skeleton {
-  position: relative;
-  overflow: hidden;
-  background-color: var(--borde);
-}
-.skeleton::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(255 255 255 / 65%),
-    transparent
-  );
-  transform: translateX(-100%);
-  animation: skeleton-shimmer 1.7s infinite;
-}
-.skeleton.skeleton-dark {
-  background-color: rgb(255 255 255 / 12%);
-}
-@keyframes skeleton-shimmer {
-  100% {
-    transform: translateX(100%);
   }
 }
 /* Sidebar scrollbar: slim, rounded, tinted with the brand green. */

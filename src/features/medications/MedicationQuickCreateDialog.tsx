@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Pill } from 'lucide-react'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import type { components } from '@/lib/api-types'
 import { MedicationForm } from './MedicationForm'
 import {
@@ -34,8 +34,8 @@ export function MedicationQuickCreateDialog({
   })
   return (
     <Dialog
+      {...createDialogHeader()}
       title="Crear Medicamento"
-      description="Registra los datos de presentación del producto."
       icon={<Pill className="size-5" />}
       compactHeader
       bodyClassName="pt-3"

@@ -54,15 +54,14 @@ describe('PatientForm', () => {
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('Nombre Completo'), 'Paciente Demo')
     for (const [label, value] of [
-      ['Documento', '00112345673'],
+      ['Cédula o Pasaporte', '00112345673'],
       ['WhatsApp', '8095551234'],
       ['Correo Electrónico', 'demo@correo.com'],
       ['Dirección', 'Calle 1'],
-      ['Región', 'Distrito'],
+      ['Provincia', 'Distrito'],
       ['Ciudad', 'Santo Domingo'],
       ['Sector', 'Centro'],
-      ['Latitud', '14.6349'],
-      ['Longitud', '-90.5069'],
+      ['Zona', 'Naco'],
     ] as const)
       await user.type(screen.getByLabelText(label), value)
     fireEvent.change(screen.getByLabelText('Fecha de Nacimiento'), {

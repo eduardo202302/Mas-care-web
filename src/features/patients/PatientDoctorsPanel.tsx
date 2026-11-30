@@ -13,7 +13,9 @@ import { ApiError, api } from '@/lib/http'
 import { formatPhone } from '@/lib/phone'
 import { useCan } from '@/lib/permissions'
 import { NewDoctorButton } from '@/features/doctors/NewDoctorButton'
+import { DoctorQuickCreateDialog } from '@/features/doctors/DoctorQuickCreateDialog'
 import {
+  ExistingPicker,
   PrincipalBadge,
   RelationActions,
   RelationList,
@@ -35,7 +37,7 @@ type DoctorLink = components['schemas']['PatientDoctorLink'] & {
 }
 type DoctorLinkList = { data: DoctorLink[] }
 
-function doctorOptionLabel(doctor: PickerDoctor) {
+export function doctorOptionLabel(doctor: PickerDoctor) {
   const specialties = doctor.specialties?.[0]?.specialty.name ?? ''
   return [
     `${doctor.firstName} ${doctor.lastName}`,
@@ -279,15 +281,22 @@ export function PatientDoctorsPanel({
   patientId,
   addOpen,
   onCloseAdd,
+  onChanged,
+  inline = false,
 }: {
   patientId: string
+  /** Selector de médicos existentes en la card; "Agregar" abre el alta de médico. */
+  inline?: boolean
   /** El botón `+` del encabezado de la card controla este estado. */
   addOpen: boolean
   onCloseAdd: () => void
+  /** Se llama tras agregar, quitar o cambiar la principal. */
+  onChanged?: () => void
 }) {
   const canWrite = useCan('patients:write')
   const canReadDoctors = useCan('doctors:read')
   const queryClient = useQueryClient()
+  const picker = useDoctorPicker(inline)
 
   const links = useQuery({
     queryKey: ['patients', patientId, 'doctors'],
@@ -299,6 +308,7 @@ export function PatientDoctorsPanel({
   })
 
   function invalidate() {
+    onChanged?.()
     return queryClient.invalidateQueries({
       queryKey: ['patients', patientId, 'doctors'],
     })
@@ -340,9 +350,35 @@ export function PatientDoctorsPanel({
 
   const items = links.data?.data ?? []
   const primaryLink = items.find((link) => link.isPrimary)
+  const linkedIds = new Set(items.map((link) => link.doctorId))
+  const pickerOptions = (picker.data?.data ?? [])
+    .filter((doctor) => !linkedIds.has(doctor.id))
+    .map((doctor) => ({ id: doctor.id, label: doctorOptionLabel(doctor) }))
 
   return (
     <>
+      {inline && canWrite && (
+        <div className="mb-2">
+          <ExistingPicker
+            label="Médico existente"
+            placeholder="Selecciona un médico existente"
+            emptyText="No hay médicos disponibles"
+            options={pickerOptions}
+            loading={picker.isPending}
+            failed={picker.isError}
+            onPick={(doctorId) =>
+              add.mutate({ doctorId, isPrimary: !primaryLink, notes: '' })
+            }
+          />
+          {add.isError && (
+            <p role="alert" className="mt-1 text-xs text-red-700">
+              {add.error instanceof ApiError
+                ? add.error.message
+                : 'No pudimos asociar al médico.'}
+            </p>
+          )}
+        </div>
+      )}
       {links.isLoading ? (
         <p className="text-muted text-sm">Cargando médicos…</p>
       ) : links.isError ? (
@@ -392,7 +428,22 @@ export function PatientDoctorsPanel({
       ) : (
         <p className="text-muted text-sm">Sin médicos asociados.</p>
       )}
-      {addOpen && (
+      {addOpen && inline && (
+        // El diálogo cuelga del formulario del paciente: su submit no debe subir a él.
+        <div onSubmit={(event) => event.stopPropagation()}>
+          <DoctorQuickCreateDialog
+            onCreated={(doctor) =>
+              add.mutate({
+                doctorId: doctor.id,
+                isPrimary: !primaryLink,
+                notes: '',
+              })
+            }
+            onClose={onCloseAdd}
+          />
+        </div>
+      )}
+      {addOpen && !inline && (
         <AddDoctorDialog
           excludeIds={new Set(items.map((link) => link.doctorId))}
           primaryName={

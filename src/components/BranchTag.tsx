@@ -16,7 +16,7 @@ export function BranchTag({
       className={cn(
         'inline-flex items-center gap-2',
         solid
-          ? 'bg-tealmax rounded-lg px-3 py-1.5 text-base font-semibold text-white'
+          ? 'text-petroleo rounded-full bg-[#c3e9cf] px-3 py-1 text-sm font-semibold'
           : 'border-border text-ink rounded-full border bg-white px-2.5 py-1 text-xs font-medium',
         className,
       )}

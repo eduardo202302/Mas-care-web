@@ -2,7 +2,6 @@ import { formatTimestamp } from '@/lib/operations'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRightLeft } from 'lucide-react'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
 import { DataTable } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
 import { api } from '@/lib/http'
@@ -24,7 +23,7 @@ export function PatientTransfersPanel({ patientId }: { patientId: string }) {
 
   const items = transfers.data?.data ?? []
 
-  if (transfers.isLoading) return <TableSkeleton columns={6} />
+  if (transfers.isLoading) return null
   if (transfers.isError)
     return (
       <p

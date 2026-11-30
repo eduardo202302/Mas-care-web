@@ -2,13 +2,12 @@ import { useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { EmptyState } from '@/components/EmptyState'
 import { api } from '@/lib/http'
 import {
   activityDetail,
   activityTitleFor,
-  formatTimestamp,
+  formatDateTime12h,
 } from '@/lib/operations'
 import type { paths } from '@/lib/api-types'
 
@@ -78,27 +77,7 @@ export function ActivityHistory({
     if ((result.data?.pages.length ?? 0) > currentPage) setPage(currentPage + 1)
   }
 
-  if (activities.isLoading) {
-    return (
-      <div
-        role="status"
-        aria-busy="true"
-        aria-label="Cargando historial…"
-        className="grid gap-5"
-      >
-        {Array.from({ length: 3 }).map((_, index) => (
-          <div key={index} className="grid gap-2">
-            <div className="flex items-center justify-between gap-4">
-              <Skeleton className="h-3.5 w-20" />
-              <Skeleton className="h-3 w-24" />
-            </div>
-            <Skeleton className="h-3.5 w-full" />
-            <Skeleton className="h-3.5 w-3/4" />
-          </div>
-        ))}
-      </div>
-    )
-  }
+  if (activities.isLoading) return null
 
   if (activities.isError) {
     return (
@@ -128,7 +107,7 @@ export function ActivityHistory({
                   {activityTitleFor(activity)}
                 </p>
                 <time className="text-muted text-xs">
-                  {formatTimestamp(activity.occurredAt)}
+                  {formatDateTime12h(activity.occurredAt)}
                 </time>
               </div>
               {detail && (

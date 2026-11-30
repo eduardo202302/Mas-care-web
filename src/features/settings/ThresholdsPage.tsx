@@ -6,7 +6,6 @@ import { CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { TextField } from '@/components/ui/TextField'
 import { api } from '@/lib/http'
 import { useCan, useMe } from '@/lib/permissions'
@@ -38,6 +37,7 @@ export default function ThresholdsPage() {
       dueSoonDays: 0,
       upcomingDays: 0,
       prescriptionWarningDays: 0,
+      noticeLeadDays: 0,
     },
   })
   useEffect(() => {
@@ -46,6 +46,7 @@ export default function ThresholdsPage() {
       dueSoonDays: settings.data.due_soon_days,
       upcomingDays: settings.data.upcoming_days,
       prescriptionWarningDays: settings.data.prescription_warning_days,
+      noticeLeadDays: settings.data.notice_lead_days,
     })
   }, [reset, settings.data])
   const save = useMutation({
@@ -54,6 +55,7 @@ export default function ThresholdsPage() {
         due_soon_days: values.dueSoonDays,
         upcoming_days: values.upcomingDays,
         prescription_warning_days: values.prescriptionWarningDays,
+        notice_lead_days: values.noticeLeadDays,
       }
       return api<Settings>('/api/v1/settings', {
         method: 'PATCH',
@@ -62,18 +64,12 @@ export default function ThresholdsPage() {
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['settings'], data)
+      void queryClient.invalidateQueries({ queryKey: ['automation-settings'] })
       setSaved(true)
     },
   })
 
-  if (meLoading)
-    return (
-      <div className="grid gap-4">
-        <Skeleton className="h-9 w-64" />
-        <Skeleton className="h-4 w-96 max-w-full" />
-        <Skeleton className="mt-4 h-72 w-full rounded-xl" />
-      </div>
-    )
+  if (meLoading) return null
   if (!canRead)
     return (
       <div className="animate-in">
@@ -94,22 +90,7 @@ export default function ThresholdsPage() {
         subtitle="Define con cuánta anticipación se muestran las alertas de reposición y de receta. Los estados se calculan en la API con estos valores."
       />
       <section className="border-border rounded-xl border bg-white p-5 md:p-6">
-        {settings.isLoading ? (
-          <div
-            role="status"
-            aria-busy="true"
-            aria-label="Cargando parámetros…"
-            className="grid gap-4 sm:grid-cols-3"
-          >
-            {Array.from({ length: 3 }).map((_, index) => (
-              <div key={index} className="grid gap-2">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-3 w-40" />
-              </div>
-            ))}
-          </div>
-        ) : settings.isError ? (
+        {settings.isLoading ? null : settings.isError ? (
           <p
             role="alert"
             className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
@@ -124,9 +105,10 @@ export default function ThresholdsPage() {
               save.mutate(values)
             })}
           >
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <TextField
                 label="Días para «Vence Pronto»"
+                hint="Vence pronto: se muestra cuando faltan estos días o menos para el fin de cobertura."
                 type="number"
                 min="0"
                 max="365"
@@ -138,6 +120,7 @@ export default function ThresholdsPage() {
               />
               <TextField
                 label="Días para «Próxima Reposición»"
+                hint="Próxima reposición: debe ser mayor que el umbral de vencimiento próximo."
                 type="number"
                 min="0"
                 max="365"
@@ -149,6 +132,7 @@ export default function ThresholdsPage() {
               />
               <TextField
                 label="Días de Aviso de Receta"
+                hint="Aviso de receta: activa «Receta por renovar» cuando el vencimiento está dentro de este plazo."
                 type="number"
                 min="0"
                 max="365"
@@ -160,25 +144,19 @@ export default function ThresholdsPage() {
                 })}
                 error={errors.prescriptionWarningDays?.message}
               />
+              <TextField
+                label="Días de Aviso de Reposición"
+                hint="Aviso de reposición: días antes del fin de cobertura en que se avisa al paciente."
+                type="number"
+                min="0"
+                max="365"
+                step="1"
+                required
+                disabled={!canWrite || save.isPending}
+                {...register('noticeLeadDays', { valueAsNumber: true })}
+                error={errors.noticeLeadDays?.message}
+              />
             </div>
-            <ul className="text-muted grid gap-2 text-xs leading-5">
-              <li>
-                <span className="text-ink font-medium">Vence pronto:</span> se
-                muestra cuando faltan estos días o menos para el fin de
-                cobertura.
-              </li>
-              <li>
-                <span className="text-ink font-medium">
-                  Próxima reposición:
-                </span>{' '}
-                debe ser mayor que el umbral de vencimiento próximo.
-              </li>
-              <li>
-                <span className="text-ink font-medium">Aviso de receta:</span>{' '}
-                activa «Receta por renovar» cuando el vencimiento está dentro de
-                este plazo.
-              </li>
-            </ul>
             {save.isError && (
               <p role="alert" className="text-sm text-red-700">
                 {save.error.message}

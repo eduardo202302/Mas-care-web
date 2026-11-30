@@ -7,7 +7,7 @@ import { SearchField } from '@/components/ui/SearchField'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
@@ -26,8 +26,6 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TruncatedText } from '@/components/ui/MoreBubble'
 import { Button } from '@/components/ui/Button'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
@@ -429,9 +427,7 @@ export default function MedicalSpecialtiesPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {specialties.isFetching ? (
-          <TableSkeleton columns={4} />
-        ) : (
+        {specialties.isFetching ? null : (
           <DataTable
             columns={['ID', 'Estado', 'Nombre', 'Descripción']}
             rows={tableRows}
@@ -471,12 +467,18 @@ export default function MedicalSpecialtiesPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
+            {...createDialogHeader(!editing && !viewOnly)}
             title={
               viewOnly
                 ? 'Ver Especialidad'
                 : editing
-                  ? editTitle('especialidad', editing?.name)
+                  ? 'Editar Especialidad'
                   : 'Crear Especialidad'
+            }
+            titleAside={
+              editing && !viewOnly
+                ? `${editing.name} - ${editing.numericId}`
+                : undefined
             }
             icon={<Stethoscope className="size-5" />}
             compactHeader

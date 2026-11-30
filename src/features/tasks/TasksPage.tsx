@@ -23,7 +23,6 @@ import { EmptyState } from '@/components/EmptyState'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { useActiveBranch } from '@/lib/active-branch'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
@@ -233,19 +232,7 @@ export default function TasksPage() {
 
       <section className="border-border shadow-card overflow-hidden rounded-xl border bg-white">
         <div className="divide-border divide-y">
-          {tasks.isLoading || !branchReady ? (
-            <div className="grid gap-4 p-5" aria-busy="true">
-              {[0, 1, 2].map((item) => (
-                <div key={item} className="flex justify-between gap-4">
-                  <div className="grid flex-1 gap-2">
-                    <Skeleton className="h-5 w-64" />
-                    <Skeleton className="h-4 w-40" />
-                  </div>
-                  <Skeleton className="h-9 w-32" />
-                </div>
-              ))}
-            </div>
-          ) : items.length === 0 ? (
+          {tasks.isLoading || !branchReady ? null : items.length === 0 ? (
             <div className="p-5">
               <EmptyState
                 title={`No hay tareas ${

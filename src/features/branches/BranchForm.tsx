@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { FieldPath } from 'react-hook-form'
-import { Building2, MapPin, Palette, UserRound } from 'lucide-react'
+import { Building2, Clock, MapPin, Palette, UserRound } from 'lucide-react'
 import { AddressMapPicker } from '@/components/AddressMapPicker'
 import { FormFields, FormFooter } from '@/components/ui/FormMode'
 import { ModalSection } from '@/components/ui/ModalSection'
@@ -10,6 +10,8 @@ import { useStatusDraftChanged } from '@/components/ui/StatusDraft'
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
+import { WeeklyScheduleEditor } from '@/components/WeeklyScheduleEditor'
+import { emptySchedule } from '@/schemas/schedule'
 import { PHONE_INPUT_MAX_LENGTH, maskPhoneInput } from '@/lib/phone'
 import { branchSchema, type BranchFormValues } from '@/schemas/branch'
 
@@ -17,7 +19,7 @@ import { branchSchema, type BranchFormValues } from '@/schemas/branch'
 const control =
   'border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2'
 
-type BranchTab = 'datos' | 'encargado'
+type BranchTab = 'datos' | 'encargado' | 'horario'
 
 const fieldKeys = [
   'name',
@@ -61,6 +63,7 @@ export function BranchForm({
     handleSubmit,
     setValue,
     getValues,
+    watch,
     setError,
     formState: { errors, isDirty },
   } = useForm<BranchFormValues>({
@@ -79,8 +82,11 @@ export function BranchForm({
       managerName: '',
       managerPhone: '',
       managerEmail: '',
+      openingHours: emptySchedule(),
     },
   })
+  const openingHours = watch('openingHours')
+
   async function submit(values: BranchFormValues) {
     try {
       await onSave(values)
@@ -123,10 +129,25 @@ export function BranchForm({
       label: 'Encargado',
       icon: <UserRound className="size-4" />,
     },
+    {
+      value: 'horario',
+      label: 'Horario',
+      icon: <Clock className="size-4" />,
+    },
   ]
 
   return (
-    <form className="grid gap-5" onSubmit={handleSubmit(submit)} noValidate>
+    <form
+      className="grid gap-5"
+      onSubmit={handleSubmit(submit, (invalid) =>
+        setActiveTab(
+          invalid.openingHours && Object.keys(invalid).length === 1
+            ? 'horario'
+            : 'datos',
+        ),
+      )}
+      noValidate
+    >
       <Tabs tabs={tabs} value={activeTab} onChange={setActiveTab} />
       <FormFields readOnly={readOnly}>
         {activeTab === 'datos' && (
@@ -286,6 +307,23 @@ export function BranchForm({
                 error={errors.managerEmail?.message}
               />
             </div>
+          </ModalSection>
+        )}
+
+        {activeTab === 'horario' && (
+          <ModalSection
+            icon={<Clock className="size-4" />}
+            title="Horario de la Sucursal (opcional)"
+          >
+            <WeeklyScheduleEditor
+              value={openingHours}
+              onChange={(next) =>
+                setValue('openingHours', next, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            />
           </ModalSection>
         )}
 

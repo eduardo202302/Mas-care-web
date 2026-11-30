@@ -2,7 +2,7 @@ import { Select } from '@/components/ui/Select'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
@@ -96,8 +96,8 @@ export function IncidentFormDialog({
 
   return (
     <Dialog
+      {...createDialogHeader()}
       title="Crear Incidencia"
-      description="Registra un problema para seguirlo en el pipeline."
       icon={<TriangleAlert className="size-5" />}
       compactHeader
       bodyClassName="pt-3"

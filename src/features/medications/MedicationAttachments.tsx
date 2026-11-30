@@ -275,6 +275,8 @@ export function MedicationAttachments({
 
   return (
     <ModalSection
+      collapsible
+      defaultCollapsed={false}
       icon={<Paperclip className="size-4" />}
       title="Imágenes Y Documentos"
       action={

@@ -6,6 +6,7 @@ import {
   Activity,
   Building2,
   Compass,
+  Hash,
   MapPin,
   MessageCircle,
   Plus,
@@ -15,7 +16,7 @@ import { SearchField } from '@/components/ui/SearchField'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TruncatedText } from '@/components/ui/MoreBubble'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
@@ -32,19 +33,19 @@ import {
   type ActiveFilterChip,
 } from '@/components/ui/AdvancedFilter'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
 import { BranchTag } from '@/components/BranchTag'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
-import { editTitle } from '@/lib/editTitle'
 import { api, ApiError } from '@/lib/http'
 import { PAGE_ROWS, pageQuery } from '@/lib/paging'
 import { formatPhone } from '@/lib/phone'
 import { useCan } from '@/lib/permissions'
 import { applyColumnSort, useColumnSort } from '@/lib/table-sort'
 import type { BranchFormValues } from '@/schemas/branch'
+import { parseSchedule } from '@/schemas/schedule'
 import { BranchForm } from './BranchForm'
 import type { components, paths } from '@/lib/api-types'
+import { foldText } from '@/lib/text'
 
 type BranchList =
   paths['/api/v1/branches']['get']['responses'][200]['content']['application/json']
@@ -79,6 +80,7 @@ const archivedOptions: { value: ArchivedFilter; label: string }[] = [
 
 type BranchFilters = {
   archived: ArchivedFilter
+  id: string
   name: string
   address: string
   sector: string
@@ -88,6 +90,7 @@ type BranchFilters = {
 
 const emptyFilters: BranchFilters = {
   archived: 'false',
+  id: '',
   name: '',
   address: '',
   sector: '',
@@ -95,12 +98,14 @@ const emptyFilters: BranchFilters = {
   whatsapp: '',
 }
 
-type BranchTextKey = 'name' | 'address' | 'sector' | 'manager' | 'whatsapp'
+type BranchTextKey =
+  'id' | 'name' | 'address' | 'sector' | 'manager' | 'whatsapp'
 
 function branchTextValue(
   branch: components['schemas']['Branch'],
   key: BranchTextKey,
 ): string {
+  if (key === 'id') return String(branch.numericId)
   if (key === 'name') return branch.name
   if (key === 'address') return addressText(branch.addressDetails, 'address')
   if (key === 'sector') return addressText(branch.addressDetails, 'sector')
@@ -119,6 +124,7 @@ const textFilters: {
   label: string
   icon: ReactNode
 }[] = [
+  { key: 'id', label: 'ID', icon: <Hash className="size-4" /> },
   { key: 'name', label: 'Sucursal', icon: <Building2 className="size-4" /> },
   { key: 'address', label: 'Dirección', icon: <MapPin className="size-4" /> },
   { key: 'sector', label: 'Sector', icon: <Compass className="size-4" /> },
@@ -207,12 +213,20 @@ export default function BranchesPage() {
         | 'latitude'
         | 'longitude'
       >
-      const payload = { ...rest, addressDetails: toAddressDetails(values) }
+      // `api-types` aún no conoce el horario estructurado: viaja aparte del cuerpo tipado.
+      const { openingHours, ...typedRest } = rest
+      const payload = {
+        ...typedRest,
+        addressDetails: toAddressDetails(values),
+      }
       if (editing) {
         const body: components['schemas']['BranchPatch'] = payload
         const updated = await api<components['schemas']['Branch']>(
           `/api/v1/branches/${encodeURIComponent(editing.id)}`,
-          { method: 'PATCH', body: JSON.stringify(body) },
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ ...body, openingHours }),
+          },
         )
         // El estado se aplica después de guardar; un 409 al archivar llega al formulario.
         if (statusDraft.changed)
@@ -225,7 +239,7 @@ export default function BranchesPage() {
       const body: components['schemas']['BranchInput'] = payload
       return api<components['schemas']['Branch']>('/api/v1/branches', {
         method: 'POST',
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, openingHours }),
       })
     },
     onSuccess: async () => {
@@ -294,7 +308,7 @@ export default function BranchesPage() {
   async function submit(values: BranchFormValues) {
     await save.mutateAsync(values)
   }
-  const needle = search.trim().toLocaleLowerCase('es')
+  const needle = foldText(search.trim())
   const loadedBranches = branches.data?.data ?? []
   const textOptions = Object.fromEntries(
     textFilters.map(({ key }) => [
@@ -310,12 +324,13 @@ export default function BranchesPage() {
     (branch) =>
       (!needle ||
         [
+          String(branch.numericId),
           branch.name,
           addressText(branch.addressDetails, 'address'),
           addressText(branch.addressDetails, 'sector'),
           branch.managerName ?? '',
           branch.managerPhone ?? '',
-        ].some((value) => value.toLocaleLowerCase('es').includes(needle))) &&
+        ].some((value) => foldText(value).includes(needle))) &&
       textFilters.every(
         ({ key }) =>
           !applied[key] || branchTextValue(branch, key) === applied[key],
@@ -419,6 +434,7 @@ export default function BranchesPage() {
           },
         ]
       : []),
+    ...(applied.id ? [{ key: 'id', label: 'ID', value: applied.id }] : []),
     ...(applied.name
       ? [{ key: 'name', label: 'Sucursal', value: applied.name }]
       : []),
@@ -557,9 +573,7 @@ export default function BranchesPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {branches.isFetching ? (
-          <TableSkeleton columns={7} />
-        ) : (
+        {branches.isFetching ? null : (
           <DataTable
             columns={columnHeaders}
             rows={tableRows}
@@ -599,17 +613,23 @@ export default function BranchesPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
+            {...createDialogHeader(!editing && !viewOnly)}
             title={
               viewOnly
                 ? 'Ver Sucursal'
                 : editing
-                  ? editTitle('sucursal', editing?.name)
+                  ? 'Editar Sucursal'
                   : 'Crear Sucursal'
             }
-            description="Completa los datos de este punto de atención."
+            titleAside={
+              editing && !viewOnly
+                ? `${editing.name} - ${editing.numericId}`
+                : undefined
+            }
             icon={<Building2 className="size-5" />}
             compactHeader
             bodyClassName="pt-3"
+            size="lg"
             onClose={closeForm}
             headerAction={
               editing && canUpdate ? (
@@ -633,6 +653,7 @@ export default function BranchesPage() {
                       managerName: editing.managerName ?? '',
                       managerPhone: editing.managerPhone ?? '',
                       managerEmail: editing.managerEmail ?? '',
+                      openingHours: parseSchedule(editing.openingHours),
                     }
                   : undefined
               }

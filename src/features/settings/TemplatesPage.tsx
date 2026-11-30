@@ -16,7 +16,6 @@ import { BranchTag } from '@/components/BranchTag'
 import { EmptyState } from '@/components/EmptyState'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/Button'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { Tabs } from '@/components/ui/Tabs'
 import { useActiveBranch } from '@/lib/active-branch'
 import { api } from '@/lib/http'
@@ -164,13 +163,8 @@ function AlertTemplatesTab() {
         </p>
       )}
 
-      {templates.isLoading || !branchReady ? (
-        <div className="grid gap-4 lg:grid-cols-2" aria-busy="true">
-          {[0, 1].map((item) => (
-            <Skeleton key={item} className="h-64 w-full rounded-xl" />
-          ))}
-        </div>
-      ) : (templates.data?.data.length ?? 0) === 0 ? (
+      {templates.isLoading || !branchReady ? null : (templates.data?.data
+          .length ?? 0) === 0 ? (
         <EmptyState
           title="Aún no hay plantillas"
           description="Crea una plantilla para que el equipo tenga un mensaje claro al avisar una reposición."

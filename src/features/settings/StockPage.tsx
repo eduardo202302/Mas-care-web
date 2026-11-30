@@ -2,7 +2,6 @@ import { Select } from '@/components/ui/Select'
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PackageSearch, TriangleAlert } from 'lucide-react'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useToast } from '@/components/ui/Toast'
 import { api } from '@/lib/http'
@@ -78,14 +77,7 @@ export default function StockPage() {
   )
   const branch = branches.find((item) => item.id === branchId)
 
-  if (!me) {
-    return (
-      <div className="grid gap-4" aria-busy="true">
-        <Skeleton className="h-9 w-64" />
-        <Skeleton className="h-72 w-full rounded-xl" />
-      </div>
-    )
-  }
+  if (!me) return null
 
   return (
     <div className="animate-in">
@@ -137,13 +129,8 @@ export default function StockPage() {
             )}
           </header>
 
-          {medications.isLoading || marks.isLoading ? (
-            <div className="grid gap-3 p-5" aria-busy="true">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <Skeleton key={index} className="h-10 w-full" />
-              ))}
-            </div>
-          ) : medications.isError || marks.isError ? (
+          {medications.isLoading ||
+          marks.isLoading ? null : medications.isError || marks.isError ? (
             <p role="alert" className="p-5 text-sm text-red-700">
               No pudimos cargar las existencias.
             </p>

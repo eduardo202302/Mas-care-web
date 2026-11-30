@@ -1,14 +1,19 @@
 import { Select } from '@/components/ui/Select'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,
+  CalendarDays,
   Check,
   ClipboardList,
   FileText,
   CalendarCheck,
+  Heart,
+  HeartPulse,
   Mail,
+  MapPin,
+  MessageCircle,
   PackageCheck,
   Phone,
   PhoneCall,
@@ -27,7 +32,7 @@ import {
   CustomValuesView,
   customPropertyGroups,
 } from '@/components/CustomFields'
-import { editTitle } from '@/lib/editTitle'
+import { readOrigin } from '@/lib/navigation-origin'
 import type { CycleTableResponse } from '@/lib/board'
 import { useCustomProperties } from '@/lib/custom-properties'
 import {
@@ -52,7 +57,6 @@ import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
 import { api } from '@/lib/http'
@@ -60,7 +64,6 @@ import { formatPhone } from '@/lib/phone'
 import { useCan } from '@/lib/permissions'
 import type { components, paths } from '@/lib/api-types'
 import {
-  createTreatmentFromForm,
   formatDate,
   medicationName,
   treatmentPauta,
@@ -80,20 +83,25 @@ import {
 } from '@/lib/operations'
 import type { PatientFormValues } from '@/schemas/patient'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
-import { PatientDetailSkeleton } from './PatientDetailSkeleton'
 import { PatientForm } from './PatientForm'
 import {
   TreatmentActionDialog,
   type TreatmentActionType,
 } from '@/features/treatments/TreatmentActionDialog'
+import { TreatmentPatientCard } from '@/features/treatments/PatientPicker'
+import { usePurchaseRegistration } from '@/features/client-registration/usePurchaseRegistration'
 import { TreatmentForm } from '@/features/treatments/TreatmentForm'
 import {
   ActiveTreatmentsPanel,
   TreatmentList,
 } from '@/features/treatments/TreatmentList'
+import { usePipeline, effectiveStage } from '@/lib/pipeline'
+import {
+  FOLLOW_UP_LABELS,
+  openFollowUpState,
+} from '@/features/dashboard/follow-up-fields'
 import { NewCycleDialog } from '@/features/board/NewCycleDialog'
 import { NoticeDialog } from '@/features/dashboard/NoticeDialog'
-import { DeliveryDialog } from '@/features/dashboard/DeliveryDialog'
 import { TaskFormDialog } from '@/features/tasks/TaskFormDialog'
 import { IncidentFormDialog } from '@/features/incidents/IncidentFormDialog'
 import { incidentTypeLabels, type Incident } from '@/lib/incidents'
@@ -104,6 +112,7 @@ import { PatientPrintView, type PrintSection } from './PatientPrintView'
 import { PatientCaregiversPanel } from './PatientCaregiversPanel'
 import { PatientConditionsPanel } from './PatientConditionsPanel'
 import { PatientInfoPackPanel } from './PatientInfoPackPanel'
+import { splitPatientAddress } from './patientPayload'
 import { ActivityHistory } from '@/components/ActivityHistory'
 
 type BranchList =
@@ -139,31 +148,24 @@ function addressText(
 }
 
 function Panel({
+  icon: Icon,
   title,
   children,
   action,
-  inlineAction = false,
 }: {
+  icon: LucideIcon
   title: string
   children: React.ReactNode
   action?: React.ReactNode
-  /** Deja la acción pegada al título en vez de empujarla al extremo derecho. */
-  inlineAction?: boolean
 }) {
   return (
-    <section className="border-border rounded-xl border bg-white p-5 print:overflow-hidden">
-      <div
-        className={
-          inlineAction
-            ? 'print-card-header mb-4 flex items-center gap-2 print:-mx-5 print:-mt-5 print:rounded-t-xl print:px-5 print:py-2.5'
-            : 'print-card-header mb-4 flex items-center justify-between gap-2 print:-mx-5 print:-mt-5 print:rounded-t-xl print:px-5 print:py-2.5'
-        }
-      >
-        <h2 className="text-petroleo font-semibold">{title}</h2>
-        {action}
-      </div>
+    <ModalSection
+      icon={<Icon className="size-4" />}
+      title={title}
+      action={action}
+    >
       {children}
-    </section>
+    </ModalSection>
   )
 }
 
@@ -182,10 +184,11 @@ function QuickAction({
     <button
       type="button"
       onClick={onClick}
-      className="text-muted hover:text-petroleo flex flex-col items-center gap-1 text-[11px] font-medium"
+      className="flex flex-col items-center gap-1"
     >
       <span
-        className={`grid size-8 place-items-center rounded-full border transition hover:brightness-95 ${tone}`}
+        data-tone={tone}
+        className="grid size-8 place-items-center rounded-full border transition hover:brightness-95"
       >
         <Icon className="size-3.5" />
       </span>
@@ -196,6 +199,14 @@ function QuickAction({
 
 export default function PatientDetailPage() {
   const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const goBack = () => {
+    const origin = readOrigin(location.state)
+    if (origin) navigate(origin.to)
+    else if (window.history.state?.idx > 0) navigate(-1)
+    else navigate('/pacientes')
+  }
   const queryClient = useQueryClient()
   const canUpdate = useCan('patients:write')
   const canArchive = useCan('patients:archive')
@@ -215,6 +226,7 @@ export default function PatientDetailPage() {
   // Al abrir otro paciente sin salir de la página, también se parte de Tratamientos.
   useEffect(() => {
     setActiveTab('treatments')
+    setSelectedTreatmentId(null)
   }, [id])
   const [transferOpen, setTransferOpen] = useState(false)
   const [printing, setPrinting] = useState(false)
@@ -246,11 +258,11 @@ export default function PatientDetailPage() {
     treatment: Treatment
   } | null>(null)
   const [noticeTreatment, setNoticeTreatment] = useState<Treatment | null>(null)
-  const [deliveryTreatment, setDeliveryTreatment] = useState<Treatment | null>(
-    null,
-  )
   const [replenishTreatment, setReplenishTreatment] =
     useState<Treatment | null>(null)
+  const [selectedTreatmentId, setSelectedTreatmentId] = useState<string | null>(
+    null,
+  )
   const [taskOpen, setTaskOpen] = useState(false)
   const [incidentOpen, setIncidentOpen] = useState(false)
 
@@ -272,7 +284,7 @@ export default function PatientDetailPage() {
     queryKey: ['cycles', 'patient-open', id],
     queryFn: () =>
       api<CycleTableResponse>(
-        `/api/v1/cycles?patient_ids=${encodeURIComponent(id)}&limit=100`,
+        `/api/v1/cycles?patient_ids=${encodeURIComponent(id)}&rows=100`,
       ),
     enabled: Boolean(id),
   })
@@ -281,6 +293,22 @@ export default function PatientDetailPage() {
       .filter((cycle) => !cycle.closed_at)
       .map((cycle) => cycle.treatment_id),
   )
+  const pipeline = usePipeline()
+  const followUpLabels = new Map<string, string>()
+  for (const cycle of patientCycles.data?.data ?? []) {
+    if (cycle.closed_at || followUpLabels.has(cycle.treatment_id)) continue
+    const stage = pipeline.data
+      ? effectiveStage(
+          pipeline.data,
+          cycle.status,
+          (cycle as { stage_id?: string | null }).stage_id,
+        )
+      : undefined
+    followUpLabels.set(
+      cycle.treatment_id,
+      FOLLOW_UP_LABELS[openFollowUpState(cycle.status, stage?.name)],
+    )
+  }
 
   const treatments = useQuery({
     queryKey: ['treatments', { patientId: id }],
@@ -350,18 +378,10 @@ export default function PatientDetailPage() {
   const statusDraft = useStatusDraft(!patient.data?.archivedAt)
   const update = useMutation({
     mutationFn: (values: PatientFormValues) => {
-      const { address, state, city, sector, latitude, longitude, ...rest } =
-        values
+      const { rest, addressDetails } = splitPatientAddress(values)
       const body: components['schemas']['PatientPatch'] = {
         ...rest,
-        addressDetails: {
-          ...(address ? { address } : {}),
-          ...(state ? { region: state } : {}),
-          ...(city ? { city } : {}),
-          ...(sector ? { sector } : {}),
-          ...(latitude ? { latitude: Number(latitude) } : {}),
-          ...(longitude ? { longitude: Number(longitude) } : {}),
-        },
+        addressDetails,
         documentId: values.documentId || null,
         birthDate: values.birthDate || null,
         phone: values.phone || null,
@@ -442,6 +462,9 @@ export default function PatientDetailPage() {
       }),
     ])
   }
+  const purchase = usePurchaseRegistration(
+    patient.data ? { id, primaryBranchId: patient.data.primaryBranchId } : null,
+  )
   const saveTreatment = useMutation({
     mutationFn: async ({
       values,
@@ -451,10 +474,15 @@ export default function PatientDetailPage() {
       treatment?: Treatment
     }) => {
       if (treatment) return updateTreatmentFromForm(treatment.id, values)
-      return createTreatmentFromForm(id, values)
+      return purchase.register(values)
     },
     onSuccess: async () => {
       await invalidateTreatments()
+      await Promise.all(
+        ['eligible-treatments', 'board', 'cycles'].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      )
       closeTreatmentForm()
     },
   })
@@ -498,6 +526,7 @@ export default function PatientDetailPage() {
     },
   })
   function closeTreatmentForm() {
+    purchase.reset()
     setTreatmentFormOpen(false)
     setEditingTreatment(null)
   }
@@ -512,7 +541,7 @@ export default function PatientDetailPage() {
     setTreatmentAction({ type: action, treatment })
   }
 
-  if (patient.isLoading) return <PatientDetailSkeleton />
+  if (patient.isLoading) return null
   if (patient.isError || !patient.data)
     return (
       <div>
@@ -546,6 +575,10 @@ export default function PatientDetailPage() {
   const activeTreatments = treatmentRows.filter(
     (treatment) => treatment.status === 'active',
   )
+  const panelTreatments = [
+    ...activeTreatments.filter((t) => t.id === selectedTreatmentId),
+    ...activeTreatments.filter((t) => t.id !== selectedTreatmentId),
+  ]
   const openTasks = patientTasks.data?.data ?? []
   const openIncidents: Incident[] = (patientIncidents.data?.data ?? []).filter(
     (incident) => incident.status !== 'resolved',
@@ -711,94 +744,54 @@ export default function PatientDetailPage() {
   ]
 
   return (
-    <div className="animate-in flex h-full min-h-0 flex-col">
+    <div className="animate-in pd flex h-full min-h-0 flex-col">
       <div className="shrink-0">
-        <Link
-          to="/pacientes"
-          className="text-muted hover:text-petroleo mb-2 inline-flex items-center gap-2 text-sm"
-        >
-          <ArrowLeft className="size-4" />
-          Pacientes
-        </Link>
         <PageHeader
-          title={record.fullName}
+          className="pd-header mb-2"
+          leading={
+            <>
+              <button
+                type="button"
+                onClick={goBack}
+                aria-label="Volver"
+                title="Volver"
+                className="pd-icon-button hover:text-petroleo inline-grid place-items-center"
+              >
+                <ArrowLeft className="size-5" />
+              </button>
+              <span className="pd-avatar" aria-hidden="true">
+                <Users className="size-6" />
+              </span>
+            </>
+          }
+          title={`${record.numericId} - ${record.fullName}`}
           meta={record.phone ? formatPhone(record.phone) : undefined}
           size="large"
-          below={
-            (canAddActivity || canWriteTasks) && (
-              <div className="flex flex-wrap items-center gap-3">
-                {canAddActivity && (
-                  <QuickAction
-                    icon={FileText}
-                    label="Nota"
-                    tone="border-amber-200 bg-amber-50 text-amber-700"
-                    onClick={() => setActivityType('note')}
-                  />
-                )}
-                {canAddActivity && (
-                  <QuickAction
-                    icon={Mail}
-                    label="Correo"
-                    tone="border-sky-200 bg-sky-50 text-sky-700"
-                    onClick={() => setActivityType('email')}
-                  />
-                )}
-                {canAddActivity && (
-                  <QuickAction
-                    icon={Phone}
-                    label="Llamada"
-                    tone="border-emerald-200 bg-emerald-50 text-emerald-700"
-                    onClick={() => setActivityType('call')}
-                  />
-                )}
-                {canWriteTasks && (
-                  <QuickAction
-                    icon={ClipboardList}
-                    label="Tarea"
-                    tone="border-violet-200 bg-violet-50 text-violet-700"
-                    onClick={() => setTaskOpen(true)}
-                  />
-                )}
-                {canAddActivity && (
-                  <QuickAction
-                    icon={Users}
-                    label="Reunión"
-                    tone="border-teal-200 bg-teal-50 text-teal-700"
-                    onClick={() => setActivityType('meeting')}
-                  />
-                )}
-              </div>
-            )
-          }
           actions={
-            <div className="grid justify-items-end gap-2">
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  className="bg-white hover:bg-[#c3e9cf]"
-                  aria-label="Imprimir ficha completa del paciente"
-                  title="Imprimir ficha completa"
-                  disabled={printing}
-                  onClick={() => setPrinting(true)}
-                >
-                  <Printer className="size-4" />
-                  Imprimir
-                </Button>
-                <RecordActionsMenu actions={recordActions} />
-              </div>
-              <div className="flex justify-end">
-                {branch ? (
-                  <BranchTag
-                    name={branch.name}
-                    labelColor={branch.labelColor}
-                    solid
-                  />
-                ) : (
-                  <span className="text-muted text-sm">
-                    Sin sucursal asignada
-                  </span>
-                )}
-              </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {branch ? (
+                <BranchTag
+                  name={branch.name}
+                  labelColor={branch.labelColor}
+                  solid
+                  className="pd-branch-tag"
+                />
+              ) : (
+                <span className="text-muted text-sm">
+                  Sin sucursal asignada
+                </span>
+              )}
+              <Button
+                type="button"
+                className="pd-icon-button"
+                aria-label="Imprimir ficha completa del paciente"
+                title="Imprimir ficha completa"
+                disabled={printing}
+                onClick={() => setPrinting(true)}
+              >
+                <Printer className="size-4" />
+              </Button>
+              <RecordActionsMenu actions={recordActions} />
             </div>
           }
         />
@@ -808,49 +801,101 @@ export default function PatientDetailPage() {
           </p>
         )}
       </div>
-      <div className="app-scroll min-h-0 flex-1 overflow-y-auto">
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(250px,0.9fr)_minmax(360px,1.35fr)_minmax(230px,0.8fr)]">
-          <div className="grid gap-4">
-            <Panel title="Datos del paciente">
-              <dl className="grid gap-3 text-sm">
-                <div>
-                  <dt className="text-muted">WhatsApp</dt>
-                  <dd className="mt-0.5">
-                    {record.phone ? formatPhone(record.phone) : 'Sin WhatsApp'}
-                  </dd>
+      <div className="app-scroll min-h-0 flex-1 overflow-y-auto xl:overflow-hidden">
+        <div className="pd-columns grid items-start gap-4 xl:h-full xl:grid-cols-[minmax(250px,0.9fr)_minmax(360px,1.35fr)_minmax(230px,0.8fr)] xl:grid-rows-[minmax(0,1fr)]">
+          <div className="pd-column app-scroll grid content-start gap-4 xl:max-h-full xl:min-h-0 xl:overflow-y-auto">
+            <Panel icon={UserRound} title="Datos del paciente">
+              {(canAddActivity || canWriteTasks) && (
+                <div className="pd-quick">
+                  {canAddActivity && (
+                    <QuickAction
+                      icon={FileText}
+                      label="Nota"
+                      tone="note"
+                      onClick={() => setActivityType('note')}
+                    />
+                  )}
+                  {canAddActivity && (
+                    <QuickAction
+                      icon={Mail}
+                      label="Correo"
+                      tone="mail"
+                      onClick={() => setActivityType('email')}
+                    />
+                  )}
+                  {canAddActivity && (
+                    <QuickAction
+                      icon={Phone}
+                      label="Llamada"
+                      tone="call"
+                      onClick={() => setActivityType('call')}
+                    />
+                  )}
+                  {canWriteTasks && (
+                    <QuickAction
+                      icon={ClipboardList}
+                      label="Tarea"
+                      tone="task"
+                      onClick={() => setTaskOpen(true)}
+                    />
+                  )}
+                  {canAddActivity && (
+                    <QuickAction
+                      icon={Users}
+                      label="Reunión"
+                      tone="meeting"
+                      onClick={() => setActivityType('meeting')}
+                    />
+                  )}
                 </div>
-                <div>
-                  <dt className="text-muted">Correo</dt>
-                  <dd className="mt-0.5">{record.email || 'Sin correo'}</dd>
+              )}
+              <dl className="pd-fields">
+                <div className="pd-field">
+                  <MessageCircle />
+                  <div>
+                    <dt className="text-muted">WhatsApp</dt>
+                    <dd className="mt-0.5">
+                      {record.phone
+                        ? formatPhone(record.phone)
+                        : 'Sin WhatsApp'}
+                    </dd>
+                  </div>
                 </div>
-                <div>
-                  <dt className="text-muted">Fecha de Nacimiento</dt>
-                  <dd className="mt-0.5">
-                    {record.birthDate
-                      ? new Date(record.birthDate).toLocaleDateString('es', {
-                          timeZone: 'UTC',
-                        })
-                      : 'Sin registrar'}
-                  </dd>
+                <div className="pd-field">
+                  <Mail />
+                  <div>
+                    <dt className="text-muted">Correo</dt>
+                    <dd className="mt-0.5">{record.email || 'Sin correo'}</dd>
+                  </div>
                 </div>
-                <div>
-                  <dt className="text-muted">Dirección</dt>
-                  <dd className="mt-0.5">
-                    {[
-                      addressText(record.addressDetails, 'address'),
-                      addressText(record.addressDetails, 'city'),
-                      addressText(record.addressDetails, 'region'),
-                      addressText(record.addressDetails, 'sector'),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || 'Sin registrar'}
-                  </dd>
+                <div className="pd-field">
+                  <CalendarDays />
+                  <div>
+                    <dt className="text-muted">Fecha de Nacimiento</dt>
+                    <dd className="mt-0.5">
+                      {record.birthDate
+                        ? new Date(record.birthDate).toLocaleDateString('es', {
+                            timeZone: 'UTC',
+                          })
+                        : 'Sin registrar'}
+                    </dd>
+                  </div>
                 </div>
-                <div>
-                  <dt className="text-muted">Notas de Cuidado</dt>
-                  <dd className="mt-0.5 whitespace-pre-wrap">
-                    {record.careNotes || 'Sin notas'}
-                  </dd>
+                <div className="pd-field">
+                  <MapPin />
+                  <div>
+                    <dt className="text-muted">Dirección</dt>
+                    <dd className="mt-0.5">
+                      {[
+                        addressText(record.addressDetails, 'address'),
+                        addressText(record.addressDetails, 'city'),
+                        addressText(record.addressDetails, 'region'),
+                        addressText(record.addressDetails, 'sector'),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || 'Sin registrar'}
+                    </dd>
+                  </div>
                 </div>
               </dl>
             </Panel>
@@ -868,8 +913,8 @@ export default function PatientDetailPage() {
               canEdit={canUpdate && !record.archivedAt}
             />
             <Panel
+              icon={ShieldCheck}
               title="Consentimiento"
-              inlineAction
               action={
                 canRecordConsent && (
                   <Button
@@ -898,17 +943,17 @@ export default function PatientDetailPage() {
               )}
             </Panel>
           </div>
-          <section className="border-border min-h-[480px] rounded-xl border bg-white p-5">
+          <section className="pd-main app-scroll min-h-[480px] xl:max-h-full xl:min-h-0 xl:overflow-y-auto">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="bg-surface flex rounded-lg p-1">
+              <div className="pd-tabs">
                 <button
-                  className={`rounded-md px-3 py-2 text-sm font-semibold ${activeTab === 'history' ? 'text-petroleo bg-white shadow-sm' : 'text-muted'}`}
+                  className={`pd-tab ${activeTab === 'history' ? 'pd-tab--active' : ''}`}
                   onClick={() => setActiveTab('history')}
                 >
                   Historial
                 </button>
                 <button
-                  className={`rounded-md px-3 py-2 text-sm font-semibold ${activeTab === 'treatments' ? 'text-petroleo bg-white shadow-sm' : 'text-muted'}`}
+                  className={`pd-tab ${activeTab === 'treatments' ? 'pd-tab--active' : ''}`}
                   onClick={() => setActiveTab('treatments')}
                 >
                   {treatmentRows.length
@@ -916,13 +961,13 @@ export default function PatientDetailPage() {
                     : 'Tratamientos'}
                 </button>
                 <button
-                  className={`rounded-md px-3 py-2 text-sm font-semibold ${activeTab === 'infopack' ? 'text-petroleo bg-white shadow-sm' : 'text-muted'}`}
+                  className={`pd-tab ${activeTab === 'infopack' ? 'pd-tab--active' : ''}`}
                   onClick={() => setActiveTab('infopack')}
                 >
                   InfoPack
                 </button>
                 <button
-                  className={`rounded-md px-3 py-2 text-sm font-semibold ${activeTab === 'transfers' ? 'text-petroleo bg-white shadow-sm' : 'text-muted'}`}
+                  className={`pd-tab ${activeTab === 'transfers' ? 'pd-tab--active' : ''}`}
                   onClick={() => setActiveTab('transfers')}
                 >
                   Traspasos
@@ -932,6 +977,7 @@ export default function PatientDetailPage() {
                 {activeTab === 'treatments' && canWriteTreatment && (
                   <Button
                     variant="primary"
+                    className="pd-btn-primary"
                     onClick={() => {
                       setEditingTreatment(null)
                       setTreatmentFormOpen(true)
@@ -961,25 +1007,7 @@ export default function PatientDetailPage() {
                     No pudimos cargar los tratamientos.{' '}
                     {treatments.error.message}
                   </p>
-                ) : treatments.isLoading ? (
-                  <div
-                    role="status"
-                    aria-busy="true"
-                    aria-label="Cargando tratamientos…"
-                    className="grid gap-3"
-                  >
-                    {Array.from({ length: 3 }).map((_, index) => (
-                      <div
-                        key={index}
-                        className="border-border grid gap-2 rounded-xl border p-4"
-                      >
-                        <Skeleton className="h-4 w-40" />
-                        <Skeleton className="h-3 w-56" />
-                        <Skeleton className="h-3 w-full" />
-                      </div>
-                    ))}
-                  </div>
-                ) : treatmentRows.length ? (
+                ) : treatments.isLoading ? null : treatmentRows.length ? (
                   <TreatmentList
                     treatments={treatmentRows}
                     medications={medicationsById}
@@ -987,13 +1015,15 @@ export default function PatientDetailPage() {
                     canManage={canManageTreatment}
                     schedules={treatmentSchedules.data}
                     openCycleTreatmentIds={openCycleTreatmentIds}
+                    followUpLabels={followUpLabels}
+                    selectedId={selectedTreatmentId}
+                    onSelect={setSelectedTreatmentId}
                     onEdit={(treatment) => {
                       setEditingTreatment(treatment)
                       setTreatmentFormOpen(true)
                     }}
                     onAction={handleTreatmentAction}
                     onNotice={setNoticeTreatment}
-                    onDeliver={setDeliveryTreatment}
                     onReplenish={setReplenishTreatment}
                   />
                 ) : (
@@ -1029,37 +1059,25 @@ export default function PatientDetailPage() {
               </div>
             )}
           </section>
-          <div className="grid gap-4">
-            <Panel title="Tratamientos Activos">
-              {treatments.isLoading ? (
-                <div
-                  role="status"
-                  aria-busy="true"
-                  aria-label="Cargando tratamientos activos…"
-                  className="grid gap-3"
-                >
-                  {Array.from({ length: 2 }).map((_, index) => (
-                    <div key={index} className="grid gap-2">
-                      <Skeleton className="h-4 w-32" />
-                      <Skeleton className="h-3 w-40" />
-                    </div>
-                  ))}
-                </div>
-              ) : treatments.isError ? (
+          <div className="pd-column app-scroll grid content-start gap-4 xl:max-h-full xl:min-h-0 xl:overflow-y-auto">
+            <Panel icon={Pill} title="Tratamientos Activos">
+              {treatments.isLoading ? null : treatments.isError ? (
                 <p className="text-muted text-sm">
                   No se pudieron cargar los tratamientos.
                 </p>
               ) : (
                 <ActiveTreatmentsPanel
-                  treatments={activeTreatments}
+                  treatments={panelTreatments}
                   medications={medicationsById}
                   schedules={treatmentSchedules.data}
+                  followUpLabels={followUpLabels}
+                  openCycleTreatmentIds={openCycleTreatmentIds}
                 />
               )}
             </Panel>
             <Panel
+              icon={UserRound}
               title="Médicos"
-              inlineAction
               action={
                 canUpdate && (
                   <Button
@@ -1082,8 +1100,8 @@ export default function PatientDetailPage() {
               />
             </Panel>
             <Panel
+              icon={Heart}
               title="Cuidadores"
-              inlineAction
               action={
                 canUpdate && (
                   <Button
@@ -1106,8 +1124,8 @@ export default function PatientDetailPage() {
               />
             </Panel>
             <Panel
+              icon={HeartPulse}
               title="Condiciones de Salud"
-              inlineAction
               action={
                 canUpdate && (
                   <Button
@@ -1130,8 +1148,8 @@ export default function PatientDetailPage() {
               />
             </Panel>
             <Panel
+              icon={ClipboardList}
               title="Tareas Abiertas"
-              inlineAction
               action={
                 canWriteTasks && (
                   <Button
@@ -1152,12 +1170,7 @@ export default function PatientDetailPage() {
                   {taskActionError}
                 </p>
               )}
-              {patientTasks.isLoading ? (
-                <div className="grid gap-2" aria-busy="true">
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-3 w-28" />
-                </div>
-              ) : openTasks.length ? (
+              {patientTasks.isLoading ? null : openTasks.length ? (
                 <ul className="grid gap-3">
                   {openTasks.map((task) => (
                     <li
@@ -1210,8 +1223,8 @@ export default function PatientDetailPage() {
               )}
             </Panel>
             <Panel
+              icon={TriangleAlert}
               title="Incidencias Abiertas"
-              inlineAction
               action={
                 canCreateIncident && (
                   <Button
@@ -1227,12 +1240,7 @@ export default function PatientDetailPage() {
                 )
               }
             >
-              {patientIncidents.isLoading ? (
-                <div className="grid gap-2" aria-busy="true">
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-3 w-28" />
-                </div>
-              ) : openIncidents.length ? (
+              {patientIncidents.isLoading ? null : openIncidents.length ? (
                 <ul className="grid gap-3">
                   {openIncidents.map((incident) => (
                     <li
@@ -1286,8 +1294,8 @@ export default function PatientDetailPage() {
       {editing && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
-            title={editTitle('paciente', record.fullName)}
-            description="Actualiza los datos de la ficha."
+            title="Editar Paciente"
+            titleAside={`${record.fullName} - ${record.numericId}`}
             icon={<UserRound className="size-5" />}
             compactHeader
             bodyClassName="pt-3"
@@ -1295,7 +1303,7 @@ export default function PatientDetailPage() {
               statusDraft.reset()
               setEditing(false)
             }}
-            size="lg"
+            size="2xl"
             headerAction={
               canArchive ? (
                 <StatusToggle
@@ -1531,29 +1539,42 @@ export default function PatientDetailPage() {
       )}
       {treatmentFormOpen && (
         <Dialog
-          title={
+          title={editingTreatment ? 'Editar Tratamiento' : 'Crear Tratamiento'}
+          titleStyle={{
+            color: '#000',
+            fontSize: '0.9rem',
+          }}
+          titleAside={
             editingTreatment
-              ? editTitle(
-                  'Tratamiento',
+              ? `${
                   editingTreatment.name ||
-                    medicationName(
-                      medicationsById.get(editingTreatment.medicationId),
-                    ),
-                )
-              : 'Crear Tratamiento'
+                  medicationName(
+                    medicationsById.get(editingTreatment.medicationId),
+                  )
+                } - ${editingTreatment.numericId}`
+              : `${record.fullName} - ${record.numericId}`
           }
-          description="Define la pauta, la cobertura y los datos de la receta."
+          titleAsideSeparator=""
+          titleAsideClassName="text-emerald-800"
           icon={<Pill className="size-5" />}
           compactHeader
           printable
+          headerClassName="py-2"
           bodyClassName="pt-0"
           onClose={closeTreatmentForm}
-          size="lg"
+          size="2xl"
         >
           <TreatmentForm
+            columns
+            allowPastStart={!editingTreatment}
+            trailingBlock={editingTreatment ? undefined : purchase.originBlock}
+            leadingBlock={
+              editingTreatment ? (
+                <TreatmentPatientCard patientId={editingTreatment.patientId} />
+              ) : undefined
+            }
             key={editingTreatment?.id ?? 'new'}
             treatment={editingTreatment ?? undefined}
-            patientName={record.fullName}
             medications={medications.data?.data ?? []}
             branches={branches.data?.data ?? []}
             doctors={doctors.data?.data ?? []}
@@ -1601,21 +1622,6 @@ export default function PatientDetailPage() {
           onClose={() => setReplenishTreatment(null)}
         />
       )}
-      {deliveryTreatment && (
-        <DeliveryDialog
-          treatmentId={deliveryTreatment.id}
-          patientName={record.fullName}
-          medicationName={medicationName(
-            medicationsById.get(deliveryTreatment.medicationId),
-          )}
-          onClose={() => setDeliveryTreatment(null)}
-          onCompleted={() =>
-            queryClient.invalidateQueries({
-              queryKey: ['patients', id, 'activities'],
-            })
-          }
-        />
-      )}
       {transferOpen && canTransfer && (
         <TransferDialog
           patientId={record.id}
@@ -1630,7 +1636,6 @@ export default function PatientDetailPage() {
       {taskOpen && (
         <TaskFormDialog
           patientId={record.id}
-          patientName={record.fullName}
           branchId={record.primaryBranchId}
           treatmentOptions={activeTreatments.map((treatment) => ({
             id: treatment.id,

@@ -1,11 +1,13 @@
 import { Select } from '@/components/ui/Select'
 import {
   DAY_PRESETS,
+  DEFAULT_DOSE_TIME,
   HOUR_PRESETS,
   MONTH_DAYS,
   WEEKDAY_SHORT_LABELS,
   nextFreeDoseTime,
   partsToTime,
+  suggestedStartTime,
   timeToParts,
   type DoseFrequencyFormValue,
 } from '@/lib/treatments'
@@ -121,22 +123,45 @@ function decode(
   code: string,
   current: DoseFrequencyFormValue,
   keepTomaTime: boolean,
+  suggestTime: boolean,
 ): DoseFrequencyFormValue {
-  if (code === 'weekday') return { ...current, frequencyMode: 'weekday' }
-  if (code === 'monthday') return { ...current, frequencyMode: 'monthday' }
-  if (code === 'monthend') return { ...current, frequencyMode: 'monthend' }
+  const multiTime =
+    suggestTime && current.weekdayTimes.every((time) => time === '')
+      ? { weekdayTimes: [DEFAULT_DOSE_TIME] }
+      : null
+  if (code === 'weekday')
+    return { ...current, ...multiTime, frequencyMode: 'weekday' }
+  if (code === 'monthday')
+    return { ...current, ...multiTime, frequencyMode: 'monthday' }
+  if (code === 'monthend')
+    return { ...current, ...multiTime, frequencyMode: 'monthend' }
   const [kind, preset] = code.split(':') as ['hours' | 'days', string]
   if (kind === 'days')
-    return { ...current, frequencyMode: 'days', daysPreset: preset }
+    return {
+      ...current,
+      frequencyMode: 'days',
+      daysPreset: preset,
+      ...(suggestTime && current.startTime === ''
+        ? { startTime: DEFAULT_DOSE_TIME }
+        : null),
+    }
   // Intervalo de horas: fuera del modal de Crear Tratamiento, "Toma" es
   // "Según inicio" - se reparte desde medianoche, sin pedir una hora. En
   // Crear Tratamiento (requireTomaTime) se conserva la hora que el usuario
   // ya haya elegido en "Toma".
+  // Al crear, la hora sugerida sigue a la frecuencia mientras el usuario no la haya cambiado.
+  const previousSuggestion = suggestedStartTime(
+    current.frequencyMode === 'hours' ? current.hoursPreset : '',
+  )
+  const followsSuggestion =
+    suggestTime &&
+    (current.startTime === '' || current.startTime === previousSuggestion)
   return {
     ...current,
     frequencyMode: 'hours',
     hoursPreset: preset,
     ...(keepTomaTime ? null : { startTime: '00:00' }),
+    ...(followsSuggestion ? { startTime: suggestedStartTime(preset) } : null),
   }
 }
 
@@ -225,7 +250,9 @@ export function DoseFrequencyRow({
           showAll
           value={code}
           onChange={(event) =>
-            onChange(decode(event.target.value, value, keepTomaTime))
+            onChange(
+              decode(event.target.value, value, keepTomaTime, requireTomaTime),
+            )
           }
           className={selectClass}
         >

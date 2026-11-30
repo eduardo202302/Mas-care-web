@@ -17,7 +17,6 @@ import { EmptyState } from '@/components/EmptyState'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { useActiveBranch } from '@/lib/active-branch'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
@@ -217,9 +216,7 @@ export default function DashboardPage() {
                   >
                     {counts[key]}
                   </p>
-                ) : (
-                  <Skeleton className="h-8 w-12" />
-                )}
+                ) : null}
               </div>
             </button>
           )
@@ -247,16 +244,7 @@ export default function DashboardPage() {
           </Button>
         </header>
         <div className="divide-border divide-y px-5">
-          {list.isLoading ? (
-            <div className="grid gap-3 py-5" aria-busy="true">
-              {[0, 1, 2].map((item) => (
-                <div key={item} className="flex justify-between gap-4">
-                  <Skeleton className="h-5 w-48" />
-                  <Skeleton className="h-9 w-40" />
-                </div>
-              ))}
-            </div>
-          ) : list.isError ? (
+          {list.isLoading ? null : list.isError ? (
             <p role="alert" className="py-6 text-sm text-red-700">
               No pudimos cargar la lista. {list.error.message}
             </p>

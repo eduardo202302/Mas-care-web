@@ -1,28 +1,44 @@
-import { forwardRef, useId, type InputHTMLAttributes } from 'react'
+import {
+  forwardRef,
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { cn } from '@/lib/cn'
+import { InfoHint } from './MoreBubble'
 
 type Props = InputHTMLAttributes<HTMLInputElement> & {
   label: string
   error?: string
+  /** Nota que se muestra en una nube al pasar el mouse por la «i» junto a la etiqueta. */
+  hint?: string
+  /** Texto a la derecha de la etiqueta, fuera del campo (p. ej. la edad junto a una fecha). */
+  labelEnd?: ReactNode
 }
 
 export const TextField = forwardRef<HTMLInputElement, Props>(function TextField(
-  { id, label, error, className, required, ...props },
+  { id, label, error, hint, labelEnd, className, required, ...props },
   ref,
 ) {
   const generatedId = useId()
   const inputId = id ?? props.name ?? generatedId
   return (
     <div className="grid content-start gap-1.5">
-      <label
-        htmlFor={inputId}
-        className={cn(
-          'text-ink text-sm font-medium',
-          required && "after:ml-0.5 after:text-red-600 after:content-['*']",
+      <div className="flex items-center gap-1.5">
+        <label
+          htmlFor={inputId}
+          className={cn(
+            'text-ink text-sm font-medium',
+            required && "after:ml-0.5 after:text-red-600 after:content-['*']",
+          )}
+        >
+          {label}
+        </label>
+        {hint && <InfoHint text={hint} />}
+        {labelEnd && (
+          <span className="text-muted ml-auto text-xs">{labelEnd}</span>
         )}
-      >
-        {label}
-      </label>
+      </div>
       <input
         id={inputId}
         ref={ref}

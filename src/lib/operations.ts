@@ -615,6 +615,29 @@ export function formatTimestamp(value: string | number | Date): string {
   })
 }
 
+/** «25/11/2026, 01:15 PM»: fecha y hora de 12 h con AM/PM en mayúsculas. */
+export function formatDateTime12h(value: string | number | Date): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('es', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  })
+    .formatToParts(date)
+    .map((part) =>
+      part.type === 'dayPeriod'
+        ? date.getHours() < 12
+          ? 'AM'
+          : 'PM'
+        : part.value,
+    )
+    .join('')
+}
+
 export function taskDueLabel(task: Task): string {
   if (!task.dueAt) return 'Sin fecha'
   const date = new Date(task.dueAt)
@@ -736,6 +759,8 @@ export function activityTitleFor(
       if (title) return title
     }
   }
+  if (activity.type === 'cycle_moved' && activity.metadata.follow_up_state)
+    return 'Estado Actualizado'
   return activityLabelFor(activity.type)
 }
 
@@ -899,7 +924,8 @@ export function activityDetail(
           : null
     const from = label(metadata.from_stage, metadata.from)
     const to = label(metadata.to_stage, metadata.to)
-    return from && to ? `De ${from} a ${to}` : null
+    const move = from && to ? `De ${from} a ${to}` : null
+    return [move, activity.body || null].filter(Boolean).join('\n') || null
   }
 
   if (activity.type === 'external_purchase_recorded') {

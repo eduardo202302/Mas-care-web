@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
-export type DateRange = { from?: string; to?: string }
+export type DateRange = { from?: string; to?: string; except?: string }
 
 export type Preset = 'today' | 'yesterday' | 'last7' | 'thisMonth' | 'lastMonth'
 
@@ -29,8 +29,8 @@ export function presetRange(preset: Preset, now: Date = new Date()): DateRange {
     case 'today':
       return { from: toDateInput(day(0)), to: toDateInput(day(0)) }
     case 'yesterday':
-      // Todo lo anterior a hoy: sin fecha de inicio, hasta ayer.
-      return { to: toDateInput(day(-1)) }
+      // Todo menos lo de hoy.
+      return { except: toDateInput(day(0)) }
     case 'last7':
       return { from: toDateInput(day(-6)), to: toDateInput(day(0)) }
     case 'thisMonth':
@@ -50,7 +50,7 @@ const dateInputClass =
   'border-border text-ink focus:border-tealmax h-8 rounded-lg border bg-white px-2 text-xs outline-none'
 
 /**
- * Filtro rápido por fecha: Hoy, Ayer (todo hasta ayer, sin tocar hoy), 7 días,
+ * Filtro rápido por fecha: Hoy, Ayer (todo menos hoy), 7 días,
  * Este mes, Mes anterior y un rango Personalizado. El rango vive en el padre
  * (`value`), así que el atajo
  * activo se deduce de él; volver a pulsar el activo quita el filtro.
@@ -71,10 +71,14 @@ export function DateRangeFilter({
   counts?: Partial<Record<Preset, number>>
 }) {
   const [customOpen, setCustomOpen] = useState(false)
-  const hasRange = Boolean(value.from || value.to)
+  const hasRange = Boolean(value.from || value.to || value.except)
   const activePreset = PRESETS.find((preset) => {
     const range = presetRange(preset.key)
-    return range.from === value.from && range.to === value.to
+    return (
+      range.from === value.from &&
+      range.to === value.to &&
+      range.except === value.except
+    )
   })?.key
   // "Personalizado" está activo si se abrió o si hay un rango que no es ningún atajo.
   const customActive = !activePreset && (customOpen || hasRange)
@@ -187,6 +191,16 @@ export function DateRangeFilter({
               onClick={() => onChange({ ...value, to: undefined })}
             >
               {chipLabel} hasta: {value.to}
+              <X className="size-3" />
+            </button>
+          )}
+          {value.except && (
+            <button
+              type="button"
+              className={chipClass}
+              onClick={() => onChange({ ...value, except: undefined })}
+            >
+              {chipLabel}: todas menos {value.except}
               <X className="size-3" />
             </button>
           )}

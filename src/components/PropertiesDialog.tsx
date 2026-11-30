@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { SearchField } from '@/components/ui/SearchField'
+import { foldText } from '@/lib/text'
 
 export type PropertyGroup = {
   name: string
@@ -19,15 +20,15 @@ export function PropertiesDialog({
   onClose: () => void
 }) {
   const [search, setSearch] = useState('')
-  const needle = search.trim().toLocaleLowerCase()
+  const needle = foldText(search.trim())
   const visible = groups
     .map((group) => ({
       ...group,
       items: group.items.filter(
         (item) =>
           !needle ||
-          item.label.toLocaleLowerCase().includes(needle) ||
-          (item.value ?? '').toLocaleLowerCase().includes(needle),
+          foldText(item.label).includes(needle) ||
+          foldText(item.value).includes(needle),
       ),
     }))
     .filter((group) => group.items.length > 0)

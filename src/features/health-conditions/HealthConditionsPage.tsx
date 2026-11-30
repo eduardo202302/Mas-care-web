@@ -2,12 +2,12 @@ import { Select } from '@/components/ui/Select'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileText, HeartPulse, Plus, ToggleRight } from 'lucide-react'
+import { FileText, Hash, HeartPulse, Plus, ToggleRight } from 'lucide-react'
 import { SearchField } from '@/components/ui/SearchField'
 import { DataTable, RowActions } from '@/components/DataTable'
 import { Pagination } from '@/components/Pagination'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
-import { Dialog } from '@/components/ui/Dialog'
+import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { PurgeDialog } from '@/components/ui/PurgeDialog'
 import { StatusToggle } from '@/components/ui/StatusToggle'
 import {
@@ -26,8 +26,6 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TruncatedText } from '@/components/ui/MoreBubble'
 import { Button } from '@/components/ui/Button'
-import { TableSkeleton } from '@/components/ui/TableSkeleton'
-import { editTitle } from '@/lib/editTitle'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
@@ -53,12 +51,14 @@ const activeOptions: { value: ActiveFilter; label: string }[] = [
 
 type ConditionFilters = {
   isActive: ActiveFilter
+  id: string
   name: string
   description: string
 }
 
 const emptyFilters: ConditionFilters = {
   isActive: DEFAULT_ACTIVE,
+  id: '',
   name: '',
   description: '',
 }
@@ -73,10 +73,11 @@ function uniqueSorted(
 }
 
 const textFilters: {
-  key: 'name' | 'description'
+  key: 'id' | 'name' | 'description'
   label: string
   icon: ReactNode
 }[] = [
+  { key: 'id', label: 'ID', icon: <Hash className="size-4" /> },
   { key: 'name', label: 'Nombre', icon: <HeartPulse className="size-4" /> },
   {
     key: 'description',
@@ -195,6 +196,11 @@ export default function HealthConditionsPage() {
 
   const loaded = conditions.data?.data ?? []
   const textOptions = {
+    id: uniqueSorted(
+      loaded.map((item) => String(item.numericId)),
+      applied.id,
+      filterDraft?.id ?? '',
+    ),
     name: uniqueSorted(
       loaded.map((item) => item.name),
       applied.name,
@@ -209,6 +215,7 @@ export default function HealthConditionsPage() {
   const items = applyColumnSort(
     loaded.filter(
       (item) =>
+        (!applied.id || String(item.numericId) === applied.id) &&
         (!applied.name || item.name === applied.name) &&
         (!applied.description ||
           (item.description ?? '') === applied.description),
@@ -393,9 +400,7 @@ export default function HealthConditionsPage() {
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {conditions.isFetching ? (
-          <TableSkeleton columns={4} />
-        ) : (
+        {conditions.isFetching ? null : (
           <DataTable
             columns={['ID', 'Estado', 'Nombre', 'Descripción']}
             rows={tableRows}
@@ -435,14 +440,19 @@ export default function HealthConditionsPage() {
       {formOpen && (
         <StatusDraftProvider changed={statusDraft.changed}>
           <Dialog
+            {...createDialogHeader(!editing && !viewOnly)}
             title={
               viewOnly
                 ? 'Ver Condición'
                 : editing
-                  ? editTitle('condición', editing?.name)
+                  ? 'Editar Condición'
                   : 'Crear Condición'
             }
-            description="Condiciones de Salud disponibles para la organización."
+            titleAside={
+              editing && !viewOnly
+                ? `${editing.name} - ${editing.numericId}`
+                : undefined
+            }
             icon={<HeartPulse className="size-5" />}
             compactHeader
             bodyClassName="pt-3"

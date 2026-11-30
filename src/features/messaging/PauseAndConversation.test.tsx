@@ -111,7 +111,9 @@ describe('PatientAutomationPanel', () => {
       />,
     )
     expect(screen.getByText('Activos para este paciente.')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Pausar Avisos|Reanudar Avisos/ }),
+    ).not.toBeInTheDocument()
   })
 })
 

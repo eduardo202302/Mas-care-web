@@ -1,5 +1,4 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { AppShellSkeleton } from '@/components/layout/AppShellSkeleton'
 import { authClient } from '@/lib/auth-client'
 
 export function RequireAuth() {
@@ -7,7 +6,7 @@ export function RequireAuth() {
   const location = useLocation()
 
   if (isPending) {
-    return <AppShellSkeleton />
+    return null
   }
 
   if (!session) {

@@ -27,8 +27,11 @@ type Option = {
 
 export function WorkspaceSelector({
   variant = 'header',
+  collapsed = false,
 }: {
   variant?: 'header' | 'sidebar'
+  /** Menú lateral reducido (pantallas grandes): solo el avatar de la compañía. */
+  collapsed?: boolean
 }) {
   const queryClient = useQueryClient()
   const organizationsQuery = useQuery({
@@ -271,9 +274,12 @@ export function WorkspaceSelector({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="Compañía o sucursal activa"
+        title={collapsed ? `${title} · ${subtitle}` : undefined}
         onClick={() => setOpen((value) => !value)}
         className={cn(
           'flex w-full items-center gap-3 rounded-xl border text-left transition-colors',
+          collapsed &&
+            'md:size-10 md:justify-center md:gap-0 md:rounded-full md:p-0',
           sidebar
             ? 'border-white/15 bg-white/8 px-3 py-2.5 hover:bg-white/12'
             : 'border-border bg-modulos h-10 max-w-[200px] px-3 hover:bg-[#c3e9cf]',
@@ -284,6 +290,7 @@ export function WorkspaceSelector({
           className={cn(
             'grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg',
             sidebar ? 'text-cuidado bg-white/12' : 'bg-tealmax/10 text-tealmax',
+            collapsed && 'md:size-full md:rounded-full',
           )}
         >
           {currentOrganization?.logo ? (
@@ -293,10 +300,17 @@ export function WorkspaceSelector({
               className="size-full object-cover"
             />
           ) : (
-            <Building2 className="size-4" />
+            <>
+              <Building2 className={cn('size-4', collapsed && 'md:hidden')} />
+              {collapsed && (
+                <span className="hidden text-sm font-bold md:block">
+                  {title.trim().charAt(0).toUpperCase()}
+                </span>
+              )}
+            </>
           )}
         </span>
-        <span className="min-w-0 flex-1">
+        <span className={cn('min-w-0 flex-1', collapsed && 'md:hidden')}>
           <span
             className={cn(
               'block truncate text-sm font-semibold',
@@ -318,12 +332,18 @@ export function WorkspaceSelector({
           className={cn(
             'size-4 shrink-0',
             sidebar ? 'text-white/50' : 'text-muted',
+            collapsed && 'md:hidden',
           )}
         />
       </button>
 
       {open && (
-        <div className="border-border absolute top-full left-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-xl border bg-white p-1.5 shadow-lg">
+        <div
+          className={cn(
+            'border-border absolute top-full left-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-xl border bg-white p-1.5 shadow-lg',
+            collapsed && 'md:top-0 md:left-full md:mt-0 md:ml-3',
+          )}
+        >
           <label className="border-border focus-within:border-tealmax mb-1 flex h-9 items-center gap-2 rounded-lg border px-2.5">
             <Search className="text-muted size-4 shrink-0" />
             <input

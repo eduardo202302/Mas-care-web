@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pill } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
-import { SaleDateDialog } from '@/features/board/SaleDateDialog'
+import { usePurchaseRegistration } from '@/features/client-registration/usePurchaseRegistration'
 import { PatientQuickCreateDialog } from '@/features/patients/PatientQuickCreateDialog'
 import { useActiveBranch } from '@/lib/active-branch'
 import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
-import { createTreatmentFromForm, type Treatment } from '@/lib/treatments'
+import type { Treatment } from '@/lib/treatments'
 import type { paths } from '@/lib/api-types'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
 import { PatientPicker, type PickerPatient } from './PatientPicker'
@@ -29,14 +29,11 @@ type DoctorPickerList = {
 
 export function CreateTreatmentDialog({
   initialPatient = null,
-  withCycle = true,
   onCreated,
   onClose,
 }: {
   /** Paciente ya elegido al abrir el diálogo; se puede cambiar. */
   initialPatient?: PickerPatient | null
-  /** Con `false` solo se crea el tratamiento: sin fecha de venta ni reposición (se registra aparte). */
-  withCycle?: boolean
   onCreated?: (treatment: Treatment, values: TreatmentSaveValues) => void
   onClose: () => void
 }) {
@@ -46,9 +43,7 @@ export function CreateTreatmentDialog({
   const canReadDoctors = useCan('doctors:read')
   const [patient, setPatient] = useState<PickerPatient | null>(initialPatient)
   const [patientFormOpen, setPatientFormOpen] = useState(false)
-  // Al guardar el formulario se pide la fecha de venta; el tratamiento se crea al confirmarla.
-  const [pendingValues, setPendingValues] =
-    useState<TreatmentSaveValues | null>(null)
+  const purchase = usePurchaseRegistration(patient)
 
   const branches = useQuery({
     queryKey: ['branches'],
@@ -66,32 +61,10 @@ export function CreateTreatmentDialog({
     enabled: canReadDoctors,
   })
 
-  const medicationLabel = (id: string) => {
-    const medication = medications.data?.data.find((item) => item.id === id)
-    return (
-      medication?.brandName ||
-      medication?.genericName ||
-      medication?.activeIngredient ||
-      'Medicamento'
-    )
-  }
-
   const create = useMutation({
-    mutationFn: ({
-      values,
-      expectedOn,
-    }: {
-      values: TreatmentSaveValues
-      expectedOn?: string
-    }) => {
+    mutationFn: ({ values }: { values: TreatmentSaveValues }) => {
       if (!patient) throw new Error('Selecciona un paciente.')
-      return createTreatmentFromForm(
-        patient.id,
-        values,
-        undefined,
-        expectedOn,
-        withCycle,
-      )
+      return purchase.register(values)
     },
     onSuccess: async (treatment, variables) => {
       await Promise.all([
@@ -119,36 +92,41 @@ export function CreateTreatmentDialog({
   return (
     <Dialog
       title="Crear Tratamiento"
-      description="Elige al paciente y registra los datos del medicamento."
+      titleStyle={{ color: '#000', fontSize: '1.5rem' }}
       icon={<Pill className="size-5" />}
       compactHeader
       printable
+      headerClassName="py-2"
       bodyClassName="pt-0"
       size="2xl"
       onClose={onClose}
     >
-      <div className="grid gap-5">
+      <div className="grid gap-3">
         {!patient && (
-          // Mismo ancho que una columna del alta completa (2 columnas con gap-5).
-          <div className="lg:w-[calc((100%-1.25rem)/2)]">{picker}</div>
+          // Mismo ancho que una columna del alta completa (2 columnas con gap-3).
+          <div className="lg:w-[calc((100%-0.75rem)/2)] [&_[class*='gap-1.5']]:gap-0.5 [&_[data-modal-section]>div:first-child]:py-1.5 [&_[data-modal-section]>div:last-child]:gap-2 [&_[data-modal-section]>div:last-child]:p-3">
+            {picker}
+          </div>
         )}
         {patient ? (
           <TreatmentForm
             key={patient.id}
             columns
+            allowPastStart
+            trailingBlock={purchase.originBlock}
             leadingBlock={picker}
-            patientName={patient.fullName}
             medications={medications.data?.data ?? []}
             branches={branches.data?.data ?? []}
             doctors={doctors.data?.data ?? []}
             doctorsLoading={doctors.isLoading}
             defaultBranchId={patient.primaryBranchId}
             defaultResponsibleUserId={patient.responsibleUserId}
+            suggestedResponsibleUserId={
+              (patient as { createdBy?: string | null }).createdBy
+            }
             onSave={(values) => {
               create.reset()
-              if (withCycle) setPendingValues(values)
-              else create.mutate({ values })
-              return Promise.resolve()
+              return create.mutateAsync({ values }).then(() => undefined)
             }}
             onCancel={onClose}
             submitting={create.isPending}
@@ -158,28 +136,7 @@ export function CreateTreatmentDialog({
             Selecciona un paciente para completar el tratamiento.
           </p>
         )}
-        {!withCycle && create.isError && (
-          <p role="alert" className="text-sm text-red-700">
-            No pudimos crear el tratamiento. {create.error.message}
-          </p>
-        )}
       </div>
-      {pendingValues && patient && (
-        <SaleDateDialog
-          description={`${patient.fullName} · ${medicationLabel(pendingValues.medicationId)}`}
-          submitLabel="Crear Tratamiento"
-          pending={create.isPending}
-          error={
-            create.isError
-              ? `No pudimos crear el tratamiento. ${create.error.message}`
-              : undefined
-          }
-          onConfirm={(expectedOn) =>
-            create.mutate({ values: pendingValues, expectedOn })
-          }
-          onClose={() => setPendingValues(null)}
-        />
-      )}
       {patientFormOpen && canCreatePatient && (
         <PatientQuickCreateDialog
           branches={branches.data?.data ?? []}

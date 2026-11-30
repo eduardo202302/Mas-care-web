@@ -20,7 +20,6 @@ import { SimpleMetricCard } from '../components/MetricCard'
 import { DefinitionHelp } from '../components/DefinitionHelp'
 import { ReportErrorState } from '../components/ReportErrorState'
 import { ExportButton } from '../components/ExportButton'
-import { Skeleton } from '@/components/ui/Skeleton'
 
 type FlowCategory = 'altas' | 'pausas' | 'reanudaciones' | 'finalizaciones'
 
@@ -50,7 +49,7 @@ export function TreatmentsFlowReport({ filters }: { filters: ReportFilters }) {
       ),
   })
 
-  if (query.isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
+  if (query.isLoading) return null
   if (query.isError) {
     return (
       <ReportErrorState

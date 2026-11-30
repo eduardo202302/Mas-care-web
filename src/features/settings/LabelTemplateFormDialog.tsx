@@ -2,7 +2,6 @@ import { Select } from '@/components/ui/Select'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Info, Printer, Save, Tag } from 'lucide-react'
-import { editTitle } from '@/lib/editTitle'
 import { toTitleCase } from '@/lib/titleCase'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
@@ -262,9 +261,7 @@ export function LabelTemplateFormDialog({
 
   return (
     <Dialog
-      title={
-        template ? editTitle('plantilla', template.name) : 'Crear Plantilla'
-      }
+      title={template ? 'Editar Plantilla' : 'Crear Plantilla'}
       titleAside={template?.numericId}
       icon={<Tag className="size-5" />}
       compactHeader

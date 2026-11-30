@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Pill } from 'lucide-react'
@@ -9,7 +10,14 @@ import { newIdempotencyKey } from '@/lib/operations'
 import { useCan } from '@/lib/permissions'
 import { useOriginState } from '@/lib/navigation-origin'
 import type { paths } from '@/lib/api-types'
-import { TreatmentForm } from '@/features/treatments/TreatmentForm'
+import {
+  usePurchaseRegistration,
+  type PurchaseDraft,
+} from '@/features/client-registration/usePurchaseRegistration'
+import {
+  TreatmentForm,
+  type TreatmentFormControl,
+} from '@/features/treatments/TreatmentForm'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
 import {
   createTreatmentFromForm,
@@ -36,20 +44,17 @@ type DoctorPickerList = {
 
 /** Contenido de una fila de tratamiento (compartido por el panel real y el de alta). */
 export function TreatmentRowContent({
-  name,
   medication,
   pauta,
   statusLabel,
   linkTo,
 }: {
-  name: string | null | undefined
   medication: string
   pauta: string
   statusLabel: string
   linkTo?: string
 }) {
   const originState = useOriginState()
-  const title = name || medication
   return (
     <>
       <p className="text-ink text-sm font-semibold">
@@ -59,41 +64,20 @@ export function TreatmentRowContent({
             state={originState}
             className="hover:text-tealmax hover:underline"
           >
-            {title}
+            {medication}
           </Link>
         ) : (
-          title
+          medication
         )}
       </p>
       <p className="text-muted mt-0.5 text-xs">
-        {name ? `${medication} · ` : ''}
         {pauta} · {statusLabel}
       </p>
     </>
   )
 }
 
-/**
- * Diálogo "Medicamentos del Tratamiento": permite agregar varios
- * medicamentos seguidos. No conoce al paciente: cada guardado se delega en
- * `onSave` (el panel real lo envía al servidor; el de alta lo guarda en
- * memoria). Se monta solo mientras está abierto.
- */
-export function AddTreatmentDialog({
-  patientName,
-  defaultBranchId,
-  defaultResponsibleUserId,
-  submitting = false,
-  onSave,
-  onClose,
-}: {
-  patientName?: string
-  defaultBranchId?: string
-  defaultResponsibleUserId?: string | null
-  submitting?: boolean
-  onSave: (values: TreatmentSaveValues) => Promise<void>
-  onClose: () => void
-}) {
+function useTreatmentFormData() {
   const medications = useMedicationList()
   const branches = useQuery({
     queryKey: ['branches'],
@@ -107,6 +91,103 @@ export function AddTreatmentDialog({
       api<DoctorPickerList>('/api/v1/doctors?isActive=true&rows=100'),
     enabled: canReadDoctors,
   })
+  return { medications, branches, doctors }
+}
+
+/** Mismo formulario que «Crear Tratamiento» (incluida la compra), mostrado directamente en una pestaña. */
+export function InlineTreatmentForm({
+  defaultBranchId,
+  onSave,
+  flushRef,
+}: {
+  defaultBranchId?: string
+  /** Se llena con una función que agrega el tratamiento escrito; devuelve false si no es válido. */
+  flushRef: MutableRefObject<(() => Promise<boolean>) | null>
+  onSave: (
+    values: TreatmentSaveValues,
+    purchase: PurchaseDraft,
+  ) => Promise<void>
+}) {
+  const { medications, branches, doctors } = useTreatmentFormData()
+  const purchase = usePurchaseRegistration({ primaryBranchId: defaultBranchId })
+  const [formKey, setFormKey] = useState(0)
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+
+  const control = useRef<TreatmentFormControl | null>(null)
+  const saved = useRef(false)
+
+  function clear() {
+    purchase.reset()
+    setFormKey((key) => key + 1)
+  }
+
+  useEffect(() => {
+    flushRef.current = async () => {
+      const form = control.current
+      if (!form?.hasContent()) return true
+      saved.current = false
+      await form.submit()
+      return saved.current
+    }
+    return () => {
+      flushRef.current = null
+    }
+  })
+
+  // El formulario vive dentro del <form> del paciente: se monta en un portal
+  // y se corta la propagación del submit para no crear al paciente.
+  return (
+    <>
+      <div ref={setHost} />
+      {host &&
+        createPortal(
+          <div onSubmit={(event) => event.stopPropagation()}>
+            <TreatmentForm
+              key={formKey}
+              columns
+              allowPastStart
+              hideActions
+              controlRef={control}
+              trailingBlock={purchase.originBlock}
+              medications={medications.data?.data ?? []}
+              branches={branches.data?.data ?? []}
+              doctors={doctors.data?.data ?? []}
+              doctorsLoading={doctors.isLoading}
+              defaultBranchId={defaultBranchId}
+              onSave={async (values) => {
+                await onSave(values, purchase.draft())
+                saved.current = true
+                clear()
+              }}
+              onCancel={clear}
+            />
+          </div>,
+          host,
+        )}
+    </>
+  )
+}
+
+/**
+ * Diálogo "Medicamentos del Tratamiento": permite agregar varios
+ * medicamentos seguidos. No conoce al paciente: cada guardado se delega en
+ * `onSave` (el panel real lo envía al servidor; el de alta lo guarda en
+ * memoria). Se monta solo mientras está abierto.
+ */
+export function AddTreatmentDialog({
+  defaultBranchId,
+  defaultResponsibleUserId,
+  submitting = false,
+  onSave,
+  onClose,
+}: {
+  defaultBranchId?: string
+  defaultResponsibleUserId?: string | null
+  submitting?: boolean
+  onSave: (values: TreatmentSaveValues) => Promise<void>
+  onClose: () => void
+}) {
+  const { medications, branches, doctors } = useTreatmentFormData()
   const [addedInSession, setAddedInSession] = useState<
     { medicationId: string; name: string }[]
   >([])
@@ -164,7 +245,6 @@ export function AddTreatmentDialog({
         )}
         <TreatmentForm
           key={formKey}
-          patientName={patientName}
           medications={medications.data?.data ?? []}
           branches={branches.data?.data ?? []}
           doctors={doctors.data?.data ?? []}
@@ -183,14 +263,12 @@ export function AddTreatmentDialog({
 /** Lista de tratamientos de un paciente ya guardado. */
 export function PatientTreatmentsPanel({
   patientId,
-  patientName,
   defaultBranchId,
   defaultResponsibleUserId,
   addOpen,
   onCloseAdd,
 }: {
   patientId: string
-  patientName?: string
   defaultBranchId?: string
   defaultResponsibleUserId?: string | null
   /** El botón `+` del encabezado de la card controla este estado. */
@@ -256,7 +334,6 @@ export function PatientTreatmentsPanel({
             return (
               <RelationRow key={treatment.id}>
                 <TreatmentRowContent
-                  name={treatment.name}
                   medication={medicationName(medication)}
                   pauta={treatmentPauta(treatment, medication)}
                   statusLabel={treatmentStatusLabel(treatment.status)}
@@ -271,7 +348,6 @@ export function PatientTreatmentsPanel({
       )}
       {addOpen && canWrite && (
         <AddTreatmentDialog
-          patientName={patientName}
           defaultBranchId={defaultBranchId}
           defaultResponsibleUserId={defaultResponsibleUserId}
           submitting={add.isPending}
