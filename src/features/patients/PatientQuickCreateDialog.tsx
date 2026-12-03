@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { UserRound } from 'lucide-react'
 import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
@@ -6,30 +7,45 @@ import { useAccessibleBranches } from '@/lib/permissions'
 import { createPatientFromForm } from './createPatient'
 import { PatientForm } from './PatientForm'
 
+type Patient = components['schemas']['Patient']
+
 /**
  * Alta de un paciente desde otro formulario (Crear Tratamiento). Reutiliza
  * `PatientForm` + `createPatientFromForm` y avisa con el paciente creado para
- * dejarlo seleccionado.
+ * dejarlo seleccionado, una vez guardadas sus condiciones y médicos pendientes.
  */
 export function PatientQuickCreateDialog({
   branches,
   onCreated,
   onClose,
+  submitLabel,
 }: {
+  submitLabel?: string
   branches: Pick<components['schemas']['Branch'], 'id' | 'name'>[]
-  onCreated: (patient: components['schemas']['Patient']) => void
+  onCreated: (patient: Patient) => void
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
   const accessibleBranches = useAccessibleBranches(branches)
+  const created = useRef<Patient | null>(null)
   const create = useMutation({
     mutationFn: createPatientFromForm,
-    onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: ['patients'] })
-      onCreated(result.patient)
-      onClose()
+    onSuccess: (result) => {
+      created.current = result.patient
     },
   })
+
+  // El formulario llama a esto al terminar de guardar las relaciones pendientes
+  // (condiciones, médicos), así el paciente se selecciona ya con su condición principal.
+  async function finish() {
+    const patient = created.current
+    if (patient) {
+      await queryClient.invalidateQueries({ queryKey: ['patients'] })
+      onCreated(patient)
+    }
+    onClose()
+  }
+
   return (
     <Dialog
       {...createDialogHeader()}
@@ -38,16 +54,17 @@ export function PatientQuickCreateDialog({
       compactHeader
       bodyClassName="pt-3"
       size="2xl"
-      onClose={onClose}
+      onClose={() => void finish()}
     >
       <PatientForm
         branches={accessibleBranches}
         onSave={(values) =>
           create.mutateAsync(values).then((result) => result.patient.id)
         }
-        onCancel={onClose}
+        onCancel={() => void finish()}
         submitting={create.isPending}
         hideTreatmentsTab
+        submitLabel={submitLabel}
       />
     </Dialog>
   )

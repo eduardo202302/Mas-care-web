@@ -78,7 +78,7 @@ const patientColumns: ColumnDef[] = [
   { key: 'document', label: 'ID' },
   { key: 'status', label: 'Estado' },
   { key: 'name', label: 'Paciente' },
-  { key: 'treatmentsCount', label: 'Cat.Tratamiento' },
+  { key: 'treatmentsCount', label: 'Cant.Tratamiento' },
   { key: 'contact', label: 'WhatsApp' },
   { key: 'primaryCondition', label: 'Condición Principal' },
   { key: 'city', label: 'Ciudad' },
@@ -595,7 +595,7 @@ export default function PatientsPage() {
     if (columnFilters.treatmentsMin)
       chips.push({
         key: 'col:treatmentsMin',
-        label: 'Cat.Tratamiento',
+        label: 'Cant.Tratamiento',
         value: columnFilters.treatmentsMin,
       })
     if (columnFilters.condition)
@@ -798,13 +798,13 @@ export default function PatientsPage() {
             />
           </FilterField>
           <FilterField
-            label="Cat.Tratamiento"
+            label="Cant.Tratamiento"
             icon={<ClipboardList className="size-4" />}
           >
             <input
               type="number"
               min={0}
-              aria-label="Cat.Tratamiento"
+              aria-label="Cant.Tratamiento"
               value={filterDraft.columns.treatmentsMin}
               onChange={(event) =>
                 setDraftColumn({ treatmentsMin: event.target.value })

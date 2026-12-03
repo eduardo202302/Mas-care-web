@@ -29,7 +29,7 @@ function pickDefaultTemplate(
   )
 }
 
-const toDesign = (template: LabelTemplate): LabelDesign => ({
+export const toDesign = (template: LabelTemplate): LabelDesign => ({
   widthIn: Number(template.widthIn),
   heightIn: Number(template.heightIn),
   orientation: template.orientation,

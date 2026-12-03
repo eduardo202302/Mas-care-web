@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query'
 import {
   AlarmClock,
   CalendarDays,
-  CheckCircle2,
   ChevronRight,
   Clock3,
   FileClock,
@@ -20,19 +19,14 @@ import { Dialog } from '@/components/ui/Dialog'
 import { useActiveBranch } from '@/lib/active-branch'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
-import { useCan } from '@/lib/permissions'
 import {
   dashboardCardKeys,
   dashboardCardMeta,
   type DashboardCardKey,
   type DashboardListResponse,
   type DashboardResponse,
-  type DashboardRow,
-  noticeTargetFromDashboardRow,
 } from '@/lib/operations'
 import { DashboardTreatmentRow } from './DashboardTreatmentRow'
-import { DeliveryDialog } from './DeliveryDialog'
-import { NoticeDialog } from './NoticeDialog'
 
 const cardIcons: Record<DashboardCardKey, typeof CalendarDays> = {
   today_refills: CalendarDays,
@@ -45,15 +39,11 @@ const cardIcons: Record<DashboardCardKey, typeof CalendarDays> = {
 
 export default function DashboardPage() {
   const { branchId: activeBranchId, ready: branchReady } = useActiveBranch()
-  const canOperate = useCan('treatments:write')
   const [selectedCard, setSelectedCard] =
     useState<DashboardCardKey>('today_refills')
   const [listOpen, setListOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState(PAGE_ROWS)
-  const [noticeRow, setNoticeRow] = useState<DashboardRow | null>(null)
-  const [deliveryRow, setDeliveryRow] = useState<DashboardRow | null>(null)
-  const [feedback, setFeedback] = useState<string | null>(null)
 
   const dashboard = useQuery({
     queryKey: ['dashboard', activeBranchId ?? 'all'],
@@ -90,12 +80,6 @@ export default function DashboardPage() {
   useEffect(() => {
     setPage(1)
   }, [selectedCard, activeBranchId])
-
-  useEffect(() => {
-    if (!feedback) return
-    const timer = window.setTimeout(() => setFeedback(null), 4500)
-    return () => window.clearTimeout(timer)
-  }, [feedback])
 
   const items = list.data?.data ?? []
   const counts = dashboard.data?.counts
@@ -137,12 +121,6 @@ export default function DashboardPage() {
         }
       />
 
-      {feedback && (
-        <p className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-          <CheckCircle2 className="size-4" />
-          {feedback}
-        </p>
-      )}
       {dashboard.isError && (
         <div
           role="alert"
@@ -260,9 +238,6 @@ export default function DashboardPage() {
               <DashboardTreatmentRow
                 key={row.treatment_id}
                 row={row}
-                canOperate={canOperate}
-                onNotice={setNoticeRow}
-                onDeliver={setDeliveryRow}
               />
             ))
           )}
@@ -287,31 +262,6 @@ export default function DashboardPage() {
         paciente. MAS CARE no envía mensajes automáticamente.
       </p>
 
-      {noticeRow && (
-        <NoticeDialog
-          target={noticeTargetFromDashboardRow(noticeRow)}
-          onClose={() => setNoticeRow(null)}
-          onLogged={() =>
-            setFeedback(`Aviso registrado para ${noticeRow.patient.full_name}.`)
-          }
-        />
-      )}
-      {deliveryRow && (
-        <DeliveryDialog
-          treatmentId={deliveryRow.treatment_id}
-          patientName={deliveryRow.patient.full_name}
-          medicationName={deliveryRow.medication.name}
-          onClose={() => setDeliveryRow(null)}
-          onCompleted={(replay) =>
-            setFeedback(
-              replay
-                ? 'Esa entrega ya estaba registrada; no se duplicó.'
-                : `Entrega registrada para ${deliveryRow.patient.full_name}.`,
-            )
-          }
-        />
-      )}
-
       {listOpen && (
         <Dialog
           title={selectedMeta.title}
@@ -332,15 +282,6 @@ export default function DashboardPage() {
                 <DashboardTreatmentRow
                   key={row.treatment_id}
                   row={row}
-                  canOperate={canOperate}
-                  onNotice={(next) => {
-                    setListOpen(false)
-                    setNoticeRow(next)
-                  }}
-                  onDeliver={(next) => {
-                    setListOpen(false)
-                    setDeliveryRow(next)
-                  }}
                 />
               ))}
             </div>

@@ -1,5 +1,3 @@
-import { Select } from '@/components/ui/Select'
-import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -25,6 +23,7 @@ import { TextField } from '@/components/ui/TextField'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { InfoCard, InfoFact } from '@/components/ui/InfoCard'
+import { formatExequatur } from '@/lib/exequatur'
 import { api, ApiError } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
@@ -265,7 +264,7 @@ export default function DoctorDetailPage() {
         title={`${record.firstName} ${record.lastName}`}
         subtitle={
           record.licenseNumber
-            ? `Colegiatura ${record.licenseNumber}`
+            ? formatExequatur(record.licenseNumber)
             : 'Sin colegiatura'
         }
         actions={
@@ -285,7 +284,7 @@ export default function DoctorDetailPage() {
         <InfoCard
           icon={<UserRound className="size-4" />}
           title="Datos de Contacto"
-          badge={<StatusBadge active={record.isActive} />}
+          badge={record.isActive ? 'Activo' : 'Inactivo'}
           className="lg:col-span-2"
         >
           <div className="flex items-center gap-4">
@@ -299,7 +298,7 @@ export default function DoctorDetailPage() {
               </p>
               <p className="text-muted truncate text-sm">
                 {record.licenseNumber
-                  ? `Colegiatura ${record.licenseNumber}`
+                  ? formatExequatur(record.licenseNumber)
                   : 'Sin colegiatura'}
               </p>
             </div>
@@ -524,7 +523,7 @@ export default function DoctorDetailPage() {
                 >
                   Especialidad
                 </label>
-                <Select
+                <select
                   id="specialty-select"
                   required
                   value={selectedSpecialtyId}
@@ -539,7 +538,7 @@ export default function DoctorDetailPage() {
                       {specialty.name}
                     </option>
                   ))}
-                </Select>
+                </select>
               </div>
             </ModalSection>
             {addSpecialty.isError && (
@@ -598,7 +597,7 @@ export default function DoctorDetailPage() {
                 >
                   Centro médico
                 </label>
-                <Select
+                <select
                   id="center-select"
                   required
                   value={centerForm.medicalCenterId}
@@ -616,7 +615,7 @@ export default function DoctorDetailPage() {
                       {center.name}
                     </option>
                   ))}
-                </Select>
+                </select>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <TextField

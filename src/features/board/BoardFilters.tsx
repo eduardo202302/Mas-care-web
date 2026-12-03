@@ -512,7 +512,7 @@ export function BoardFilters({
                         {stage.name}
                       </option>
                     ))}
-                    <option value="delivered">Entregado Cliente</option>
+                    <option value="delivered">Entregado Paciente</option>
                   </Select>
                 </ColumnField>
                 <ColumnField label="Días mín." icon={<Clock />}>

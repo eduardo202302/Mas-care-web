@@ -114,16 +114,12 @@ async function dragCardToColumn(
     sourceBox.y + sourceBox.height / 2,
   )
   await page.mouse.down()
-  await page.mouse.move(
-    sourceBox.x + sourceBox.width / 2,
-    sourceBox.y + 24,
-    { steps: 3 },
-  )
-  await page.mouse.move(
-    targetBox.x + targetBox.width / 2,
-    targetBox.y + 140,
-    { steps: 6 + steps * 3 },
-  )
+  await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + 24, {
+    steps: 3,
+  })
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + 140, {
+    steps: 6 + steps * 3,
+  })
   await page.waitForTimeout(300)
   await page.mouse.up()
 }
@@ -133,14 +129,16 @@ async function cardOrderInColumn(columnKey: string) {
     .getByTestId(`board-column-${columnKey}`)
     .locator('[data-testid^="board-card-"]')
     .evaluateAll((nodes) =>
-      nodes.map((node) => node.getAttribute('data-testid')!.replace('board-card-', '')),
+      nodes.map((node) =>
+        node.getAttribute('data-testid')!.replace('board-card-', ''),
+      ),
     )
 }
 
 test.setTimeout(180_000)
 test.use({ viewport: { width: 1680, height: 1000 } })
 
-test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
+test.describe.serial('Fase 2 · tablero y existencias', () => {
   test.beforeAll(async ({ browser }: { browser: Browser }) => {
     const context = await browser.newContext()
     page = await context.newPage()
@@ -154,7 +152,8 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
     await page.getByLabel('Contraseña', { exact: true }).fill(password)
     const activated = page
       .waitForResponse(
-        (response) => response.url().includes('/api/auth/organization/set-active'),
+        (response) =>
+          response.url().includes('/api/auth/organization/set-active'),
         { timeout: 60_000 },
       )
       .catch(() => null)
@@ -174,14 +173,17 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
     expect(branchResponse.status()).toBe(201)
     branch = await json(branchResponse)
 
-    const medicationResponse = await page.request.post(`${API}/api/v1/medications`, {
-      data: {
-        genericName: `Medicamento Tablero ${suffix}`,
-        presentation: '30 tabletas',
-        doseUnit: 'tableta',
-        unitsPerPackage: 30,
+    const medicationResponse = await page.request.post(
+      `${API}/api/v1/medications`,
+      {
+        data: {
+          genericName: `Medicamento Tablero ${suffix}`,
+          presentation: '30 tabletas',
+          doseUnit: 'tableta',
+          unitsPerPackage: 30,
+        },
       },
-    })
+    )
     expect(medicationResponse.status()).toBe(201)
     medication = await json(medicationResponse)
 
@@ -203,7 +205,9 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
 
   test('1. arrastrar Por avisar → Avisado persiste y queda en historial', async () => {
     await page.goto(`/tablero?branch_id=${branch.id}`)
-    await expect(page.getByRole('heading', { name: 'Tablero de reposiciones' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Tablero de reposiciones' }),
+    ).toBeVisible()
     await expect(page.getByTestId(`board-card-${cardId}`)).toBeVisible()
 
     const moveResponse = page.waitForResponse(
@@ -214,12 +218,16 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
     await dragCardToColumn(cardId, 'notified')
     expect((await moveResponse).status()).toBe(200)
     await expect(
-      page.getByTestId('board-column-notified').getByTestId(`board-card-${cardId}`),
+      page
+        .getByTestId('board-column-notified')
+        .getByTestId(`board-card-${cardId}`),
     ).toBeVisible()
 
     await page.reload()
     await expect(
-      page.getByTestId('board-column-notified').getByTestId(`board-card-${cardId}`),
+      page
+        .getByTestId('board-column-notified')
+        .getByTestId(`board-card-${cardId}`),
     ).toBeVisible()
 
     await page.goto(`/pacientes/${patient.id}`)
@@ -228,7 +236,11 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
       `${API}/api/v1/patients/${patient.id}/activities?limit=25`,
     )
     const body = (await activities.json()) as {
-      data: { type: string; treatmentId: string | null; metadata: Record<string, unknown> }[]
+      data: {
+        type: string
+        treatmentId: string | null
+        metadata: Record<string, unknown>
+      }[]
     }
     const moved = body.data.find((activity) => activity.type === 'cycle_moved')
     expect(moved?.treatmentId).toBe(treatment.id)
@@ -242,19 +254,24 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
         status: 500,
         contentType: 'application/json',
         body: JSON.stringify({
-          error: { code: 'INTERNAL_ERROR', message: 'Fallo forzado del tablero' },
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'Fallo forzado del tablero',
+          },
         }),
       }),
     )
     await dragCardToColumn(cardId, 'confirmed')
     await expect(page.getByText('Fallo forzado del tablero')).toBeVisible()
     await expect(
-      page.getByTestId('board-column-notified').getByTestId(`board-card-${cardId}`),
+      page
+        .getByTestId('board-column-notified')
+        .getByTestId(`board-card-${cardId}`),
     ).toBeVisible()
     await page.unroute(`**/api/v1/cycles/${cardId}/move`)
   })
 
-  test('3. Preparado sin existencias pide confirmación y crea incidencia', async () => {
+  test('3. Preparado sin existencias pide confirmación', async () => {
     await page.request.put(
       `${API}/api/v1/branches/${branch.id}/stock-marks/${medication.id}`,
       { data: { level: 'out_of_stock' } },
@@ -269,26 +286,21 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
     )
     await dragCardToColumn(cardId, 'prepared', 2)
     await stockOut
-    await expect(page.getByRole('dialog', { name: 'No hay existencias' })).toBeVisible()
+    await expect(
+      page.getByRole('dialog', { name: 'No hay existencias' }),
+    ).toBeVisible()
     const confirm = page.waitForResponse(
       (response) =>
         response.url().includes(`/cycles/${cardId}/move`) &&
         response.request().method() === 'POST' &&
         response.status() === 200,
     )
-    await page.getByRole('button', { name: 'Mover igualmente (crea incidencia)' }).click()
+    await page.getByRole('button', { name: 'Mover igualmente' }).click()
     await confirm
     await expect(
-      page.getByTestId('board-column-prepared').getByTestId(`board-card-${cardId}`),
-    ).toBeVisible()
-
-    await page.goto(`/incidencias?branch_id=${branch.id}`)
-    const incidentCard = page
-      .locator('[data-testid^="incidents-card-"]')
-      .filter({ hasText: patient.fullName })
-    await expect(incidentCard).toBeVisible()
-    await expect(
-      incidentCard.getByText('Sin existencias', { exact: true }),
+      page
+        .getByTestId('board-column-prepared')
+        .getByTestId(`board-card-${cardId}`),
     ).toBeVisible()
   })
 
@@ -312,15 +324,24 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
     expect((await deliver).status()).toBe(201)
 
     await expect(
-      page.getByTestId('board-column-closed').getByText(patient.fullName).first(),
+      page
+        .getByTestId('board-column-closed')
+        .getByText(patient.fullName)
+        .first(),
     ).toBeVisible()
     await expect(
-      page.getByTestId('board-column-to_notify').getByText(patient.fullName).first(),
+      page
+        .getByTestId('board-column-to_notify')
+        .getByText(patient.fullName)
+        .first(),
     ).toBeVisible()
   })
 
   test('5. cambiar la fecha prevista recoloca sin recargar', async () => {
-    const second = await createPatient(`Paciente Fecha ${suffix}`, `3${Date.now().toString().slice(-9)}`)
+    const second = await createPatient(
+      `Paciente Fecha ${suffix}`,
+      `3${Date.now().toString().slice(-9)}`,
+    )
     const secondTreatment = await createTreatment(second.patient.id)
     const secondCard = await boardCardId(second.patient.id)
 
@@ -348,7 +369,9 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
     const [year, month, day] = localDate(-1).split('-')
     await expect(page.getByTestId(`board-card-${secondCard}`)).toBeVisible()
     await expect(
-      page.getByTestId(`board-card-${secondCard}`).getByText(`${day}/${month}/${year}`),
+      page
+        .getByTestId(`board-card-${secondCard}`)
+        .getByText(`${day}/${month}/${year}`),
     ).toBeVisible()
     order = await cardOrderInColumn('to_notify')
     expect(order[0]).toBe(secondCard)
@@ -357,7 +380,9 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
 
   test('6. filtro de sucursal da los mismos ciclos en Tablero y Tabla', async () => {
     await page.goto(`/tablero?branch_id=${branch.id}&view=tablero`)
-    await expect(page.getByRole('heading', { name: 'Tablero de reposiciones' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Tablero de reposiciones' }),
+    ).toBeVisible()
     await expect(page.getByTestId(`board-card-${cardId}`)).toBeVisible({
       timeout: 60_000,
     })
@@ -365,13 +390,21 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
       .locator('[data-testid^="board-card-"]')
       .evaluateAll((nodes) =>
         nodes
-          .map((node) => node.getAttribute('data-testid')!.replace('board-card-', ''))
+          .map((node) =>
+            node.getAttribute('data-testid')!.replace('board-card-', ''),
+          )
           .sort(),
       )
-    await page.screenshot({ path: 'test-results/board-phase2.png', fullPage: true })
+    await page.screenshot({
+      path: 'test-results/board-phase2.png',
+      fullPage: true,
+    })
 
     await page.getByRole('tab', { name: 'Tabla' }).click()
-    await expect(page.getByRole('tab', { name: 'Tabla' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'Tabla' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     await expect(page.getByTestId(`table-row-${cardId}`)).toBeVisible({
       timeout: 60_000,
     })
@@ -379,48 +412,21 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
       .locator('[data-testid^="table-row-"]')
       .evaluateAll((nodes) =>
         nodes
-          .map((node) => node.getAttribute('data-testid')!.replace('table-row-', ''))
+          .map((node) =>
+            node.getAttribute('data-testid')!.replace('table-row-', ''),
+          )
           .sort(),
       )
-    await page.screenshot({ path: 'test-results/table-phase2.png', fullPage: true })
+    await page.screenshot({
+      path: 'test-results/table-phase2.png',
+      fullPage: true,
+    })
     expect(tableIds).toEqual(boardIds)
   })
 
-  test('7. resolver incidencia exige texto y la mueve a Resuelta', async () => {
-    const incidentResponse = await page.request.post(`${API}/api/v1/incidents`, {
-      data: {
-        branch_id: branch.id,
-        type: 'patient_reported',
-        patient_id: patient.id,
-        description: `Incidencia E2E ${suffix}`,
-      },
-    })
-    expect(incidentResponse.status()).toBe(201)
-    const incident = (await incidentResponse.json()) as { id: string }
-
-    await page.goto(`/incidencias?branch_id=${branch.id}`)
-    const card = page.getByTestId(`incidents-card-${incident.id}`)
-    await expect(card).toBeVisible()
-    const resolveResponse = page.waitForResponse(
-      (response) =>
-        response.url().includes(`/incidents/${incident.id}/resolve`) &&
-        response.request().method() === 'POST',
-    )
-    await dragCardToColumn(incident.id, 'resolved', 2, 'incidents')
-
-    const dialog = page.getByRole('dialog', { name: 'Resolver incidencia' })
-    await expect(dialog).toBeVisible()
-    const submit = dialog.getByRole('button', { name: 'Resolver incidencia' })
-    await expect(submit).toBeDisabled()
-    await dialog.getByRole('textbox').fill('Se contactó al paciente y se resolvió.')
-    await submit.click()
-    expect((await resolveResponse).status()).toBe(200)
-    await expect(
-      page.getByTestId('incidents-column-resolved').getByTestId(`incidents-card-${incident.id}`),
-    ).toBeVisible()
-  })
-
-  test('8. read_only ve el tablero pero no puede arrastrar ni editar', async ({ browser }) => {
+  test('7. read_only ve el tablero pero no puede arrastrar ni editar', async ({
+    browser,
+  }) => {
     readOnlyEmail = `lectura-${suffix}@example.test`
     readOnlyPassword = 'LecturaTest2026!'
     const user = await page.request.post(`${API}/api/v1/users`, {
@@ -439,10 +445,13 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
     const readOnlyPage = await context.newPage()
     await readOnlyPage.goto('/acceso')
     await readOnlyPage.getByLabel('Correo electrónico').fill(readOnlyEmail)
-    await readOnlyPage.getByLabel('Contraseña', { exact: true }).fill(readOnlyPassword)
+    await readOnlyPage
+      .getByLabel('Contraseña', { exact: true })
+      .fill(readOnlyPassword)
     const activated = readOnlyPage
       .waitForResponse(
-        (response) => response.url().includes('/api/auth/organization/set-active'),
+        (response) =>
+          response.url().includes('/api/auth/organization/set-active'),
         { timeout: 60_000 },
       )
       .catch(() => null)
@@ -453,15 +462,18 @@ test.describe.serial('Fase 2 · tablero, existencias e incidencias', () => {
       readOnlyPage.getByRole('navigation', { name: 'Navegación principal' }),
     ).toBeVisible({ timeout: 60_000 })
     await expect
-      .poll(async () => (await readOnlyPage.request.get(`${API}/api/v1/me`)).status())
+      .poll(async () =>
+        (await readOnlyPage.request.get(`${API}/api/v1/me`)).status(),
+      )
       .toBe(200)
     await readOnlyPage.goto(`/tablero?branch_id=${branch.id}`)
     await expect(readOnlyPage.getByTestId(`board-card-${cardId}`)).toBeVisible()
-    await expect(readOnlyPage.getByRole('button', { name: /^Mover / })).toHaveCount(0)
-    await expect(readOnlyPage.getByRole('button', { name: /Acciones de/ })).toHaveCount(0)
-    await expect(readOnlyPage.getByRole('button', { name: 'Nueva incidencia' })).toHaveCount(0)
+    await expect(
+      readOnlyPage.getByRole('button', { name: /^Mover / }),
+    ).toHaveCount(0)
+    await expect(
+      readOnlyPage.getByRole('button', { name: /Acciones de/ }),
+    ).toHaveCount(0)
     await context.close()
   })
 })
-
-

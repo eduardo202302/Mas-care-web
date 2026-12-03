@@ -19,7 +19,7 @@ Refill tracking: coverage is computed per treatment, a derived status (vence pro
 Spanish-language web app (Dominican Republic defaults: timezone America/Santo_Domingo, country code DO). Multi-organization, multi-branch, with role-based menu and permissions served by the API. Notices go through WhatsApp and Telegram with consent, a time window and retries; the app does not send automatically unless automation is enabled.
 
 ## Capabilities and Constraints
-- Screens: dashboard (`/inicio`, `/panel-global`), Kanban board (`/tablero`), patients, medications, incidents, tasks, transfers, reports, companies, notices (`/avisos`), settings (users, branches, templates, time parameters, roles, menu, stock, stages, properties, automation).
+- Screens: dashboard (`/inicio`, `/panel-global`), Kanban board (`/tablero`), patients, medications, tasks, transfers, reports, companies, notices (`/avisos`), settings (users, branches, templates, time parameters, roles, menu, stock, stages, properties, automation).
 - Stack: React 19, Vite, TanStack Query, React Hook Form, Zod, Tailwind 4, pnpm; consumes `max-care-api` (repo name kept; product name is MAS CARE).
 - Tenant isolation by organization and branch; the API is the source of truth for status calculation, menu and permissions.
 - Open decision: no visual direction, no native app (web only).

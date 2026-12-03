@@ -1,5 +1,5 @@
 import { Select } from '@/components/ui/Select'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import { BranchTag } from '@/components/BranchTag'
@@ -27,6 +27,7 @@ import {
   type TableFilters,
 } from '@/lib/cycle-table'
 import { derivedStatusLabel, formatDate } from '@/lib/treatments'
+import { elapsedSince, formatMonthDay } from '@/lib/elapsed'
 import { formatDateTime12h } from '@/lib/operations'
 import { cn } from '@/lib/cn'
 import { compareValues } from '@/lib/table-sort'
@@ -62,6 +63,7 @@ export function CycleTable({
   canMove,
   onSetStage,
   onOpenCard,
+  onOpenFollowUp,
 }: {
   filters: BoardFilters
   /** Filtros por columna del Filtro Avanzado; se aplican sobre la página cargada. */
@@ -70,6 +72,7 @@ export function CycleTable({
   /** Cambia la reposición a otra etapa; si la etapa es de otra columna, también la mueve. */
   onSetStage: (card: BoardCard, stage: PipelineStage) => void
   onOpenCard?: (card: BoardCard) => void
+  onOpenFollowUp?: (card: BoardCard) => void
 }) {
   const [tableFilters, setTableFilters] =
     useState<TableFilters>(emptyTableFilters)
@@ -80,6 +83,11 @@ export function CycleTable({
   } | null>(null)
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState(PAGE_ROWS)
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
   // Treatment properties defined by the organization can be added as columns (key `custom:<key>`).
   const properties = useCustomProperties('treatment').data?.data ?? []
   const { data: pipeline } = usePipeline()
@@ -151,6 +159,8 @@ export function CycleTable({
         return card.closed_at ?? ''
       case 'created_by':
         return card.created_by?.nombre ?? 'Sistema'
+      case 'last_delivery':
+        return card.last_delivery_on ?? ''
       default: {
         const property = properties.find((item) => `custom:${item.key}` === key)
         if (!property) return ''
@@ -221,7 +231,7 @@ export function CycleTable({
         )
       case 'status': {
         // El estado de una reposición abierta es su etapa en la configuración
-        // del tablero; las cerradas muestran "Entregado Cliente".
+        // del tablero; las cerradas muestran "Entregado Paciente".
         const stage = pipeline
           ? effectiveStage(
               pipeline,
@@ -275,8 +285,25 @@ export function CycleTable({
           </span>
         )
       }
-      case 'created_at':
-        return card.created_at ? formatDateTime12h(card.created_at) : ''
+      case 'created_at': {
+        if (!card.created_at) return ''
+        const elapsed = open ? elapsedSince(card.created_at, now) : null
+        return (
+          <div>
+            <p>{formatDateTime12h(card.created_at)}</p>
+            {elapsed && (
+              <p
+                className={cn(
+                  'text-sm font-semibold tabular-nums',
+                  elapsed.overMonth ? 'text-red-700' : 'text-emerald-700',
+                )}
+              >
+                {elapsed.label}
+              </p>
+            )}
+          </div>
+        )
+      }
       case 'expected_on':
         return formatDate(card.expected_on)
       case 'delivered_on':
@@ -290,7 +317,15 @@ export function CycleTable({
       case 'derived':
         return derived ? <StatusChip status={derived} /> : null
       case 'numeric_id':
-        return <span className="tabular-nums">{card.numeric_id}</span>
+        return (
+          <button
+            type="button"
+            className="text-petroleo font-semibold tabular-nums hover:underline"
+            onClick={() => onOpenFollowUp?.(card)}
+          >
+            {card.numeric_id}
+          </button>
+        )
       case 'branch':
         return (
           <BranchTag
@@ -302,6 +337,17 @@ export function CycleTable({
         return <span>{card.responsible?.nombre ?? ''}</span>
       case 'created_by':
         return <span>{card.created_by?.nombre ?? 'Sistema'}</span>
+      case 'last_delivery':
+        return card.last_delivery_on ? (
+          <span
+            className="whitespace-nowrap tabular-nums"
+            title={formatMonthDay(card.last_delivery_on)}
+          >
+            {elapsedSince(`${card.last_delivery_on}T00:00:00`, now).label}
+          </span>
+        ) : (
+          <span className="text-muted">—</span>
+        )
       default: {
         const property = properties.find((item) => `custom:${item.key}` === key)
         if (!property) return null
@@ -321,6 +367,19 @@ export function CycleTable({
   const stageOptions = [...(pipeline?.stages ?? [])].sort(
     (a, b) => a.position - b.position,
   )
+  // Al abrir la tabla parte filtrada por "Pendiente"; después el usuario manda.
+  const defaultStageApplied = useRef(false)
+  useEffect(() => {
+    if (defaultStageApplied.current || !pipeline) return
+    defaultStageApplied.current = true
+    const pending =
+      stageOptions.find(
+        (stage) => stage.name.trim().toLowerCase() === 'pendiente',
+      ) ?? stageOptions.find((stage) => stage.system_status === 'to_notify')
+    if (pending)
+      setTableFilters((current) => ({ ...current, stage_id: pending.id }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pipeline])
   // Los conteos no dependen del botón elegido: se conservan mientras llega la respuesta nueva.
   const [stageCounts, setStageCounts] = useState<Record<string, number>>({})
   useEffect(() => {

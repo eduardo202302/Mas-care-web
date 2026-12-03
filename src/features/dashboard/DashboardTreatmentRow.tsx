@@ -1,6 +1,4 @@
 import { Link } from 'react-router-dom'
-import { MessageCircle, PackageCheck } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
 import { StatusChip } from '@/components/StatusChip'
 import { formatDate, derivedStatusLabel } from '@/lib/treatments'
 import type { DashboardRow } from '@/lib/operations'
@@ -16,16 +14,10 @@ function remainingText(row: DashboardRow): string {
 
 export function DashboardTreatmentRow({
   row,
-  canOperate,
   compact = false,
-  onNotice,
-  onDeliver,
 }: {
   row: DashboardRow
-  canOperate: boolean
   compact?: boolean
-  onNotice: (row: DashboardRow) => void
-  onDeliver: (row: DashboardRow) => void
 }) {
   const status = derivedStatusLabel(row.derived_status)
   return (
@@ -70,27 +62,6 @@ export function DashboardTreatmentRow({
               : 'Sin fecha de cobertura'}
           </p>
         </div>
-        {canOperate && (
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="coral"
-              className="h-9 px-3 text-xs"
-              onClick={() => onNotice(row)}
-            >
-              <MessageCircle className="size-4" />
-              Avisar
-            </Button>
-            <Button
-              type="button"
-              className="h-9 px-3 text-xs"
-              onClick={() => onDeliver(row)}
-            >
-              <PackageCheck className="size-4" />
-              Entregar
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   )

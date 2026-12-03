@@ -67,6 +67,8 @@ describe('PatientForm', () => {
     fireEvent.change(screen.getByLabelText('Fecha de Nacimiento'), {
       target: { value: '1990-01-01' },
     })
+    await user.click(screen.getByLabelText('Sucursal'))
+    await user.click(await screen.findByRole('option', { name: 'Centro' }))
     await user.click(screen.getByRole('button', { name: 'Crear Paciente' }))
     expect(
       await screen.findByText('Ya existe una ficha con ese nombre.'),

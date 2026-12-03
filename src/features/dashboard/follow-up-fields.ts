@@ -13,7 +13,6 @@ export type FollowUpState =
   | 'compra_externa'
 
 export type FollowUpField =
-  | 'pickup_on'
   | 'pickup_at'
   | 'channel'
   | 'contact_name'
@@ -32,10 +31,30 @@ export const FOLLOW_UP_LABELS: Record<FollowUpState, string> = {
   cancelado: 'Cancelado',
   preparado: 'Preparado',
   entregado_mensajero: 'Entregado a Mensajero',
-  entregado: 'Retiro Cliente',
+  entregado: 'Retiro Paciente',
   entregado_domicilio: 'Entregado a Domicilio',
-  entregado_cliente: 'Entregado Cliente',
+  entregado_cliente: 'Entregado Paciente',
   compra_externa: 'Compra Externa',
+}
+
+/** Estado de seguimiento al que corresponde una etapa del tablero: por su nombre y, si no coincide, por su columna. */
+export function followUpStateOfStage(stage: {
+  name: string
+  system_status: string
+}): FollowUpState | null {
+  const name = stage.name.trim().toLowerCase()
+  const byName = (
+    Object.entries(FOLLOW_UP_LABELS) as [FollowUpState, string][]
+  ).find(([, label]) => label.toLowerCase() === name)
+  if (byName) return byName[0]
+  const byColumn: Record<string, FollowUpState> = {
+    to_notify: 'creado',
+    notified: 'avisado',
+    confirmed: 'confirmado',
+    prepared: 'preparado',
+    closed: 'entregado_cliente',
+  }
+  return byColumn[stage.system_status] ?? null
 }
 
 export const FOLLOW_UP_CHANNELS = [
@@ -48,7 +67,6 @@ export const FOLLOW_UP_CHANNELS = [
 export type FollowUpChannel = (typeof FOLLOW_UP_CHANNELS)[number]['value']
 
 export const FOLLOW_UP_FIELD_LABELS: Record<FollowUpField, string> = {
-  pickup_on: 'Fecha de Recogida',
   pickup_at: 'Fecha y Hora de Recogida',
   channel: 'Canal de Comunicación',
   contact_name: 'Persona con quien Habló',
@@ -82,10 +100,7 @@ export const FOLLOW_UP_FIELDS: Record<
     { field: 'contact_name', required: true },
     { field: 'note', required: true },
   ],
-  preparado: [
-    { field: 'pickup_on', required: false },
-    { field: 'note', required: false },
-  ],
+  preparado: [{ field: 'note', required: false }],
   entregado_mensajero: [{ field: 'note', required: false }],
   entregado: [
     { field: 'pickup_at', required: false },
@@ -190,15 +205,24 @@ function localDateTime(date: Date): string {
 export const todayLocal = (now: Date = new Date()) =>
   localDateTime(now).slice(0, 10)
 
-/** Valores sugeridos al elegir un estado: la fecha de hoy (o ahora, con hora) en las entregas. */
-/** Recogida sugerida: dentro de 4 h si cae hoy en horario; si no, la apertura del siguiente día laborable. */
+/** Recogida sugerida: dentro de 4 h, sin pasar de la hora de cierre de hoy; si hoy ya cerró, la apertura del siguiente día laborable. */
 function suggestedPickup(now: Date, hours?: PickupHours | null): string {
   const soon = snapToQuarter(
     localDateTime(new Date(now.getTime() + 4 * 60 * 60 * 1000)),
   )
   if (!hours) return soon
-  if (soon.slice(0, 10) === todayLocal(now) && !pickupProblem(soon, hours))
-    return soon
+  const today = todayLocal(now)
+  const todaySchedule = hours.schedule[weekDays[(now.getDay() + 6) % 7]!.key]
+  if (todaySchedule.open && localDateTime(now).slice(11) < todaySchedule.to) {
+    const clock = soon.slice(0, 10) === today ? soon.slice(11) : '99:99'
+    return `${today}T${
+      clock < todaySchedule.from
+        ? todaySchedule.from
+        : clock > todaySchedule.to
+          ? todaySchedule.to
+          : clock
+    }`
+  }
   for (let ahead = 1; ahead <= 7; ahead++) {
     const date = new Date(
       now.getFullYear(),
@@ -216,8 +240,6 @@ export function followUpDefaults(
   now: Date = new Date(),
   pickupHours?: PickupHours | null,
 ): FollowUpValues {
-  if (to === 'preparado')
-    return { pickup_on: suggestedPickup(now, pickupHours).slice(0, 10) }
   if (to === 'entregado')
     return { pickup_at: suggestedPickup(now, pickupHours) }
   if (to === 'entregado_domicilio')
@@ -240,7 +262,8 @@ export function openFollowUpState(
   const stage = stageName?.trim().toLowerCase()
   if (stage === 'cancelado') return 'cancelado'
   if (stage === 'entregado a mensajero') return 'entregado_mensajero'
-  if (stage === 'retiro cliente') return 'entregado'
+  if (stage === 'retiro cliente' || stage === 'retiro paciente')
+    return 'entregado'
   return STATE_BY_STATUS[status] ?? 'creado'
 }
 

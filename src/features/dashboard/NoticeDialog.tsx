@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ClipboardCheck,
+  ClipboardList,
   History,
   ListChecks,
   MessagesSquare,
@@ -12,12 +13,19 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
+import { Tabs } from '@/components/ui/Tabs'
+import { CycleTasksPanel } from '@/features/tasks/CycleTasksPanel'
+import { useCycleTasks } from '@/features/tasks/useCycleTasks'
 import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { useToast } from '@/components/ui/Toast'
 import { ApiError, api } from '@/lib/http'
 import { isOpenCycle, type BoardCard } from '@/lib/board'
-import { formatDateTime12h, type NoticeTarget } from '@/lib/operations'
+import {
+  formatDateTime12h,
+  isTaskActive,
+  type NoticeTarget,
+} from '@/lib/operations'
 import { formatDateOnly } from '@/lib/prescription'
 import { partsToTime, timeToParts } from '@/lib/treatments'
 import {
@@ -65,14 +73,16 @@ type FollowUp = {
   pickup_hours: PickupHours | null
 }
 
+type NoticeTab = 'status' | 'tasks'
+
+/** Canal del paciente si tiene uno; si no, vacío para que el usuario lo elija. */
 function initialChannel(
   preferred: NoticeTarget['preferredChannel'],
-): FollowUpChannel {
-  return preferred === 'whatsapp' ||
-    preferred === 'telegram' ||
-    preferred === 'call'
-    ? preferred
-    : 'whatsapp'
+): FollowUpChannel | '' {
+  return (
+    FOLLOW_UP_CHANNELS.find((channel) => channel.value === preferred)?.value ??
+    ''
+  )
 }
 
 const controlClass =
@@ -82,7 +92,6 @@ const selectClass =
   'border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm transition outline-none focus:ring-2'
 
 const FIELD_ERRORS: Record<FollowUpField, string> = {
-  pickup_on: 'Indica la fecha de recogida.',
   pickup_at: 'Indica la fecha y hora de recogida.',
   delivered_at: 'Indica la fecha y hora de entrega.',
   channel: 'Elige el canal.',
@@ -118,14 +127,17 @@ export function NoticeDialog({
   target,
   onClose,
   onLogged,
+  initialState,
 }: {
   target: NoticeTarget
   onClose: () => void
   onLogged?: () => void
+  /** Estado destino ya elegido (por ejemplo, al arrastrar la tarjeta a otra columna). */
+  initialState?: FollowUpState
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const [toState, setToState] = useState<FollowUpState | ''>('')
+  const [toState, setToState] = useState<FollowUpState | ''>(initialState ?? '')
   const [values, setValues] = useState<FollowUpValues>({
     channel: initialChannel(target.preferredChannel),
   })
@@ -156,9 +168,24 @@ export function NoticeDialog({
     queryFn: () =>
       api<FollowUp>(`/api/v1/cycles/${encodeURIComponent(cycleId!)}/follow-up`),
   })
+  const cycleTasks = useCycleTasks(cycleId)
+  const [tab, setTab] = useState<NoticeTab>('status')
   const data = followUp.data
   const allowed = data?.allowed_next ?? []
   const chosen = toState && allowed.includes(toState) ? toState : ''
+  const notAllowed = Boolean(
+    data && initialState && !allowed.includes(initialState),
+  )
+  const defaultsApplied = useRef(false)
+  useEffect(() => {
+    if (!data || !initialState || defaultsApplied.current) return
+    defaultsApplied.current = true
+    if (data.allowed_next.includes(initialState))
+      setValues((current) => ({
+        ...current,
+        ...followUpDefaults(initialState, new Date(), data.pickup_hours),
+      }))
+  }, [data, initialState])
   const fields = chosen ? FOLLOW_UP_FIELDS[chosen] : []
   const missing = chosen ? missingFollowUpFields(chosen, values) : []
   const pickupError =
@@ -188,6 +215,7 @@ export function NoticeDialog({
         queryClient.invalidateQueries({ queryKey: ['board'] }),
         queryClient.invalidateQueries({ queryKey: ['cycles'] }),
         queryClient.invalidateQueries({ queryKey: ['pipeline'] }),
+        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
         queryClient.invalidateQueries({ queryKey: ['treatments'] }),
         queryClient.invalidateQueries({
           queryKey: ['patients', target.patientId, 'activities'],
@@ -238,12 +266,14 @@ export function NoticeDialog({
             onChange={(event) => setValue('channel', event.target.value)}
             className={selectClass}
           >
+            <option value="">Selecciona el canal</option>
             {FOLLOW_UP_CHANNELS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
           </Select>
+          {error && <span className="text-xs text-red-700">{error}</span>}
         </label>
       )
     }
@@ -340,10 +370,10 @@ export function NoticeDialog({
         </div>
       )
     }
-    const isDate =
-      field === 'delivered_on' ||
-      field === 'purchased_on' ||
-      field === 'pickup_on'
+    const isDate = field === 'delivered_on' || field === 'purchased_on'
+    const fillsPatientName =
+      field === 'contact_name' ||
+      (field === 'delivered_by' && chosen === 'entregado')
     return (
       <TextField
         key={field}
@@ -351,11 +381,18 @@ export function NoticeDialog({
         required={required}
         type={isDate ? 'date' : field === 'quantity' ? 'number' : 'text'}
         {...(field === 'quantity' ? { min: 0, step: 'any' } : {})}
-        {...(field === 'pickup_on' ? { min: todayLocal() } : {})}
         {...(isDate ? {} : { maxLength: 160, autoComplete: 'off' })}
         value={values[field] ?? ''}
         error={error}
         onChange={(event) => setValue(field, event.target.value)}
+        {...(fillsPatientName
+          ? {
+              hint: 'Doble clic en el campo para usar el nombre del paciente.',
+              onDoubleClick: () => {
+                if (!values[field]) setValue(field, target.patientName)
+              },
+            }
+          : {})}
       />
     )
   }
@@ -378,160 +415,199 @@ export function NoticeDialog({
       bodyClassName="pt-3"
       onClose={onClose}
     >
-      <form noValidate onSubmit={submit} className="grid gap-4">
-        <ModalSection
-          icon={<ListChecks className="size-4" />}
-          title="Estado Del Tratamiento"
-          defaultCollapsed={false}
-        >
-          {followUp.isLoading || cycles.isLoading ? (
-            <p className="text-muted text-sm">Cargando…</p>
-          ) : followUp.isError ? (
-            <p role="alert" className="text-sm text-red-700">
-              No pudimos cargar el seguimiento. {followUp.error.message}
-            </p>
-          ) : !data ? (
-            <p className="text-muted text-sm">
-              Este tratamiento no tiene reposiciones: el estado no se puede
-              cambiar desde aquí.
-            </p>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="grid content-start gap-1.5">
-                  <span className="text-ink text-sm font-medium">
-                    Estado Actual
-                  </span>
-                  <span className="bg-tealmax/10 text-ink inline-flex h-10 w-fit items-center rounded-lg px-3 text-sm font-semibold">
-                    {FOLLOW_UP_LABELS[data.current_state]}
-                  </span>
-                </div>
-                <label className="grid content-start gap-1.5">
-                  <span className="text-ink text-sm font-medium">
-                    Nuevo Estado
-                  </span>
-                  <Select
-                    value={chosen}
-                    disabled={allowed.length === 0 || save.isPending}
-                    onChange={(event) => {
-                      const next = event.target.value as FollowUpState | ''
-                      setToState(next)
-                      if (next)
-                        setValues((current) => ({
-                          ...current,
-                          ...followUpDefaults(
-                            next,
-                            new Date(),
-                            data?.pickup_hours,
-                          ),
-                        }))
-                      setShowErrors(false)
-                    }}
-                    className={selectClass}
-                  >
-                    <option value="">
-                      {allowed.length ? 'Selecciona un estado…' : '—'}
-                    </option>
-                    {allowed.map((state) => (
-                      <option key={state} value={state}>
-                        {FOLLOW_UP_LABELS[state]}
+      <Tabs<NoticeTab>
+        value={tab}
+        onChange={setTab}
+        className="mb-3"
+        tabs={[
+          {
+            value: 'status',
+            label: 'Estado',
+            icon: <ListChecks className="size-4" />,
+          },
+          {
+            value: 'tasks',
+            label: 'Tareas',
+            icon: <ClipboardList className="size-4" />,
+            badge: cycleTasks.data?.data.filter((task) =>
+              isTaskActive(task.status),
+            ).length,
+          },
+        ]}
+      />
+      {tab === 'tasks' ? (
+        <CycleTasksPanel
+          cycleId={cycleId}
+          patientId={target.patientId}
+          treatmentId={target.treatmentId}
+        />
+      ) : (
+        <form noValidate onSubmit={submit} className="grid gap-4">
+          <ModalSection
+            icon={<ListChecks className="size-4" />}
+            title="Estado Del Tratamiento"
+            defaultCollapsed={false}
+          >
+            {followUp.isLoading || cycles.isLoading ? (
+              <p className="text-muted text-sm">Cargando…</p>
+            ) : followUp.isError ? (
+              <p role="alert" className="text-sm text-red-700">
+                No pudimos cargar el seguimiento. {followUp.error.message}
+              </p>
+            ) : !data ? (
+              <p className="text-muted text-sm">
+                Este tratamiento no tiene reposiciones: el estado no se puede
+                cambiar desde aquí.
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="grid content-start gap-1.5">
+                    <span className="text-ink text-sm font-medium">
+                      Estado Actual
+                    </span>
+                    <span className="bg-tealmax/10 text-ink inline-flex h-10 w-fit items-center rounded-lg px-3 text-sm font-semibold">
+                      {FOLLOW_UP_LABELS[data.current_state]}
+                    </span>
+                  </div>
+                  <label className="grid content-start gap-1.5">
+                    <span className="text-ink text-sm font-medium">
+                      Nuevo Estado
+                    </span>
+                    <Select
+                      value={chosen}
+                      disabled={allowed.length === 0 || save.isPending}
+                      onChange={(event) => {
+                        const next = event.target.value as FollowUpState | ''
+                        setToState(next)
+                        if (next)
+                          setValues((current) => ({
+                            ...current,
+                            ...followUpDefaults(
+                              next,
+                              new Date(),
+                              data?.pickup_hours,
+                            ),
+                          }))
+                        setShowErrors(false)
+                      }}
+                      className={selectClass}
+                    >
+                      <option value="">
+                        {allowed.length ? 'Selecciona un estado…' : '—'}
                       </option>
-                    ))}
-                  </Select>
-                </label>
-              </div>
-              {allowed.length === 0 && (
-                <p className="text-muted text-xs">
-                  {data.closed
-                    ? 'La reposición está cerrada: no hay más estados a los que pasar.'
-                    : `«${FOLLOW_UP_LABELS[data.current_state]}» es un estado final: no hay más estados a los que pasar.`}
-                </p>
-              )}
-            </>
-          )}
-        </ModalSection>
-
-        {chosen && fields.length > 0 && (
-          <ModalSection
-            icon={<MessagesSquare className="size-4" />}
-            title={`Datos De ${FOLLOW_UP_LABELS[chosen]}`}
-            defaultCollapsed={false}
-          >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {fields.map(renderField)}
-            </div>
-          </ModalSection>
-        )}
-
-        {data && (
-          <ModalSection
-            icon={<History className="size-4" />}
-            title="Historial De Estados"
-            defaultCollapsed={false}
-          >
-            <ol className="grid gap-3">
-              {data.events.map((event) => {
-                const details = eventDetails(event)
-                return (
-                  <li
-                    key={event.id}
-                    className="border-border grid gap-0.5 border-l-2 pl-3 text-sm"
-                  >
-                    <p className="text-ink font-medium">
-                      {FOLLOW_UP_LABELS[event.to_state]}
-                      <span className="text-muted ml-2 text-xs font-normal">
-                        {formatDateTime12h(event.occurred_at)}
-                        {event.user?.name ? ` · ${event.user.name}` : ''}
-                      </span>
-                    </p>
-                    {details.map((line) => (
-                      <p key={line} className="text-muted text-xs">
-                        {line}
-                      </p>
-                    ))}
-                  </li>
-                )
-              })}
-            </ol>
-          </ModalSection>
-        )}
-
-        {save.isError && (
-          <div role="alert" className="grid gap-2 text-sm text-red-700">
-            <p>
-              No pudimos cambiar el estado.{' '}
-              {staleVersion
-                ? 'La reposición cambió mientras tanto: cierra y vuelve a abrir el seguimiento.'
-                : save.error.message}
-            </p>
-            {stockConflict && (
-              <Button
-                type="button"
-                className="w-fit"
-                disabled={save.isPending}
-                onClick={() => save.mutate(true)}
-              >
-                Continuar sin existencias
-              </Button>
+                      {allowed.map((state) => (
+                        <option key={state} value={state}>
+                          {FOLLOW_UP_LABELS[state]}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                </div>
+                {notAllowed && initialState && !data.closed && (
+                  <p role="alert" className="text-xs text-red-700">
+                    No se puede pasar de «{FOLLOW_UP_LABELS[data.current_state]}
+                    » a «{FOLLOW_UP_LABELS[initialState]}». Elige uno de los
+                    estados permitidos.
+                  </p>
+                )}
+                {allowed.length === 0 && (
+                  <p className="text-muted text-xs">
+                    {data.closed
+                      ? 'La reposición está cerrada: no hay más estados a los que pasar.'
+                      : `«${FOLLOW_UP_LABELS[data.current_state]}» es un estado final: no hay más estados a los que pasar.`}
+                  </p>
+                )}
+              </>
             )}
-          </div>
-        )}
+          </ModalSection>
 
-        <FormActions>
-          <Button type="button" className="w-full sm:w-auto" onClick={onClose}>
-            Cerrar
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            className="w-full sm:w-auto"
-            disabled={save.isPending || !chosen}
-          >
-            <ClipboardCheck className="size-4" />
-            {save.isPending ? 'Guardando…' : 'Guardar Estado'}
-          </Button>
-        </FormActions>
-      </form>
+          {chosen && fields.length > 0 && (
+            <ModalSection
+              icon={<MessagesSquare className="size-4" />}
+              title="Detalles"
+              defaultCollapsed={false}
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {fields.map(renderField)}
+              </div>
+            </ModalSection>
+          )}
+
+          {data && (
+            <ModalSection
+              icon={<History className="size-4" />}
+              title="Historial De Estados"
+              defaultCollapsed={false}
+            >
+              <ol className="grid gap-3">
+                {data.events.map((event) => {
+                  const details = eventDetails(event)
+                  return (
+                    <li
+                      key={event.id}
+                      className="border-border grid gap-0.5 border-l-2 pl-3 text-sm"
+                    >
+                      <p className="text-ink font-medium">
+                        {FOLLOW_UP_LABELS[event.to_state]}
+                        <span className="text-muted ml-2 text-xs font-normal">
+                          {formatDateTime12h(event.occurred_at)}
+                          {event.user?.name ? ` · ${event.user.name}` : ''}
+                        </span>
+                      </p>
+                      {details.map((line) => (
+                        <p key={line} className="text-muted text-xs">
+                          {line}
+                        </p>
+                      ))}
+                    </li>
+                  )
+                })}
+              </ol>
+            </ModalSection>
+          )}
+
+          {save.isError && (
+            <div role="alert" className="grid gap-2 text-sm text-red-700">
+              <p>
+                No pudimos cambiar el estado.{' '}
+                {staleVersion
+                  ? 'La reposición cambió mientras tanto: cierra y vuelve a abrir el seguimiento.'
+                  : save.error.message}
+              </p>
+              {stockConflict && (
+                <Button
+                  type="button"
+                  className="w-fit"
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(true)}
+                >
+                  Continuar sin existencias
+                </Button>
+              )}
+            </div>
+          )}
+
+          <FormActions>
+            <Button
+              type="button"
+              className="w-full sm:w-auto"
+              onClick={onClose}
+            >
+              Cerrar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full sm:w-auto"
+              disabled={save.isPending || !chosen}
+            >
+              <ClipboardCheck className="size-4" />
+              {save.isPending ? 'Guardando…' : 'Guardar Estado'}
+            </Button>
+          </FormActions>
+        </form>
+      )}
     </Dialog>
   )
 }

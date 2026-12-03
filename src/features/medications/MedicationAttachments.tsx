@@ -295,7 +295,8 @@ export function MedicationAttachments({
             />
             <Button
               type="button"
-              className="h-8 px-3 text-xs"
+              variant="primary"
+              className="h-7 px-2 text-xs"
               disabled={busy}
               onClick={() => inputRef.current?.click()}
             >
@@ -363,7 +364,7 @@ export function MedicationAttachments({
                       onClick={item.onPrimary}
                       className="text-muted hover:bg-surface hover:text-tealmax grid size-8 place-items-center rounded-md disabled:opacity-50"
                     >
-                      <Star className="size-4" />
+                      <Star className="text-cuidado size-4" />
                     </button>
                   )}
                   <button

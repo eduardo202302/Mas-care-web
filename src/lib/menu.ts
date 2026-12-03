@@ -84,7 +84,6 @@ export function menuIcon(name: string): LucideIcon {
  */
 export const alwaysAllowedPaths = [
   '/inicio',
-  '/dev/chips',
   '/perfil',
   '/panel-global',
   '/traspasos',

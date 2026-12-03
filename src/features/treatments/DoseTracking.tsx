@@ -1,15 +1,7 @@
 import { Select } from '@/components/ui/Select'
-import { formatTimestamp } from '@/lib/operations'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  CalendarClock,
-  CircleSlash,
-  Clock,
-  RotateCcw,
-  ShieldCheck,
-  Upload,
-} from 'lucide-react'
+import { Clock, ShieldCheck, Upload } from 'lucide-react'
 import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import { Button } from '@/components/ui/Button'
@@ -25,6 +17,7 @@ import {
   frequencyFromFields,
   isDoseFrequencyValid,
   loadDoseFrequencyFromSchedule,
+  todayInputValue,
   type DoseFrequencyType,
   type FrequencyMode,
   type PendingDoseChange,
@@ -42,17 +35,6 @@ function addDaysToDateString(dateStr: string, days: number) {
   const date = new Date(`${dateStr}T00:00:00Z`)
   date.setUTCDate(date.getUTCDate() + days)
   return date.toISOString().slice(0, 10)
-}
-
-/** Tiempo transcurrido desde una fecha, p.ej. "1a 3d" (año y días) o "45d" si todavía no cumple un año. */
-function elapsedSince(dateStr: string): string {
-  const totalDays = Math.max(
-    0,
-    Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000),
-  )
-  const years = Math.floor(totalDays / 365)
-  const days = totalDays % 365
-  return years > 0 ? `${years}a ${days}d` : `${days}d`
 }
 
 /** Abre un archivo protegido en una pestaña nueva (visor del navegador) en vez de descargarlo. */
@@ -89,39 +71,6 @@ type DoseSchedule = {
   authorizedBy: string | null
   authorizationNote: string | null
   authorizationDocumentPath: string | null
-}
-
-type DoseLogStatus = 'scheduled' | 'taken' | 'skipped' | 'rescheduled'
-
-type DoseLog = {
-  id: string
-  scheduledFor: string
-  status: DoseLogStatus
-  nominalQuantity: string
-  actualQuantity: string | null
-  skipReasonCode: string | null
-  skipReasonNote: string | null
-  rescheduledFor: string | null
-}
-
-const statusLabels: Record<DoseLogStatus, string> = {
-  scheduled: 'Pendiente',
-  taken: 'Tomada',
-  skipped: 'Omitida',
-  rescheduled: 'Reprogramada',
-}
-const statusChip: Record<DoseLogStatus, string> = {
-  scheduled: 'bg-slate-100 text-slate-800',
-  taken: 'bg-emerald-50 text-emerald-700',
-  skipped: 'bg-amber-50 text-amber-700',
-  rescheduled: 'bg-blue-50 text-blue-700',
-}
-const skipReasonLabels: Record<string, string> = {
-  patient_unavailable: 'Paciente no disponible',
-  side_effects: 'Efectos secundarios',
-  out_of_stock: 'Sin inventario',
-  medical_decision: 'Decisión médica',
-  other: 'Otro',
 }
 
 /** Active (or most recent) dosing schedule, with the form to open a new version when the dose or schedule changes. */
@@ -227,9 +176,7 @@ export function DoseScheduleCard({
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [dosePerIntake, setDosePerIntake] = useState('')
   const [showFrequencyError, setShowFrequencyError] = useState(false)
-  const [effectiveFrom, setEffectiveFrom] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  )
+  const [effectiveFrom, setEffectiveFrom] = useState(() => todayInputValue())
   const [mode, setMode] = useState<FrequencyMode>('hours')
   const [hoursPreset, setHoursPreset] = useState<string>('8')
   const [customHours, setCustomHours] = useState('')
@@ -265,20 +212,14 @@ export function DoseScheduleCard({
   })
   const active = schedules.data?.data.find((row) => !row.effectiveTo)
   const isChange = Boolean(active)
-  const allSchedules = schedules.data?.data ?? []
-  const firstEffectiveFrom = allSchedules.length
-    ? allSchedules.reduce(
-        (earliest, row) =>
-          row.effectiveFrom < earliest ? row.effectiveFrom : earliest,
-        allSchedules[0]!.effectiveFrom,
-      )
-    : null
-  // Las versiones son por día (sin hora): la nueva no puede empezar el mismo
-  // día que la activa o se solaparían, así que la fecha mínima es el día
-  // siguiente a su inicio.
-  const minEffectiveFrom = active
-    ? addDaysToDateString(active.effectiveFrom.slice(0, 10), 1)
-    : undefined
+  // Una versión que empieza hoy o más adelante todavía no tiene historial: un cambio para hoy (o para esa fecha)
+  // la reemplaza. Si la activa empezó antes, la nueva debe empezar después de su inicio.
+  const activeStart = active?.effectiveFrom.slice(0, 10)
+  const minEffectiveFrom = !activeStart
+    ? undefined
+    : activeStart >= todayInputValue()
+      ? todayInputValue()
+      : addDaysToDateString(activeStart, 1)
 
   /** Precarga los controles de frecuencia a partir del horario activo. */
   function loadFrequencyFromSchedule(schedule: DoseSchedule) {
@@ -317,9 +258,9 @@ export function DoseScheduleCard({
     if (active) {
       setDosePerIntake(active.dosePerIntake)
       loadFrequencyFromSchedule(active)
-      const today = new Date().toISOString().slice(0, 10)
-      const min = addDaysToDateString(active.effectiveFrom.slice(0, 10), 1)
-      const from = min > today ? min : today
+      const today = todayInputValue()
+      const activeFrom = active.effectiveFrom.slice(0, 10)
+      const from = activeFrom > today ? activeFrom : today
       setEffectiveFrom(from)
       const freq = loadDoseFrequencyFromSchedule(active)
       setPrefillKey(
@@ -344,7 +285,7 @@ export function DoseScheduleCard({
       setPrefillKey(null)
       setDosePerIntake('')
       resetFrequencyFields()
-      setEffectiveFrom(new Date().toISOString().slice(0, 10))
+      setEffectiveFrom(todayInputValue())
     }
     setReason('')
     setAuthorizedBy('')
@@ -441,12 +382,12 @@ export function DoseScheduleCard({
       )
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ['treatments', treatmentId, 'dose-schedules'],
-      })
-      await queryClient.invalidateQueries({
-        queryKey: ['treatments', treatmentId, 'doses'],
-      })
+      // La dosis también cambia el fin de cobertura y lo que muestran las tarjetas de tratamiento, el tablero y el panel.
+      await Promise.all(
+        ['treatments', 'cycles', 'board', 'dashboard', 'patients'].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      )
       setOpen(false)
       setReason('')
       setAuthorizedBy('')
@@ -483,7 +424,12 @@ export function DoseScheduleCard({
             </div>
             <div className="justify-self-end">
               {canWrite && showChangeButton && (
-                <Button type="button" onClick={() => setOpen(true)}>
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => setOpen(true)}
+                >
                   Modificar Dosis
                 </Button>
               )}
@@ -623,6 +569,7 @@ export function DoseScheduleCard({
                 <div className="flex items-end gap-3">
                   <TextField
                     label="Vigente desde"
+                    hint="Día en que empieza a aplicarse el cambio de dosis. Puede ser hoy o una fecha futura."
                     type="date"
                     required
                     className="w-40"
@@ -630,11 +577,6 @@ export function DoseScheduleCard({
                     value={effectiveFrom}
                     onChange={(event) => setEffectiveFrom(event.target.value)}
                   />
-                  {firstEffectiveFrom ? (
-                    <span className="text-muted mb-2 text-sm">
-                      Transcurrido {elapsedSince(firstEffectiveFrom)}
-                    </span>
-                  ) : null}
                 </div>
               )}
               <TextAreaField
@@ -763,338 +705,5 @@ export function DoseScheduleCard({
         </Dialog>
       )}
     </>
-  )
-}
-
-/** Occurrence-by-occurrence log: mark taken/skipped/rescheduled, or correct a past entry. */
-export function DoseTimeline({ treatmentId }: { treatmentId: string }) {
-  const queryClient = useQueryClient()
-  const canLog = useCan('dose:log')
-  const canCorrect = useCan('dose:correct')
-  const [skipTarget, setSkipTarget] = useState<string | null>(null)
-  const [rescheduleTarget, setRescheduleTarget] = useState<string | null>(null)
-  const [correctTarget, setCorrectTarget] = useState<string | null>(null)
-  const [skipReasonCode, setSkipReasonCode] = useState('patient_unavailable')
-  const [skipReasonNote, setSkipReasonNote] = useState('')
-  const [rescheduledFor, setRescheduledFor] = useState('')
-  const [correctionNote, setCorrectionNote] = useState('')
-
-  const doses = useQuery({
-    queryKey: ['treatments', treatmentId, 'doses'],
-    queryFn: () =>
-      api<{ data: DoseLog[] }>(
-        `/api/v1/treatments/${encodeURIComponent(treatmentId)}/doses`,
-      ),
-  })
-
-  const invalidate = () =>
-    Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: ['treatments', treatmentId, 'doses'],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ['treatments', treatmentId, 'inventory'],
-      }),
-    ])
-
-  const take = useMutation({
-    mutationFn: (doseLogId: string) =>
-      api(
-        `/api/v1/treatments/${encodeURIComponent(treatmentId)}/doses/${encodeURIComponent(doseLogId)}/take`,
-        { method: 'POST', body: JSON.stringify({}) },
-      ),
-    onSuccess: invalidate,
-  })
-  const skip = useMutation({
-    mutationFn: () =>
-      api(
-        `/api/v1/treatments/${encodeURIComponent(treatmentId)}/doses/${encodeURIComponent(skipTarget!)}/skip`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            skip_reason_code: skipReasonCode,
-            skip_reason_note: skipReasonNote.trim() || null,
-          }),
-        },
-      ),
-    onSuccess: async () => {
-      await invalidate()
-      setSkipTarget(null)
-      setSkipReasonNote('')
-    },
-  })
-  const reschedule = useMutation({
-    mutationFn: () =>
-      api(
-        `/api/v1/treatments/${encodeURIComponent(treatmentId)}/doses/${encodeURIComponent(rescheduleTarget!)}/reschedule`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            rescheduled_for: new Date(rescheduledFor).toISOString(),
-          }),
-        },
-      ),
-    onSuccess: async () => {
-      await invalidate()
-      setRescheduleTarget(null)
-      setRescheduledFor('')
-    },
-  })
-  const correct = useMutation({
-    mutationFn: () =>
-      api(
-        `/api/v1/treatments/${encodeURIComponent(treatmentId)}/doses/${encodeURIComponent(correctTarget!)}/correct`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ correction_note: correctionNote.trim() }),
-        },
-      ),
-    onSuccess: async () => {
-      await invalidate()
-      setCorrectTarget(null)
-      setCorrectionNote('')
-    },
-  })
-
-  const rows = doses.data?.data ?? []
-
-  // Sin tomas la card no existe: el estado vacío solo añadía ruido a la ficha.
-  if (!rows.length) return null
-
-  return (
-    <div className="border-border mt-4 min-w-0 rounded-xl border bg-white p-5">
-      <h3 className="text-petroleo mb-3 font-semibold">Tomas</h3>
-      <ul className="grid gap-2">
-        {rows.map((dose) => (
-          <li
-            key={dose.id}
-            className="border-border flex flex-wrap items-center justify-between gap-2 border-b pb-3 text-sm last:border-0 last:pb-0"
-          >
-            <div>
-              <p className="text-ink font-medium">
-                {formatTimestamp(dose.scheduledFor)}
-              </p>
-              {dose.status === 'scheduled' &&
-              new Date(dose.scheduledFor) < new Date() ? (
-                <span className="mt-1 inline-flex rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-700">
-                  Retrasada
-                </span>
-              ) : (
-                <span
-                  className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusChip[dose.status]}`}
-                >
-                  {statusLabels[dose.status]}
-                </span>
-              )}
-              {dose.skipReasonCode && (
-                <span className="text-muted ml-2 text-xs">
-                  {skipReasonLabels[dose.skipReasonCode] ?? dose.skipReasonCode}
-                </span>
-              )}
-            </div>
-            <div className="flex gap-1.5">
-              {dose.status === 'scheduled' && canLog && (
-                <>
-                  <Button type="button" onClick={() => take.mutate(dose.id)}>
-                    Tomar
-                  </Button>
-                  <Button type="button" onClick={() => setSkipTarget(dose.id)}>
-                    Omitir
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={() => setRescheduleTarget(dose.id)}
-                  >
-                    Reprogramar
-                  </Button>
-                </>
-              )}
-              {dose.status !== 'scheduled' && canCorrect && (
-                <Button type="button" onClick={() => setCorrectTarget(dose.id)}>
-                  Corregir
-                </Button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      {skipTarget && (
-        <Dialog
-          title="Omitir Toma"
-          description="Explica por qué no se tomó esta dosis."
-          icon={<CircleSlash className="size-5" />}
-          compactHeader
-          bodyClassName="pt-3"
-          onClose={() => setSkipTarget(null)}
-        >
-          <form
-            className="grid gap-5"
-            onSubmit={(event) => {
-              event.preventDefault()
-              skip.mutate()
-            }}
-          >
-            <ModalSection
-              icon={<CircleSlash className="size-4" />}
-              title="Motivo de la Omisión"
-            >
-              <label className="text-ink grid gap-1.5 text-sm font-medium">
-                <span className="after:ml-0.5 after:text-red-600 after:content-['*']">
-                  Motivo
-                </span>
-                <Select
-                  value={skipReasonCode}
-                  onChange={(event) => setSkipReasonCode(event.target.value)}
-                  className="border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2"
-                >
-                  {Object.entries(skipReasonLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-              <TextAreaField
-                label="Nota (obligatoria si el motivo es 'Otro')"
-                value={skipReasonNote}
-                onChange={(event) => setSkipReasonNote(event.target.value)}
-              />
-            </ModalSection>
-            {skip.isError && (
-              <p role="alert" className="text-sm text-red-700">
-                {skip.error.message}
-              </p>
-            )}
-            <FormActions>
-              <Button
-                type="button"
-                className="w-full sm:w-auto"
-                onClick={() => setSkipTarget(null)}
-              >
-                Cancelar
-              </Button>
-              <Button
-                variant="primary"
-                type="submit"
-                className="w-full sm:w-auto"
-                disabled={skip.isPending}
-              >
-                {skip.isPending ? 'Guardando…' : 'Guardar'}
-              </Button>
-            </FormActions>
-          </form>
-        </Dialog>
-      )}
-
-      {rescheduleTarget && (
-        <Dialog
-          title="Reprogramar Toma"
-          description="Se crea una nueva toma pendiente en el horario elegido."
-          icon={<CalendarClock className="size-5" />}
-          compactHeader
-          bodyClassName="pt-3"
-          onClose={() => setRescheduleTarget(null)}
-        >
-          <form
-            className="grid gap-5"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!rescheduledFor) return
-              reschedule.mutate()
-            }}
-          >
-            <ModalSection
-              icon={<CalendarClock className="size-4" />}
-              title="Crear Horario"
-            >
-              <TextField
-                label="Nueva fecha y hora"
-                type="datetime-local"
-                required
-                value={rescheduledFor}
-                onChange={(event) => setRescheduledFor(event.target.value)}
-              />
-            </ModalSection>
-            {reschedule.isError && (
-              <p role="alert" className="text-sm text-red-700">
-                {reschedule.error.message}
-              </p>
-            )}
-            <FormActions>
-              <Button
-                type="button"
-                className="w-full sm:w-auto"
-                onClick={() => setRescheduleTarget(null)}
-              >
-                Cancelar
-              </Button>
-              <Button
-                variant="primary"
-                type="submit"
-                className="w-full sm:w-auto"
-                disabled={reschedule.isPending}
-              >
-                {reschedule.isPending ? 'Guardando…' : 'Guardar'}
-              </Button>
-            </FormActions>
-          </form>
-        </Dialog>
-      )}
-
-      {correctTarget && (
-        <Dialog
-          title="Corregir Registro"
-          description="Revierte esta toma a pendiente. Queda en el historial, nunca se borra."
-          icon={<RotateCcw className="size-5" />}
-          compactHeader
-          bodyClassName="pt-3"
-          onClose={() => setCorrectTarget(null)}
-        >
-          <form
-            className="grid gap-5"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!correctionNote.trim()) return
-              correct.mutate()
-            }}
-          >
-            <ModalSection
-              icon={<RotateCcw className="size-4" />}
-              title="Detalle de la Corrección"
-            >
-              <TextAreaField
-                label="Explica la corrección"
-                required
-                value={correctionNote}
-                onChange={(event) => setCorrectionNote(event.target.value)}
-              />
-            </ModalSection>
-            {correct.isError && (
-              <p role="alert" className="text-sm text-red-700">
-                {correct.error.message}
-              </p>
-            )}
-            <FormActions>
-              <Button
-                type="button"
-                className="w-full sm:w-auto"
-                onClick={() => setCorrectTarget(null)}
-              >
-                Cancelar
-              </Button>
-              <Button
-                variant="primary"
-                type="submit"
-                className="w-full sm:w-auto"
-                disabled={correct.isPending}
-              >
-                {correct.isPending ? 'Guardando…' : 'Guardar'}
-              </Button>
-            </FormActions>
-          </form>
-        </Dialog>
-      )}
-    </div>
   )
 }

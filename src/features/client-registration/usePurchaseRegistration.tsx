@@ -7,8 +7,9 @@ import { Select } from '@/components/ui/Select'
 import { TextField } from '@/components/ui/TextField'
 import { api } from '@/lib/http'
 import { useActiveBranch } from '@/lib/active-branch'
-import { useAccessibleBranches } from '@/lib/permissions'
+import { useAccessibleBranches, useMe } from '@/lib/permissions'
 import { todayDateOnly } from '@/lib/prescription'
+import { requestLabelPrint } from '@/features/settings/label-print-request'
 import { createTreatmentFromForm, type Treatment } from '@/lib/treatments'
 import type { paths } from '@/lib/api-types'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
@@ -81,7 +82,7 @@ export async function registerPurchase(
 ): Promise<Treatment> {
   const today = todayDateOnly()
   const isCurrent = draft.origin === 'current'
-  const purchasedOn = isCurrent ? today : draft.purchaseDate
+  const purchasedOn = draft.purchaseDate
   if (!progress.treatment)
     progress.treatment = (await createTreatmentFromForm(
       patientId,
@@ -127,6 +128,7 @@ export async function registerPurchase(
   progress.delivered = true
   if (!isCurrent)
     await applyRemainingStock(treatment.id, draft.remaining, values, today)
+  if (values.printLabel) requestLabelPrint(treatment.id)
   return treatment
 }
 
@@ -136,9 +138,28 @@ export function usePurchaseRegistration(
   const [origin, setOrigin] = useState<Origin | null>(null)
   const [place, setPlace] = useState('')
   const [deliveryBranchId, setDeliveryBranchId] = useState('')
-  const [purchaseDate, setPurchaseDate] = useState(todayDateOnly())
+  const [purchaseDate, setPurchaseDate] = useState('')
   const [purchaseQuantity, setPurchaseQuantity] = useState('')
-  const [remainingQuantity, setRemainingQuantity] = useState('')
+  // null = sin escribir a mano: se calcula con la dosis y la fecha de compra.
+  const [remainingOverride, setRemainingOverride] = useState<string | null>(
+    null,
+  )
+  const unitsPerDayRef = useRef<number | null>(null)
+
+  function computedRemaining() {
+    const quantity = Number(purchaseQuantity)
+    const unitsPerDay = unitsPerDayRef.current
+    if (!(quantity > 0) || !purchaseDate || !unitsPerDay) return ''
+    const [year = 0, month = 1, day = 1] = purchaseDate.split('-').map(Number)
+    const [ty = 0, tm = 1, td = 1] = todayDateOnly().split('-').map(Number)
+    const days = Math.round(
+      (Date.UTC(ty, tm - 1, td) - Date.UTC(year, month - 1, day)) / 86_400_000,
+    )
+    if (days < 0) return ''
+    const left = Math.max(0, quantity - unitsPerDay * days)
+    return String(Math.round(left * 100) / 100)
+  }
+  const currentRemaining = () => remainingOverride ?? computedRemaining()
   // Si el tratamiento se creó pero el registro de la compra falló, un reintento no lo duplica.
   const created = useRef<{
     patientId: string
@@ -149,35 +170,40 @@ export function usePurchaseRegistration(
     queryKey: ['branches'],
     queryFn: () => api<BranchList>('/api/v1/branches'),
   })
-  // Sucursal donde se entregó: se sugiere la del usuario que registra.
-  const { branchId: activeBranchId } = useActiveBranch()
+  const me = useMe()
   const accessibleBranches = useAccessibleBranches(branches.data?.data ?? [])
-  const suggestedBranchId =
-    [activeBranchId, patient?.primaryBranchId].find((id) =>
-      accessibleBranches.some((branch) => branch.id === id),
-    ) ??
+  const placeBranchId = accessibleBranches.some(
+    (branch) => branch.id === deliveryBranchId,
+  )
+    ? deliveryBranchId
+    : ''
+  const { branchId: activeBranchId } = useActiveBranch()
+  const userBranchId =
+    accessibleBranches.find((branch) => branch.id === activeBranchId)?.id ??
+    me.data?.branches[0]?.id ??
     accessibleBranches[0]?.id ??
     ''
-  const placeBranchId = deliveryBranchId || suggestedBranchId
+  const effectiveBranchId = origin === 'current' ? userBranchId : placeBranchId
 
   function reset() {
     created.current = null
     setOrigin(null)
     setPlace('')
     setDeliveryBranchId('')
-    setPurchaseDate(todayDateOnly())
+    setPurchaseDate('')
     setPurchaseQuantity('')
-    setRemainingQuantity('')
+    setRemainingOverride(null)
   }
 
   function draft(): PurchaseDraft {
     if (!origin) throw new Error('Indica el tipo de compra.')
     const today = todayDateOnly()
     const quantity = Number(purchaseQuantity)
+    const remainingQuantity = currentRemaining()
     const remaining = Number(remainingQuantity)
     const isCurrent = origin === 'current'
     const purchasedOn = isCurrent ? today : purchaseDate
-    if (origin !== 'external' ? !placeBranchId : !place.trim())
+    if (origin !== 'external' ? !effectiveBranchId : !place.trim())
       throw new Error(
         origin !== 'external'
           ? 'Indica la sucursal de la entrega.'
@@ -193,7 +219,7 @@ export function usePurchaseRegistration(
     return {
       origin,
       place: place.trim(),
-      branchId: placeBranchId,
+      branchId: effectiveBranchId,
       purchaseDate: purchasedOn,
       quantity,
       remaining: isCurrent ? 0 : remaining,
@@ -217,81 +243,110 @@ export function usePurchaseRegistration(
   }
 
   const isCurrentOrigin = origin === 'current'
-  const originBlock = (noticeField: ReactNode) => (
-    <ModalSection
-      icon={<ShoppingCart className="size-4" />}
-      title="¿Dónde la Compró?"
-      defaultCollapsed={false}
-    >
-      <PurchaseTypeSelect value={origin} onChange={setOrigin} />
-      {origin && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {origin === 'external' ? (
-            <TextField
-              label="Lugar"
-              required
-              value={place}
-              onChange={(event) => setPlace(event.target.value)}
-              maxLength={160}
-              placeholder="Farmacia o comercio"
-            />
-          ) : origin === 'previous' ? (
-            <div className="grid content-start gap-1.5">
-              <label
-                htmlFor="client-registration-branch"
-                className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']"
-              >
-                Sucursal
-              </label>
-              <Select
-                id="client-registration-branch"
-                value={placeBranchId}
-                onChange={(event) => setDeliveryBranchId(event.target.value)}
-                className="border-border focus:border-tealmax h-10 w-full min-w-0 truncate rounded-lg border bg-white px-3 text-sm outline-none"
-              >
-                {accessibleBranches.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
-                    {branch.name}
-                  </option>
-                ))}
-              </Select>
+  const originBlock = (
+    noticeField: ReactNode,
+    unitsPerDay: number | null = null,
+    unit = '',
+  ) => {
+    unitsPerDayRef.current = unitsPerDay
+    return (
+      <ModalSection
+        icon={<ShoppingCart className="size-4" />}
+        title="¿Dónde la Compró?"
+        defaultCollapsed={false}
+      >
+        <PurchaseTypeSelect value={origin} onChange={setOrigin} />
+        {origin && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div
+              className={
+                isCurrentOrigin ? 'hidden' : 'grid content-start gap-3'
+              }
+            >
+              {origin === 'external' ? (
+                <TextField
+                  label="Lugar"
+                  required
+                  value={place}
+                  onChange={(event) => setPlace(event.target.value)}
+                  maxLength={160}
+                  placeholder="Farmacia o comercio"
+                />
+              ) : origin === 'previous' ? (
+                <div className="grid content-start gap-1.5">
+                  <label
+                    htmlFor="client-registration-branch"
+                    className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']"
+                  >
+                    Sucursal
+                  </label>
+                  <Select
+                    id="client-registration-branch"
+                    value={placeBranchId}
+                    onChange={(event) =>
+                      setDeliveryBranchId(event.target.value)
+                    }
+                    className="border-border focus:border-tealmax h-10 w-full min-w-0 truncate rounded-lg border bg-white px-3 text-sm outline-none"
+                  >
+                    <option value="">Selecciona</option>
+                    {accessibleBranches.map((branch) => (
+                      <option key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
+              {!isCurrentOrigin && noticeField}
             </div>
-          ) : null}
-          <TextField
-            label="Cantidad Comprada"
-            required
-            type="number"
-            min="0.001"
-            step="any"
-            value={purchaseQuantity}
-            onChange={(event) => setPurchaseQuantity(event.target.value)}
-          />
-          {origin !== 'current' && (
-            <TextField
-              label="Fecha de Compra"
-              required
-              type="date"
-              max={todayDateOnly()}
-              value={purchaseDate}
-              onChange={(event) => setPurchaseDate(event.target.value)}
-            />
-          )}
-          {!isCurrentOrigin && (
-            <TextField
-              label="Cantidad que le Queda"
-              required
-              type="number"
-              min="0"
-              step="any"
-              value={remainingQuantity}
-              onChange={(event) => setRemainingQuantity(event.target.value)}
-            />
-          )}
-        </div>
-      )}
-      {noticeField}
-    </ModalSection>
-  )
+            <div className="grid content-start gap-3">
+              {!isCurrentOrigin && (
+                <TextField
+                  label="Fecha de Compra"
+                  required
+                  type="date"
+                  max={todayDateOnly()}
+                  value={purchaseDate}
+                  onChange={(event) => {
+                    setPurchaseDate(event.target.value)
+                    setRemainingOverride(null)
+                  }}
+                />
+              )}
+              <TextField
+                label="Cantidad Comprada"
+                unit={unit}
+                required
+                type="number"
+                min="0.001"
+                step="any"
+                value={purchaseQuantity}
+                onChange={(event) => {
+                  setPurchaseQuantity(event.target.value)
+                  setRemainingOverride(null)
+                }}
+              />
+              {!isCurrentOrigin && (
+                <TextField
+                  label="Cantidad que le Queda"
+                  required
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={currentRemaining()}
+                  onChange={(event) => setRemainingOverride(event.target.value)}
+                />
+              )}
+            </div>
+          </div>
+        )}
+        {(!origin || isCurrentOrigin) && noticeField}
+      </ModalSection>
+    )
+  }
 
-  return { originBlock, register, draft, reset }
+  const purchasedQuantity =
+    Number(purchaseQuantity) > 0 ? Number(purchaseQuantity) : null
+
+  return { originBlock, register, draft, reset, purchasedQuantity }
 }

@@ -7,7 +7,18 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { LayoutGrid, List, PackageCheck, RefreshCw } from 'lucide-react'
+import {
+  History,
+  LayoutGrid,
+  List,
+  PackageCheck,
+  RefreshCw,
+} from 'lucide-react'
+import { CycleHistoryTable } from './CycleHistoryTable'
+import {
+  followUpStateOfStage,
+  type FollowUpState,
+} from '@/features/dashboard/follow-up-fields'
 import { Button } from '@/components/ui/Button'
 import {
   DateRangeFilter,
@@ -31,7 +42,6 @@ import {
   isOpenCycle,
   movePromptsNotice,
   statusOfLane,
-  yesterdayRange,
   type BoardCard,
   type BoardColumnKey,
   type BoardData,
@@ -48,18 +58,13 @@ import {
   moveCycle,
 } from './board-api'
 import { BoardFilters as BoardFilterBar } from './BoardFilters'
-import {
-  BoardNoticeDialog,
-  ChangeExpectedDateDialog,
-  StockOutDialog,
-} from './BoardDialogs'
+import { BoardNoticeDialog, StockOutDialog } from './BoardDialogs'
 import { CycleCard } from './CycleCard'
 import { CycleTable } from './CycleTable'
 import {
   emptyCycleColumnFilters,
   type CycleColumnFilters,
 } from './cycleColumnFilters'
-import { IncidentFormDialog } from '@/features/incidents/IncidentFormDialog'
 import { StockMarkDialog } from '@/features/settings/StockMarkDialog'
 
 /** Carril del servidor del que salen las tarjetas de una etapa. */
@@ -99,12 +104,10 @@ export default function BoardPage() {
   const boardView = useUiStore((state) => state.boardView)
   const setBoardView = useUiStore((state) => state.setBoardView)
 
-  // Los estados no se cambian desde el tablero (arrastrar, menú, selector de etapa): se cambian con el Seguimiento del paciente.
+  // El menú y el selector de etapa de la tarjeta no cambian el estado: se cambia arrastrando la tarjeta o con el Seguimiento del paciente.
   const canMove = false
-  const canEditDate = useCan('cycle:edit-date')
+  const canDrag = useCan('cycle:move')
   const canWrite = useCan('treatments:write')
-  const canCreateIncident = useCan('incident:create')
-  const canMarkStock = useCan('stock:mark')
 
   const filters = useMemo(
     () => boardFiltersFromSearch(searchParams),
@@ -127,6 +130,7 @@ export default function BoardPage() {
     Boolean(me) &&
     (privileged || branches.length === 0 || Boolean(effectiveFilters.branch_id))
 
+  const isHistory = searchParams.get('view') === 'historico'
   const view: BoardView =
     searchParams.get('view') === 'tabla'
       ? 'table'
@@ -154,18 +158,23 @@ export default function BoardPage() {
     setSearchParams,
   ])
 
-  // Al entrar al módulo siempre se parte de la tabla y del filtro "Ayer" (por fecha de venta: todo hasta ayer, sin hoy).
+  // Al entrar al módulo siempre se parte de la tabla y del filtro "Ayer" (por fecha de venta: todas menos hoy).
   const [ready, setReady] = useState(false)
   useEffect(() => {
+    // Al volver al histórico (por ejemplo desde un paciente) se conserva esa vista y sus filtros.
+    if (searchParams.get('view') === 'historico') {
+      setReady(true)
+      return
+    }
     setBoardView('table')
-    const yesterday = yesterdayRange()
+    const yesterday = presetRange('yesterday')
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
         next.delete('view')
         next.delete('expected_from')
         next.delete('expected_to')
-        next.set('expected_except', yesterday.except)
+        if (yesterday.except) next.set('expected_except', yesterday.except)
         return next
       },
       { replace: true },
@@ -213,11 +222,10 @@ export default function BoardPage() {
   const [noticeCard, setNoticeCard] = useState<{
     card: BoardCard
     afterMove: boolean
+    initialState?: FollowUpState
   } | null>(null)
   const [editingCycle, setEditingCycle] = useState<BoardCard | null>(null)
   const [closing, setClosing] = useState<BoardCard | null>(null)
-  const [dateCard, setDateCard] = useState<BoardCard | null>(null)
-  const [incidentCard, setIncidentCard] = useState<BoardCard | null>(null)
   const [stockCard, setStockCard] = useState<BoardCard | null>(null)
   const [stockConflict, setStockConflict] = useState<{
     card: BoardCard
@@ -311,12 +319,6 @@ export default function BoardPage() {
           )
         }
       }
-      if (result.incident_id) {
-        toast.push(
-          'Se creó una incidencia por falta de existencias.',
-          'warning',
-        )
-      }
     },
     onSettled: (_data, _error, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['board'] })
@@ -324,7 +326,6 @@ export default function BoardPage() {
       void queryClient.invalidateQueries({
         queryKey: ['patients', variables.card.patient.id, 'activities'],
       })
-      void queryClient.invalidateQueries({ queryKey: ['incidents'] })
     },
   })
 
@@ -408,6 +409,17 @@ export default function BoardPage() {
       (item) => columnKeyOfStage(item, stages, hasCreated) === moveRequest.to,
     )
     if (!stage) return
+    // Cambiar de columna se hace con el Seguimiento (mismas reglas y datos por estado); dentro de la misma columna solo se reordena.
+    if (moveRequest.from !== moveRequest.to) {
+      const state = followUpStateOfStage(stage)
+      if (state)
+        setNoticeCard({
+          card: moveRequest.item,
+          afterMove: false,
+          initialState: state,
+        })
+      return
+    }
     if (blockedByCancelled(moveRequest.item, stage.system_status)) return
     const lane = laneOfStage(stage, hasCreated)
     move.mutate({
@@ -551,10 +563,10 @@ export default function BoardPage() {
           <button
             type="button"
             role="tab"
-            aria-selected={view === 'board'}
+            aria-selected={!isHistory && view === 'board'}
             onClick={() => setView('board')}
             className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold transition ${
-              view === 'board'
+              !isHistory && view === 'board'
                 ? 'border-tealmax text-petroleo'
                 : 'text-muted hover:text-ink border-transparent'
             }`}
@@ -565,10 +577,10 @@ export default function BoardPage() {
           <button
             type="button"
             role="tab"
-            aria-selected={view === 'table'}
+            aria-selected={!isHistory && view === 'table'}
             onClick={() => setView('table')}
             className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold transition ${
-              view === 'table'
+              !isHistory && view === 'table'
                 ? 'border-tealmax text-petroleo'
                 : 'text-muted hover:text-ink border-transparent'
             }`}
@@ -576,55 +588,77 @@ export default function BoardPage() {
             <List className="size-3.5" />
             Tabla
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isHistory}
+            onClick={() => {
+              const params = new URLSearchParams(searchParams)
+              params.set('view', 'historico')
+              setSearchParams(params, { replace: true })
+            }}
+            className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold transition ${
+              isHistory
+                ? 'border-tealmax text-petroleo'
+                : 'text-muted hover:text-ink border-transparent'
+            }`}
+          >
+            <History className="size-3.5" />
+            Histórico
+          </button>
         </div>
       </nav>
 
-      <BoardFilterBar
-        filters={filters}
-        onChange={updateFilters}
-        branchOptions={branches}
-        branchLocked={Boolean(lockedBranch)}
-        privileged={privileged}
-        meId={me?.user.id}
-        columnFilters={view === 'table' ? columnFilters : undefined}
-        onColumnFiltersChange={view === 'table' ? setColumnFilters : undefined}
-        rightActions={
-          <div className="flex items-center gap-2">
-            {view === 'table' && (
-              <ExportButton
-                entity="cycles"
-                filters={{ branchId: effectiveFilters.branch_id }}
-              />
-            )}
-            {canCreateCycle && (
+      {!isHistory && (
+        <BoardFilterBar
+          filters={filters}
+          onChange={updateFilters}
+          branchOptions={branches}
+          branchLocked={Boolean(lockedBranch)}
+          privileged={privileged}
+          meId={me?.user.id}
+          columnFilters={view === 'table' ? columnFilters : undefined}
+          onColumnFiltersChange={
+            view === 'table' ? setColumnFilters : undefined
+          }
+          rightActions={
+            <div className="flex items-center gap-2">
+              {view === 'table' && (
+                <ExportButton
+                  entity="cycles"
+                  filters={{ branchId: effectiveFilters.branch_id }}
+                />
+              )}
+              {canCreateCycle && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => setNewCycleFor('top')}
+                >
+                  <PackageCheck className="size-4" />
+                  Crear Reposición
+                </Button>
+              )}
               <Button
                 type="button"
-                variant="primary"
-                onClick={() => setNewCycleFor('top')}
+                className="size-10 px-0"
+                aria-label="Actualizar tablero"
+                onClick={() => {
+                  void board.refetch()
+                  void queryClient.invalidateQueries({ queryKey: ['cycles'] })
+                }}
+                disabled={board.isFetching}
               >
-                <PackageCheck className="size-4" />
-                Crear Reposición
+                <RefreshCw
+                  className={`size-4 ${board.isFetching ? 'animate-spin' : ''}`}
+                />
               </Button>
-            )}
-            <Button
-              type="button"
-              className="size-10 px-0"
-              aria-label="Actualizar tablero"
-              onClick={() => {
-                void board.refetch()
-                void queryClient.invalidateQueries({ queryKey: ['cycles'] })
-              }}
-              disabled={board.isFetching}
-            >
-              <RefreshCw
-                className={`size-4 ${board.isFetching ? 'animate-spin' : ''}`}
-              />
-            </Button>
-          </div>
-        }
-      />
+            </div>
+          }
+        />
+      )}
 
-      {board.isError && (
+      {board.isError && !isHistory && (
         <div
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
@@ -636,15 +670,18 @@ export default function BoardPage() {
         </div>
       )}
 
-      {/* Only the table view is height-constrained so its body scrolls internally; the kanban view keeps growing with the page. */}
-      <div className={view === 'table' ? 'min-h-0 flex-1' : undefined}>
-        {view === 'table' ? (
+      {/* El contenedor ocupa el alto restante: el encabezado queda fijo y solo se desplazan las columnas o la tabla. */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {isHistory ? (
+          <CycleHistoryTable />
+        ) : view === 'table' ? (
           <CycleTable
             filters={effectiveFilters}
             columnFilters={columnFilters}
             canMove={canMove}
             onSetStage={(card, stage) => void setStageFromTable(card, stage)}
             onOpenCard={(card) => navigate(`/pacientes/${card.patient.id}`)}
+            onOpenFollowUp={(card) => setNoticeCard({ card, afterMove: false })}
           />
         ) : board.isLoading || !branchReady || !pipeline ? null : board.data &&
           board.data.totals.open + board.data.totals.closed === 0 ? (
@@ -660,26 +697,21 @@ export default function BoardPage() {
               `${card.patient.nombre}, ${card.medication.nombre}`
             }
             canDragItem={(card, columnKey) =>
-              canMove && isOpenCycle(card) && columnKey !== 'closed'
+              canDrag && isOpenCycle(card) && columnKey !== 'closed'
             }
             onMove={handleMove}
             testIdPrefix="board"
             ariaLabel="Tablero de Reposiciones"
+            fillHeight
             renderCard={(card, options) => (
               <CycleCard
                 card={card}
                 canMove={canMove}
-                canEditDate={canEditDate}
                 canWrite={canWrite}
-                canCreateIncident={canCreateIncident}
-                canMarkStock={canMarkStock}
                 dragHandleProps={options.dragHandleProps}
                 onEdit={() => setEditingCycle(card)}
                 onNotice={() => setNoticeCard({ card, afterMove: false })}
-                onChangeDate={() => setDateCard(card)}
-                onCreateIncident={() => setIncidentCard(card)}
                 onMoveTo={(to) => moveFromMenu(card, to)}
-                onUpdateStock={() => setStockCard(card)}
               />
             )}
           />
@@ -696,7 +728,11 @@ export default function BoardPage() {
       {noticeCard && (
         <BoardNoticeDialog
           card={noticeCard.card}
-          onClose={() => setNoticeCard(null)}
+          initialState={noticeCard.initialState}
+          onClose={() => {
+            setNoticeCard(null)
+            void queryClient.invalidateQueries({ queryKey: ['cycles'] })
+          }}
         />
       )}
       {closing && (
@@ -712,27 +748,6 @@ export default function BoardPage() {
               queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
             ])
             void board.refetch()
-          }}
-        />
-      )}
-      {dateCard && (
-        <ChangeExpectedDateDialog
-          card={dateCard}
-          onClose={() => setDateCard(null)}
-        />
-      )}
-      {incidentCard && (
-        <IncidentFormDialog
-          defaultBranchId={incidentCard.branch.id}
-          defaultPatient={{
-            id: incidentCard.patient.id,
-            fullName: incidentCard.patient.nombre,
-          }}
-          defaultTreatmentId={incidentCard.treatment_id}
-          defaultCycleId={incidentCard.cycle_id}
-          onClose={() => setIncidentCard(null)}
-          onCreated={() => {
-            void queryClient.invalidateQueries({ queryKey: ['incidents'] })
           }}
         />
       )}

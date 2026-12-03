@@ -18,6 +18,7 @@ import {
   Paperclip,
   Pill,
   Plus,
+  Repeat,
   Search,
   Timer,
   X,
@@ -69,6 +70,7 @@ import { InfoHint } from '@/components/ui/MoreBubble'
 import { MedicationQuickCreateDialog } from '@/features/medications/MedicationQuickCreateDialog'
 import { NewDoctorButton } from '@/features/doctors/NewDoctorButton'
 import { foldText } from '@/lib/text'
+import { cn } from '@/lib/cn'
 
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -115,6 +117,60 @@ function normalizeCustom(values: Record<string, unknown>): string {
   return JSON.stringify(entries)
 }
 
+/** Tiempo que falta hasta el final del día `dateOnly`, en años, meses, días, horas y minutos. */
+function formatTimeRemaining(
+  dateOnly: string,
+): { text: string; overMonth: boolean } | null {
+  const [year, month, day] = dateOnly.split('-').map(Number)
+  if (!year || !month || !day) return null
+  const target = new Date(year, month - 1, day + 1)
+  const now = new Date()
+  if (target <= now) return null
+  let cursor = new Date(now)
+  const advance = (field: 'y' | 'm' | 'd') => {
+    let count = 0
+    for (;;) {
+      const next = new Date(cursor)
+      if (field === 'y') next.setFullYear(next.getFullYear() + 1)
+      else if (field === 'm') next.setMonth(next.getMonth() + 1)
+      else next.setDate(next.getDate() + 1)
+      if (next > target) return count
+      cursor = next
+      count++
+    }
+  }
+  const years = advance('y')
+  const months = advance('m')
+  const days = advance('d')
+  const minutesTotal = Math.floor((target.getTime() - cursor.getTime()) / 60000)
+  const hours = Math.floor(minutesTotal / 60)
+  const minutes = minutesTotal % 60
+  const plural = (n: number, one: string, many: string) =>
+    `${n} ${n === 1 ? one : many}`
+  // Solo las unidades con valor: años+meses, meses+días, días, o horas+minutos.
+  const parts: string[] = []
+  const add = (n: number, one: string, many: string) => {
+    if (n > 0) parts.push(plural(n, one, many))
+  }
+  if (years > 0) {
+    add(years, 'año', 'años')
+    add(months, 'mes', 'meses')
+  } else if (months > 0) {
+    add(months, 'mes', 'meses')
+    add(days, 'día', 'días')
+  } else if (days > 0) {
+    add(days, 'día', 'días')
+  } else {
+    add(hours, 'hora', 'horas')
+    add(minutes, 'minuto', 'minutos')
+  }
+  const text =
+    years === 0 && months === 0 && days === 1
+      ? 'Le Queda un Dia'
+      : `Le quedan ${parts.join(', ')}.`
+  return { text, overMonth: years > 0 || months > 0 }
+}
+
 /** Permite que un formulario contenedor valide y envíe este formulario desde fuera. */
 export type TreatmentFormControl = {
   hasContent: () => boolean
@@ -127,6 +183,8 @@ export function TreatmentForm({
   branches,
   doctors: doctorsProp = [],
   doctorsLoading = false,
+  patientId = null,
+  showAllDoctors = false,
   defaultBranchId,
   defaultResponsibleUserId,
   suggestedResponsibleUserId,
@@ -134,21 +192,33 @@ export function TreatmentForm({
   onCancel,
   submitting = false,
   columns = false,
+  scrollColumns = false,
   hideActions = false,
   controlRef,
   allowPastStart = false,
   leadingBlock = null,
   trailingBlock = null,
+  purchasedQuantity = null,
   submitLabel,
 }: {
+  /** Cantidad comprada que se está registrando en el alta; sirve para saber si alcanza hasta el fin del tratamiento. */
+  purchasedQuantity?: number | null
   /** Usuario que creó al paciente; se sugiere como responsable si pertenece a la sucursal. */
   suggestedResponsibleUserId?: string | null
   /** Bloque que va justo encima de Notas en la primera columna. */
-  trailingBlock?: ReactNode | ((noticeField: ReactNode) => ReactNode)
+  trailingBlock?:
+    | ReactNode
+    | ((
+        noticeField: ReactNode,
+        unitsPerDay: number | null,
+        unit: string,
+      ) => ReactNode)
   /** Texto del botón al crear (por defecto «Crear Tratamiento»). */
   submitLabel?: string
   /** Reparte los bloques en columnas de 3 (alta de tratamiento). */
   columns?: boolean
+  /** Cada columna hace scroll por separado dentro de la altura disponible del contenedor. */
+  scrollColumns?: boolean
   /** Oculta los botones Cancelar/Guardar: el contenedor envía el formulario con `controlRef`. */
   hideActions?: boolean
   controlRef?: MutableRefObject<TreatmentFormControl | null>
@@ -162,6 +232,10 @@ export function TreatmentForm({
   /** Médicos activos, para elegir el prescriptor con un select. */
   doctors?: DoctorOption[]
   doctorsLoading?: boolean
+  /** Paciente del tratamiento que se crea; filtra el selector a sus médicos (al editar se toma del tratamiento). */
+  patientId?: string | null
+  /** Lista todos los médicos, con los del paciente primero y marcados con ★. */
+  showAllDoctors?: boolean
   defaultBranchId?: string
   defaultResponsibleUserId?: string | null
   onSave: (values: TreatmentSaveValues) => Promise<void>
@@ -192,15 +266,45 @@ export function TreatmentForm({
     ],
     [medicationsProp, createdMedications],
   )
-  const doctors = useMemo(
-    () => [
-      ...doctorsProp,
-      ...createdDoctors.filter(
-        (created) => !doctorsProp.some((item) => item.id === created.id),
+  // Solo los médicos vinculados al paciente; el guardado en el tratamiento se conserva aunque ya no lo esté.
+  const linkedPatientId = treatment?.patientId ?? patientId ?? ''
+  const patientDoctorLinks = useQuery({
+    queryKey: ['patients', linkedPatientId, 'doctors'],
+    queryFn: () =>
+      api<{ data: { doctor: { id: string } }[] }>(
+        `/api/v1/patients/${encodeURIComponent(linkedPatientId)}/doctors`,
       ),
-    ],
-    [doctorsProp, createdDoctors],
-  )
+    enabled: Boolean(linkedPatientId),
+  })
+  const linkedDoctorIds = patientDoctorLinks.data
+    ? new Set(patientDoctorLinks.data.data.map((link) => link.doctor.id))
+    : null
+  const savedPrescriberDoctorId = treatment?.prescriberDoctorId ?? null
+  const doctorsLoadingForPatient =
+    doctorsLoading || (Boolean(linkedPatientId) && patientDoctorLinks.isPending)
+  const doctors = useMemo(() => {
+    const available =
+      linkedDoctorIds && !showAllDoctors
+        ? doctorsProp.filter(
+            (doctor) =>
+              linkedDoctorIds.has(doctor.id) ||
+              doctor.id === savedPrescriberDoctorId,
+          )
+        : doctorsProp
+    return [
+      ...available,
+      ...createdDoctors.filter(
+        (created) => !available.some((item) => item.id === created.id),
+      ),
+    ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    doctorsProp,
+    createdDoctors,
+    patientDoctorLinks.data,
+    savedPrescriberDoctorId,
+    showAllDoctors,
+  ])
   const today = todayDateOnly()
   const dateSchema = useMemo(
     () =>
@@ -336,6 +440,7 @@ export function TreatmentForm({
   const prescriptionExpiresOn = watch('prescriptionExpiresOn') ?? ''
   const prescriptionDue =
     Boolean(prescriptionExpiresOn) && prescriptionExpiresOn <= today
+  const prescriptionRemaining = formatTimeRemaining(prescriptionExpiresOn)
   const medicationId = watch('medicationId')
   const selectedMedication = medications.find(
     (medication) => medication.id === medicationId,
@@ -421,12 +526,19 @@ export function TreatmentForm({
   const selectedIsDoctor = doctors.some((doctor) => doctor.id === prescriberId)
   const sortedDoctors = useMemo(
     () =>
-      [...doctors].sort((a, b) =>
-        doctorFullName(a).localeCompare(doctorFullName(b), 'es', {
+      [...doctors].sort((a, b) => {
+        if (showAllDoctors && linkedDoctorIds) {
+          const diff =
+            Number(linkedDoctorIds.has(b.id)) -
+            Number(linkedDoctorIds.has(a.id))
+          if (diff) return diff
+        }
+        return doctorFullName(a).localeCompare(doctorFullName(b), 'es', {
           sensitivity: 'base',
-        }),
-      ),
-    [doctors],
+        })
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doctors, showAllDoctors, patientDoctorLinks.data],
   )
   // Un médico guardado que ya no está activo se mantiene como opción para no
   // borrarlo al editar otro campo.
@@ -437,6 +549,9 @@ export function TreatmentForm({
   // Tratamientos antiguos con prescriptor en texto y sin médico vinculado.
   const legacyPrescriberName =
     !selectedIsDoctor && prescriberId !== savedDoctorId ? prescriberId : ''
+  const [printLabel, setPrintLabel] = useState(false)
+  const canPrintLabel = showPrescriptionExpiry && !prescriptionDue
+  const willPrintLabel = printLabel && canPrintLabel
 
   const [initialCustomValues] = useState(customValues)
   const [customErrors, setCustomErrors] = useState<Record<string, string>>({})
@@ -509,6 +624,12 @@ export function TreatmentForm({
         ? dosesPerDayFromSchedule(activeDoseSchedule)
         : intakesPerDay,
   })
+  const rawUnitsPerDay =
+    dosePerIntake * dosesPerDayFromFrequency(frequencyValue)
+  const unitsPerDay =
+    Number.isFinite(rawUnitsPerDay) && rawUnitsPerDay > 0
+      ? rawUnitsPerDay
+      : null
   // Envases completos que hay que entregar para tener la cantidad a consumir.
   const consumeValue = Number(watch('quantityToConsume'))
   const packagesNeeded =
@@ -517,6 +638,17 @@ export function TreatmentForm({
       : null
   const deliverNeeded =
     packagesNeeded !== null ? packagesNeeded * quantityPerCycle : null
+  // Con fecha fin y lo entregado alcanzando para todo el tratamiento no habrá reposición: no se piden días de aviso.
+  const deliveredUnits = treatment
+    ? Number(treatment.deliveredQuantity ?? 0)
+    : (purchasedQuantity ?? 0)
+  const noticeNotNeeded =
+    Boolean(endDate) && consumeValue > 0 && deliveredUnits >= consumeValue
+  const currentNoticeValue = watch('noticeLeadDays')
+  useEffect(() => {
+    if (noticeNotNeeded && !Number.isFinite(currentNoticeValue))
+      setValue('noticeLeadDays', 0)
+  }, [noticeNotNeeded, currentNoticeValue, setValue])
   const consumeEdited = Boolean(treatment)
   const suggestedUnits = suggestion?.units ?? null
   useEffect(() => {
@@ -538,13 +670,6 @@ export function TreatmentForm({
     }
     if (!isFrequencyValid) {
       setShowFrequencyError(true)
-      return
-    }
-    if (showPrescriptionExpiry && !values.prescriptionExpiresOn) {
-      setError('prescriptionExpiresOn', {
-        type: 'validate',
-        message: 'Campo requerido.',
-      })
       return
     }
     if (
@@ -577,6 +702,7 @@ export function TreatmentForm({
       await onSave({
         ...values,
         ...prescriber,
+        noticeLeadDays: noticeNotNeeded ? null : values.noticeLeadDays,
         deliveredQuantity: showQuantity ? values.deliveredQuantity : null,
         // La dosis y las tomas ya no se editan aquí: se conservan las del
         // tratamiento (o 1/1 en un alta) para que la API siga calculando igual.
@@ -585,6 +711,7 @@ export function TreatmentForm({
         ...(treatment ? {} : frequencyValue),
         customValues: check.values,
         prescriptionFile,
+        printLabel: willPrintLabel,
       })
     } catch (error) {
       if (
@@ -623,6 +750,7 @@ export function TreatmentForm({
     Boolean(treatment) &&
     !isDirty &&
     !statusChanged &&
+    !willPrintLabel &&
     prescriptionFile === null &&
     normalizeCustom(customValues) === normalizeCustom(initialCustomValues)
 
@@ -640,8 +768,7 @@ export function TreatmentForm({
           canCreateMedication && (
             <Button
               type="button"
-              variant="ghost"
-              className="size-6 px-0"
+              variant="circle"
               aria-label="Crear medicamento"
               title="Crear medicamento"
               onClick={() => setMedicationFormOpen(true)}
@@ -677,14 +804,32 @@ export function TreatmentForm({
                     <span className="font-semibold">{chosenDoseUnit}</span>
                   </p>
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-8 shrink-0 px-2 text-xs"
-                  onClick={clearMedication}
-                >
-                  Cambiar
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="soft"
+                    className="h-7 shrink-0 px-2 text-xs"
+                    onClick={clearMedication}
+                  >
+                    <Repeat className="size-3.5" />
+                    Cambiar
+                  </Button>
+                  <button
+                    type="button"
+                    aria-label="Quitar medicamento"
+                    title="Quitar medicamento"
+                    onClick={() => {
+                      setValue('medicationId', '', {
+                        shouldValidate: false,
+                        shouldDirty: true,
+                      })
+                      setSearch('')
+                    }}
+                    className="text-muted rounded p-1 hover:text-red-600"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
               </div>
             ) : (
               <>
@@ -847,10 +992,11 @@ export function TreatmentForm({
               ) : (
                 <Button
                   type="button"
-                  className="h-10"
+                  variant="soft"
+                  className="h-7 w-fit px-2 text-xs"
                   onClick={() => prescriptionInputRef.current?.click()}
                 >
-                  <Paperclip className="size-4" />
+                  <Paperclip className="size-3.5" />
                   {hasSavedPrescription ? 'Reemplazar' : 'Adjuntar'}
                 </Button>
               )}
@@ -883,7 +1029,7 @@ export function TreatmentForm({
               <div className="grid gap-1.5">
                 <label
                   htmlFor="treatment-prescription-expires"
-                  className={`text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*'] ${prescriptionDue ? 'text-red-700' : 'text-ink'}`}
+                  className={`text-sm font-medium ${prescriptionDue ? 'text-red-700' : 'text-ink'}`}
                 >
                   Vigencia Receta
                 </label>
@@ -909,7 +1055,31 @@ export function TreatmentForm({
                     La receta ya llegó a su fecha de vigencia.
                   </p>
                 )}
+                {prescriptionRemaining && !prescriptionDue && (
+                  <p
+                    className={cn(
+                      'max-w-56 text-xs font-semibold',
+                      prescriptionRemaining.overMonth
+                        ? 'text-emerald-700'
+                        : 'text-red-700',
+                    )}
+                  >
+                    {prescriptionRemaining.text}
+                  </p>
+                )}
               </div>
+            )}
+            {canPrintLabel && (
+              <label className="text-ink mt-[1.625rem] flex h-10 w-fit items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={printLabel}
+                  onChange={(event) => setPrintLabel(event.target.checked)}
+                  className="accent-tealmax size-4"
+                />
+                Imprimir etiqueta
+                <InfoHint text="Al guardar se imprime la etiqueta del módulo de etiquetas; si hay varias, se pregunta cuál." />
+              </label>
             )}
           </div>
         </div>
@@ -945,7 +1115,7 @@ export function TreatmentForm({
               htmlFor="treatment-prescriber"
               className="text-ink text-sm font-medium"
             >
-              Doctor
+              Médico
             </label>
             <NewDoctorButton
               onCreated={(created) => {
@@ -973,11 +1143,13 @@ export function TreatmentForm({
             className={`${fieldClass} appearance-none`}
           >
             <option value="">
-              {doctorsLoading
+              {doctorsLoadingForPatient
                 ? 'Cargando médicos…'
                 : doctors.length
-                  ? 'Sin doctor'
-                  : 'Sin doctor (no hay médicos activos)'}
+                  ? 'Sin médico'
+                  : linkedPatientId
+                    ? 'Sin médico (el paciente no tiene médicos)'
+                    : 'Sin médico (no hay médicos activos)'}
             </option>
             {/* Un médico guardado que ya no está activo no debe perderse. */}
             {prescriberNotInList && prescriberId && (
@@ -993,6 +1165,7 @@ export function TreatmentForm({
             )}
             {sortedDoctors.map((doctor) => (
               <option key={doctor.id} value={doctor.id}>
+                {showAllDoctors && linkedDoctorIds?.has(doctor.id) ? '★ ' : ''}
                 {doctorFullName(doctor)}
                 {doctor.specialties?.length
                   ? ` · ${doctor.specialties[0]?.specialty.name}`
@@ -1017,7 +1190,7 @@ export function TreatmentForm({
           <input type="hidden" {...register('branchId')} />
           <p
             id="treatment-branch"
-            className="border-border text-muted bg-surface h-10 w-full rounded-lg border px-3 text-sm leading-10"
+            className="h-10 w-full rounded-lg border border-[#8ad6ae] bg-[#cdeedd] px-3 text-sm leading-10 text-[#0d6b4a]"
           >
             {branches.find((branch) => branch.id === watch('branchId'))?.name ??
               'Sin sucursal asignada'}
@@ -1082,8 +1255,8 @@ export function TreatmentForm({
 
   const noticeInPurchase =
     columns && (Boolean(treatment) || typeof trailingBlock === 'function')
-  const noticeField = (
-    <div className="border-border w-full max-w-64 rounded-lg border bg-white p-3">
+  const noticeField = noticeNotNeeded ? null : (
+    <div className="border-border w-full max-w-64 rounded-lg border bg-[#c8efd8] p-3">
       <div className="text-muted flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
         <label
           htmlFor="treatment-notice-lead-days"
@@ -1194,21 +1367,25 @@ export function TreatmentForm({
   ]
   const purchaseBlocks = treatment
     ? [
-        <TreatmentPurchaseCard key="purchase" treatmentId={treatment.id}>
+        <TreatmentPurchaseCard
+          key="purchase"
+          treatmentId={treatment.id}
+          unit={chosenDoseUnit ?? ''}
+        >
           {noticeField}
         </TreatmentPurchaseCard>,
       ]
     : trailingBlock
       ? [
           typeof trailingBlock === 'function'
-            ? trailingBlock(noticeField)
+            ? trailingBlock(noticeField, unitsPerDay, chosenDoseUnit ?? '')
             : trailingBlock,
         ]
       : []
   const scheduleBlocks = [
     validityBlock,
     doseBlock,
-    ...(noticeInPurchase ? [] : [noticeField]),
+    ...(noticeInPurchase || noticeNotNeeded ? [] : [noticeField]),
     ...purchaseBlocks,
   ]
   const columnBlocks = [[...identityBlocks, notesBlock], scheduleBlocks]
@@ -1233,19 +1410,31 @@ export function TreatmentForm({
     <form
       noValidate
       onSubmit={handleSubmit(submit, showInvalid)}
-      className={
+      className={cn(
         columns
           ? "grid gap-3 [&_[class*='gap-1.5']:not([class*='grid-cols-7'])]:gap-0.5 [&_[data-modal-section]>div:first-child]:py-1.5 [&_[data-modal-section]>div:last-child]:gap-2 [&_[data-modal-section]>div:last-child]:p-3"
-          : 'grid gap-5'
-      }
+          : 'grid gap-5',
+        columns && scrollColumns && 'lg:h-full lg:grid-rows-[minmax(0,1fr)]',
+      )}
     >
       {columns ? (
         <div
-          className="grid gap-3 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]"
+          className={cn(
+            'grid gap-3 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]',
+            scrollColumns &&
+              'lg:h-full lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]',
+          )}
           style={{ '--cols': columnBlocks.length } as CSSProperties}
         >
           {columnBlocks.map((column, index) => (
-            <div key={index} className="grid content-start gap-3">
+            <div
+              key={index}
+              className={cn(
+                'grid content-start gap-3',
+                scrollColumns &&
+                  'app-scroll auto-rows-max lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pb-1',
+              )}
+            >
               {column.map((block, row) => (
                 <SectionNumberContext.Provider
                   key={row}

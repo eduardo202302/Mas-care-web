@@ -204,12 +204,12 @@ export function AddressMapPicker({
     <>
       <Button
         type="button"
-        variant="secondary"
-        className="h-8 px-2.5 text-xs"
+        variant="soft"
+        className="h-7 shrink-0 px-2 text-xs"
         onClick={() => setInitialValue(getValues())}
       >
         <MapPin className="size-3.5" />
-        Ubicar en el Mapa
+        Ubicar en Mapa
       </Button>
       {initialValue && (
         <AddressMapDialog
@@ -358,7 +358,7 @@ function AddressMapDialog({
 
   return (
     <Dialog
-      title="Ubicar en el Mapa"
+      title="Ubicar en Mapa"
       description="Busca una dirección o arrastra el marcador para ajustar el punto exacto."
       icon={<MapPin className="size-5" />}
       compactHeader

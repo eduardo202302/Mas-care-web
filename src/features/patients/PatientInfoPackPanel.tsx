@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { HeartPulse, Pill, Stethoscope, UserRound, Users } from 'lucide-react'
 import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
+import { formatExequatur } from '@/lib/exequatur'
 import { formatPhone } from '@/lib/phone'
 import {
   deliveredQuantityLabel,
@@ -176,7 +177,9 @@ export function PatientInfoPackPanel({
                   </p>
                 )}
                 <p className="text-muted mt-0.5 text-xs">
-                  {primaryDoctor.doctor.licenseNumber || 'Sin colegiatura'}
+                  {primaryDoctor.doctor.licenseNumber
+                    ? formatExequatur(primaryDoctor.doctor.licenseNumber)
+                    : 'Sin colegiatura'}
                 </p>
                 <p className="text-ink mt-1 text-sm">
                   {primaryDoctor.doctor.phone

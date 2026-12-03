@@ -75,13 +75,14 @@ export type ColumnDef = { key: string; label: string }
 export const cycleColumns: ColumnDef[] = [
   { key: 'numeric_id', label: 'ID' },
   { key: 'branch', label: 'Sucursal' },
+  { key: 'status', label: 'Estado' },
   { key: 'responsible', label: 'Responsable' },
   { key: 'patient', label: 'Paciente' },
   { key: 'medication', label: 'Medicamento' },
-  { key: 'status', label: 'Estado' },
   { key: 'expected_on', label: 'Fecha de Venta' },
   { key: 'delivered_on', label: 'Fecha de entrega' },
   { key: 'derived', label: 'Estado Vigencia' },
+  { key: 'last_delivery', label: 'Última Reposición' },
   { key: 'created_at', label: 'Fecha de Creación' },
   { key: 'created_by', label: 'Creado por' },
 ]

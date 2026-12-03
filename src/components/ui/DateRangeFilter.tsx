@@ -7,7 +7,7 @@ export type DateRange = { from?: string; to?: string; except?: string }
 export type Preset = 'today' | 'yesterday' | 'last7' | 'thisMonth' | 'lastMonth'
 
 export const PRESETS: { key: Preset; label: string }[] = [
-  { key: 'yesterday', label: 'Ayer' },
+  { key: 'yesterday', label: '*Ayer' },
   { key: 'today', label: 'Hoy' },
   { key: 'last7', label: '7 días' },
   { key: 'thisMonth', label: 'Este mes' },
@@ -29,7 +29,6 @@ export function presetRange(preset: Preset, now: Date = new Date()): DateRange {
     case 'today':
       return { from: toDateInput(day(0)), to: toDateInput(day(0)) }
     case 'yesterday':
-      // Todo menos lo de hoy.
       return { except: toDateInput(day(0)) }
     case 'last7':
       return { from: toDateInput(day(-6)), to: toDateInput(day(0)) }

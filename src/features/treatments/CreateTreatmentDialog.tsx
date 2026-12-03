@@ -4,6 +4,7 @@ import { Pill } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { usePurchaseRegistration } from '@/features/client-registration/usePurchaseRegistration'
 import { PatientQuickCreateDialog } from '@/features/patients/PatientQuickCreateDialog'
+import { PatientQuickEditDialog } from '@/features/patients/PatientQuickEditDialog'
 import { useActiveBranch } from '@/lib/active-branch'
 import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
@@ -29,11 +30,14 @@ type DoctorPickerList = {
 
 export function CreateTreatmentDialog({
   initialPatient = null,
+  lockPatient = false,
   onCreated,
   onClose,
 }: {
   /** Paciente ya elegido al abrir el diálogo; se puede cambiar. */
   initialPatient?: PickerPatient | null
+  /** Con un paciente inicial, impide cambiarlo, editarlo o crear otro. */
+  lockPatient?: boolean
   onCreated?: (treatment: Treatment, values: TreatmentSaveValues) => void
   onClose: () => void
 }) {
@@ -43,6 +47,7 @@ export function CreateTreatmentDialog({
   const canReadDoctors = useCan('doctors:read')
   const [patient, setPatient] = useState<PickerPatient | null>(initialPatient)
   const [patientFormOpen, setPatientFormOpen] = useState(false)
+  const [patientEditOpen, setPatientEditOpen] = useState(false)
   const purchase = usePurchaseRegistration(patient)
 
   const branches = useQuery({
@@ -85,7 +90,13 @@ export function CreateTreatmentDialog({
       value={patient}
       onChange={setPatient}
       branchId={branchId}
-      onCreate={canCreatePatient ? () => setPatientFormOpen(true) : undefined}
+      locked={lockPatient}
+      onCreate={
+        canCreatePatient && !lockPatient
+          ? () => setPatientFormOpen(true)
+          : undefined
+      }
+      onEdit={canCreatePatient ? () => setPatientEditOpen(true) : undefined}
     />
   )
 
@@ -111,9 +122,12 @@ export function CreateTreatmentDialog({
         {patient ? (
           <TreatmentForm
             key={patient.id}
+            patientId={patient.id}
+            showAllDoctors
             columns
             allowPastStart
             trailingBlock={purchase.originBlock}
+            purchasedQuantity={purchase.purchasedQuantity}
             leadingBlock={picker}
             medications={medications.data?.data ?? []}
             branches={branches.data?.data ?? []}
@@ -142,6 +156,16 @@ export function CreateTreatmentDialog({
           branches={branches.data?.data ?? []}
           onCreated={(created) => setPatient(created as PickerPatient)}
           onClose={() => setPatientFormOpen(false)}
+        />
+      )}
+      {patientEditOpen && patient && canCreatePatient && (
+        <PatientQuickEditDialog
+          patientId={patient.id}
+          branches={branches.data?.data ?? []}
+          onSaved={(saved) =>
+            setPatient({ ...patient, ...saved } as PickerPatient)
+          }
+          onClose={() => setPatientEditOpen(false)}
         />
       )}
     </Dialog>

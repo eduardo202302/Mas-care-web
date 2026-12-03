@@ -69,7 +69,7 @@ describe('UserForm', () => {
 
     await fillIdentity(user)
     await chooseOption(user, screen.getByLabelText('Rol'), 'role-cashier')
-    await user.click(screen.getByRole('button', { name: /Sucursales/ }))
+    await user.click(screen.getByRole('combobox', { name: /Sucursales/ }))
     await user.click(await screen.findByRole('option', { name: /Centro/ }))
     await user.click(screen.getByRole('button', { name: 'Crear Usuario' }))
 

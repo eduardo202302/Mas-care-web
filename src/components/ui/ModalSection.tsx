@@ -50,6 +50,8 @@ export function ModalSection({
   icon,
   title,
   action,
+  actionRight = false,
+  count,
   children,
   className,
   collapsible,
@@ -59,6 +61,10 @@ export function ModalSection({
   icon: ReactNode
   title: string
   action?: ReactNode
+  /** Coloca la acción a la derecha, junto al botón de contraer, en vez de junto al título. */
+  actionRight?: boolean
+  /** Círculo con un número junto al título (p. ej. cantidad de elementos). */
+  count?: number
   children: ReactNode
   className?: string
   collapsible?: boolean
@@ -116,6 +122,16 @@ export function ModalSection({
       </span>
     ) : null
 
+  const countBadge =
+    count !== undefined ? (
+      <span
+        aria-label={`${count} en total`}
+        className="section-count bg-cuidado flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+      >
+        {count}
+      </span>
+    ) : null
+
   return (
     <SectionNumberContext.Provider value={null}>
       <div
@@ -135,17 +151,22 @@ export function ModalSection({
               {numberBadge}
               <span className="text-cuidado">{icon}</span>
               <h3 className="text-petroleo text-sm font-semibold">{title}</h3>
+              {countBadge}
             </div>
           ) : (
             <>
               {numberBadge}
               <span className="text-cuidado">{icon}</span>
               <h3 className="text-petroleo text-sm font-semibold">{title}</h3>
+              {countBadge}
             </>
           )}
           {action && (
             <div
-              className="ml-2 flex shrink-0 items-center gap-1"
+              className={cn(
+                'flex shrink-0 items-center gap-1',
+                actionRight ? 'ml-auto' : 'ml-2',
+              )}
               onClickCapture={() => setCollapsed(false)}
             >
               {action}
@@ -155,7 +176,10 @@ export function ModalSection({
             <div
               {...toggleProps}
               aria-label={open ? 'Contraer sección' : 'Expandir sección'}
-              className="text-petroleo ml-auto cursor-pointer rounded p-1 hover:bg-white/60"
+              className={cn(
+                'text-petroleo cursor-pointer rounded p-1 hover:bg-white/60',
+                !(action && actionRight) && 'ml-auto',
+              )}
             >
               <ChevronDown
                 className={cn(

@@ -10,32 +10,17 @@ import type {
   PurchaseDraft,
   RegistrationProgress,
 } from '@/features/client-registration/usePurchaseRegistration'
-import { DoctorQuickCreateDialog } from '@/features/doctors/DoctorQuickCreateDialog'
 import {
   AddConditionDialog,
   ConditionRowContent,
-  CreateConditionDialog,
 } from './PatientConditionsPanel'
-import {
-  AddDoctorDialog,
-  DoctorRowContent,
-  doctorOptionLabel,
-} from './PatientDoctorsPanel'
+import { AddDoctorDialog, DoctorRowContent } from './PatientDoctorsPanel'
 import {
   InlineTreatmentForm,
   TreatmentRowContent,
 } from './PatientTreatmentsPanel'
-import {
-  ExistingPicker,
-  RelationActions,
-  RelationList,
-  RelationRow,
-} from './RelationParts'
-import {
-  useConditionPicker,
-  useDoctorPicker,
-  useMedicationList,
-} from './relationQueries'
+import { RelationActions, RelationList, RelationRow } from './RelationParts'
+import { useDoctorPicker, useMedicationList } from './relationQueries'
 
 /*
  * Pestañas del alta de paciente: mismo diseño que los paneles de edición
@@ -68,9 +53,7 @@ export function PendingDoctorsPanel({
   setPending,
   addOpen,
   onCloseAdd,
-  inline = false,
 }: {
-  inline?: boolean
   pending: PendingDoctor[]
   setPending: Dispatch<SetStateAction<PendingDoctor[]>>
   addOpen: boolean
@@ -83,44 +66,8 @@ export function PendingDoctorsPanel({
   const doctorById = new Map(
     (doctors.data?.data ?? []).map((doctor) => [doctor.id, doctor]),
   )
-  const primary = pending.find((item) => item.isPrimary)
-  const pendingIds = new Set(pending.map((item) => item.doctorId))
-  const pickerOptions = (doctors.data?.data ?? [])
-    .filter((doctor) => !pendingIds.has(doctor.id))
-    .map((doctor) => ({ id: doctor.id, label: doctorOptionLabel(doctor) }))
-  const addDoctor = (doctor: {
-    id: string
-    firstName: string
-    lastName: string
-  }) =>
-    setPending((current) => [
-      ...current,
-      {
-        doctorId: doctor.id,
-        name: `${doctor.firstName} ${doctor.lastName}`,
-        isPrimary: !current.some((item) => item.isPrimary),
-        notes: '',
-      },
-    ])
-
   return (
     <>
-      {inline && canWrite && (
-        <div className="mb-2">
-          <ExistingPicker
-            label="Médico existente"
-            placeholder="Selecciona un médico existente"
-            emptyText="No hay médicos disponibles"
-            options={pickerOptions}
-            loading={doctors.isPending}
-            failed={doctors.isError}
-            onPick={(id) => {
-              const doctor = doctors.data?.data.find((item) => item.id === id)
-              if (doctor) addDoctor(doctor)
-            }}
-          />
-        </div>
-      )}
       {pending.length ? (
         <RelationList>
           {pending.map((item) => {
@@ -171,30 +118,32 @@ export function PendingDoctorsPanel({
       ) : (
         <p className="text-muted text-sm">Sin médicos asociados.</p>
       )}
-      {addOpen && inline && (
+      {addOpen && (
         // El diálogo cuelga del formulario del paciente: su submit no debe subir a él.
         <div onSubmit={(event) => event.stopPropagation()}>
-          <DoctorQuickCreateDialog onCreated={addDoctor} onClose={onCloseAdd} />
+          <AddDoctorDialog
+            excludeIds={new Set(pending.map((item) => item.doctorId))}
+            hasLinks={pending.length > 0}
+            onSubmit={(doctors) => {
+              setPending((current) => {
+                let hasPrimary = current.some((item) => item.isPrimary)
+                const added = doctors.map((doctor) => {
+                  const isPrimary = !hasPrimary
+                  hasPrimary = true
+                  return {
+                    doctorId: doctor.id,
+                    name: `${doctor.firstName} ${doctor.lastName}`,
+                    isPrimary,
+                    notes: '',
+                  }
+                })
+                return [...current, ...added]
+              })
+              onCloseAdd()
+            }}
+            onClose={onCloseAdd}
+          />
         </div>
-      )}
-      {addOpen && !inline && (
-        <AddDoctorDialog
-          excludeIds={new Set(pending.map((item) => item.doctorId))}
-          primaryName={primary?.name ?? null}
-          hasLinks={pending.length > 0}
-          onSubmit={(doctor, values) => {
-            setPending((current) => [
-              ...current,
-              {
-                doctorId: doctor.id,
-                name: `${doctor.firstName} ${doctor.lastName}`,
-                ...values,
-              },
-            ])
-            onCloseAdd()
-          }}
-          onClose={onCloseAdd}
-        />
       )}
     </>
   )
@@ -214,44 +163,8 @@ export function PendingConditionsPanel({
   onCloseAdd: () => void
 }) {
   const canWrite = useCan('patients:write')
-  const primary = pending.find((item) => item.isPrimary)
-  const conditions = useConditionPicker(inline)
-  const pendingIds = new Set(pending.map((item) => item.healthConditionId))
-  const pickerOptions = (conditions.data?.data ?? [])
-    .filter((condition) => !pendingIds.has(condition.id))
-    .map((condition) => ({ id: condition.id, label: condition.name }))
-  const addCondition = (condition: { id: string; name: string }) =>
-    setPending((current) => [
-      ...current,
-      {
-        healthConditionId: condition.id,
-        name: condition.name,
-        diagnosedOn: '',
-        notes: '',
-        isPrimary: !current.some((item) => item.isPrimary),
-      },
-    ])
-
   return (
     <>
-      {inline && canWrite && (
-        <div className="mb-2">
-          <ExistingPicker
-            label="Condición existente"
-            placeholder="Selecciona una condición existente"
-            emptyText="No hay condiciones disponibles"
-            options={pickerOptions}
-            loading={conditions.isPending}
-            failed={conditions.isError}
-            onPick={(id) => {
-              const condition = conditions.data?.data.find(
-                (item) => item.id === id,
-              )
-              if (condition) addCondition(condition)
-            }}
-          />
-        </div>
-      )}
       {pending.length ? (
         <RelationList scroll={inline}>
           {pending.map((item) => (
@@ -296,33 +209,33 @@ export function PendingConditionsPanel({
       ) : (
         <p className="text-muted text-sm">Sin condiciones registradas.</p>
       )}
-      {addOpen && inline && (
+      {addOpen && (
         // El diálogo cuelga del formulario del paciente: su submit no debe subir a él.
         <div onSubmit={(event) => event.stopPropagation()}>
-          <CreateConditionDialog
-            onCreated={addCondition}
+          <AddConditionDialog
+            excludeIds={new Set(pending.map((item) => item.healthConditionId))}
+            hasLinks={pending.length > 0}
+            onSubmit={(conditions) => {
+              setPending((current) => {
+                let hasPrimary = current.some((item) => item.isPrimary)
+                const added = conditions.map((condition) => {
+                  const isPrimary = !hasPrimary
+                  hasPrimary = true
+                  return {
+                    healthConditionId: condition.id,
+                    name: condition.name,
+                    diagnosedOn: '',
+                    notes: '',
+                    isPrimary,
+                  }
+                })
+                return [...current, ...added]
+              })
+              onCloseAdd()
+            }}
             onClose={onCloseAdd}
           />
         </div>
-      )}
-      {addOpen && !inline && (
-        <AddConditionDialog
-          excludeIds={new Set(pending.map((item) => item.healthConditionId))}
-          primaryName={primary?.name ?? null}
-          hasLinks={pending.length > 0}
-          onSubmit={(condition, values) => {
-            setPending((current) => [
-              ...current,
-              {
-                healthConditionId: condition.id,
-                name: condition.name,
-                ...values,
-              },
-            ])
-            onCloseAdd()
-          }}
-          onClose={onCloseAdd}
-        />
       )}
     </>
   )
@@ -369,7 +282,7 @@ export function PendingTreatmentsPanel({
         />
       )}
       {pending.length > 0 && (
-        <RelationList>
+        <RelationList scroll>
           {pending.map((item, index) => {
             const medication = medicationById.get(item.values.medicationId)
             return (

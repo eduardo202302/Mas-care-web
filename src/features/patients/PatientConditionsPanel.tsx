@@ -1,19 +1,16 @@
-import { Select } from '@/components/ui/Select'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, HeartPulse, Plus } from 'lucide-react'
+import { HeartPulse, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { FormActions } from '@/components/ui/FormActions'
 import { ModalSection } from '@/components/ui/ModalSection'
-import { TextAreaField } from '@/components/ui/TextAreaField'
-import { TextField } from '@/components/ui/TextField'
+import { MultiSelect } from '@/components/ui/MultiSelect'
 import { HealthConditionForm } from '@/features/health-conditions/HealthConditionForm'
 import type { HealthConditionFormValues } from '@/schemas/healthCondition'
 import { ApiError, api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import {
-  ExistingPicker,
   PrincipalBadge,
   RelationActions,
   RelationList,
@@ -105,54 +102,44 @@ export function CreateConditionDialog({
 }
 
 /**
- * Diálogo "Agregar Condición de Salud". No conoce al paciente ni la API de
- * vínculos: entrega la selección por `onSubmit` (el panel real la envía al
- * servidor; el de alta la guarda en memoria). Se monta solo mientras está
- * abierto.
+ * Diálogo "Agregar Condición de Salud": permite marcar varias condiciones a la
+ * vez. No conoce al paciente ni la API de vínculos: entrega la selección por
+ * `onSubmit` (el panel real la envía al servidor; el de alta la guarda en
+ * memoria). Se monta solo mientras está abierto.
  */
 export function AddConditionDialog({
   excludeIds,
-  primaryName,
   hasLinks,
   submitting = false,
   error,
   onSubmit,
   onClose,
 }: {
-  /** Condiciones ya asociadas: no se ofrecen en el selector. */
+  /** Condiciones ya asociadas: no se ofrecen en la lista. */
   excludeIds: Set<string>
-  /** Nombre de la condición principal actual, si la hay. */
-  primaryName: string | null
   hasLinks: boolean
   submitting?: boolean
   error?: string | null
-  onSubmit: (
-    condition: PickerCondition,
-    values: {
-      diagnosedOn: string
-      notes: string
-      isPrimary: boolean
-    },
-  ) => void
+  onSubmit: (conditions: PickerCondition[]) => void
   onClose: () => void
 }) {
   const canWriteConditions = useCan('health-conditions:write')
   const [conditionFormOpen, setConditionFormOpen] = useState(false)
-  const [healthConditionId, setHealthConditionId] = useState('')
-  const [diagnosedOn, setDiagnosedOn] = useState('')
-  const [notes, setNotes] = useState('')
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const conditionOptions = useConditionPicker()
 
-  const hasPrimary = primaryName !== null
   const availableConditions = (conditionOptions.data?.data ?? []).filter(
     (condition) => !excludeIds.has(condition.id),
+  )
+  const selectedConditions = selectedIds.flatMap((id) =>
+    availableConditions.filter((condition) => condition.id === id),
   )
 
   return (
     <>
       <Dialog
         title="Agregar Condición de Salud"
-        description="Registra una condición de salud para este paciente."
+        description="Registra condiciones de salud para este paciente."
         icon={<HeartPulse className="size-5" />}
         compactHeader
         bodyClassName="pt-3"
@@ -162,15 +149,10 @@ export function AddConditionDialog({
           className="grid gap-5"
           onSubmit={(event) => {
             event.preventDefault()
-            const condition = availableConditions.find(
-              (item) => item.id === healthConditionId,
+            const chosen = availableConditions.filter((item) =>
+              selectedIds.includes(item.id),
             )
-            if (!condition) return
-            onSubmit(condition, {
-              diagnosedOn,
-              notes: notes.trim(),
-              isPrimary: !hasPrimary,
-            })
+            if (chosen.length) onSubmit(chosen)
           }}
         >
           <ModalSection
@@ -180,8 +162,7 @@ export function AddConditionDialog({
               canWriteConditions && (
                 <Button
                   type="button"
-                  variant="ghost"
-                  className="size-6 px-0"
+                  variant="circle"
                   aria-label="Crear condición"
                   onClick={() => setConditionFormOpen(true)}
                 >
@@ -191,35 +172,25 @@ export function AddConditionDialog({
             }
           >
             <div className="grid gap-1.5">
-              <label
-                htmlFor="condition-picker"
-                className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']"
-              >
-                Condición
-              </label>
-              <Select
-                id="condition-picker"
-                required
-                value={healthConditionId}
-                onChange={(event) => setHealthConditionId(event.target.value)}
-                disabled={conditionOptions.isPending}
-                className="border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
-              >
-                <option value="">
-                  {conditionOptions.isPending
+              <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
+                Condiciones
+              </span>
+              <MultiSelect
+                label="Condiciones disponibles"
+                placeholder={
+                  conditionOptions.isPending
                     ? 'Cargando condiciones…'
-                    : conditionOptions.isError
-                      ? 'No se pudieron cargar las condiciones'
-                      : availableConditions.length
-                        ? 'Selecciona una condición'
-                        : 'No hay condiciones disponibles'}
-                </option>
-                {availableConditions.map((condition) => (
-                  <option key={condition.id} value={condition.id}>
-                    {condition.name}
-                  </option>
-                ))}
-              </Select>
+                    : 'Selecciona una o varias condiciones'
+                }
+                emptyText={
+                  hasLinks
+                    ? 'Todas las condiciones activas ya están asociadas a este paciente.'
+                    : 'Todavía no hay condiciones activas. Créalas con el botón +.'
+                }
+                options={availableConditions}
+                value={selectedIds}
+                onChange={setSelectedIds}
+              />
               {conditionOptions.isError && (
                 <p role="alert" className="text-xs text-red-700">
                   No pudimos cargar la lista de condiciones.{' '}
@@ -228,55 +199,30 @@ export function AddConditionDialog({
                     : ''}
                 </p>
               )}
-              {!conditionOptions.isPending &&
-                !conditionOptions.isError &&
-                !availableConditions.length && (
-                  <p className="text-muted text-xs">
-                    {hasLinks
-                      ? 'Todas las condiciones activas ya están asociadas a este paciente.'
-                      : 'Todavía no hay condiciones activas. Créalas en Condiciones de salud.'}
-                  </p>
-                )}
-            </div>
-          </ModalSection>
-          <ModalSection
-            icon={<CalendarDays className="size-4" />}
-            title="Detalles"
-          >
-            <label
-              className={
-                hasPrimary
-                  ? 'text-muted flex items-center gap-2 text-sm'
-                  : 'text-ink flex items-center gap-2 text-sm'
-              }
-            >
-              <input type="checkbox" checked={!hasPrimary} disabled readOnly />
-              Condición Principal
-            </label>
-            <p className="text-muted text-xs">
-              {hasPrimary
-                ? `${primaryName} ya es la condición principal. Desmárcala desde la lista antes de asignar otra.`
-                : 'La primera condición que se asocia queda como principal.'}
-            </p>
-            <TextField
-              label="Fecha de Diagnóstico (Opcional)"
-              type="date"
-              value={diagnosedOn}
-              onChange={(event) => setDiagnosedOn(event.target.value)}
-            />
-            <div className="grid gap-1.5">
-              <label
-                htmlFor="condition-notes"
-                className="text-ink text-sm font-medium"
-              >
-                Notas (Opcional)
-              </label>
-              <TextAreaField
-                id="condition-notes"
-                className="min-h-8 py-1.5 text-xs"
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-              />
+              {selectedConditions.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {selectedConditions.map((condition) => (
+                    <li
+                      key={condition.id}
+                      className="border-tealmax/40 bg-tealmax/10 text-petroleo flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium"
+                    >
+                      {condition.name}
+                      <button
+                        type="button"
+                        aria-label={`Quitar ${condition.name}`}
+                        onClick={() =>
+                          setSelectedIds((current) =>
+                            current.filter((id) => id !== condition.id),
+                          )
+                        }
+                        className="text-muted hover:text-red-600"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </ModalSection>
           {error && (
@@ -288,15 +234,25 @@ export function AddConditionDialog({
             <Button type="button" onClick={onClose}>
               Cancelar
             </Button>
-            <Button type="submit" variant="primary" disabled={submitting}>
-              {submitting ? 'Guardando…' : 'Agregar Condición'}
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={submitting || selectedIds.length === 0}
+            >
+              {submitting
+                ? 'Guardando…'
+                : selectedIds.length > 1
+                  ? `Agregar ${selectedIds.length} Condiciones`
+                  : 'Agregar Condición'}
             </Button>
           </FormActions>
         </form>
       </Dialog>
       {conditionFormOpen && (
         <CreateConditionDialog
-          onCreated={(condition) => setHealthConditionId(condition.id)}
+          onCreated={(condition) =>
+            setSelectedIds((current) => [...current, condition.id])
+          }
           onClose={() => setConditionFormOpen(false)}
         />
       )}
@@ -323,7 +279,6 @@ export function PatientConditionsPanel({
 }) {
   const canWrite = useCan('patients:write')
   const queryClient = useQueryClient()
-  const picker = useConditionPicker(inline)
 
   const links = useQuery({
     queryKey: ['patients', patientId, 'conditions'],
@@ -341,27 +296,27 @@ export function PatientConditionsPanel({
     })
   }
   const add = useMutation({
-    mutationFn: (body: {
-      healthConditionId: string
-      diagnosedOn: string
-      notes: string
-      isPrimary: boolean
-    }) =>
-      api<ConditionLink>(
-        `/api/v1/patients/${encodeURIComponent(patientId)}/conditions`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            ...body,
-            diagnosedOn: body.diagnosedOn || null,
-            notes: body.notes || null,
-          }),
-        },
-      ),
+    mutationFn: async (healthConditionIds: string[]) => {
+      for (const [index, healthConditionId] of healthConditionIds.entries()) {
+        await api<ConditionLink>(
+          `/api/v1/patients/${encodeURIComponent(patientId)}/conditions`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              healthConditionId,
+              diagnosedOn: null,
+              notes: null,
+              isPrimary: !primaryLink && index === 0,
+            }),
+          },
+        )
+      }
+    },
     onSuccess: async () => {
       await invalidate()
       onCloseAdd()
     },
+    onError: invalidate,
   })
   const setPrimary = useMutation({
     mutationFn: (conditionId: string) =>
@@ -382,40 +337,8 @@ export function PatientConditionsPanel({
 
   const items = links.data?.data ?? []
   const primaryLink = items.find((link) => link.isPrimary)
-  const linkedIds = new Set(items.map((link) => link.healthConditionId))
-  const pickerOptions = (picker.data?.data ?? [])
-    .filter((condition) => !linkedIds.has(condition.id))
-    .map((condition) => ({ id: condition.id, label: condition.name }))
-  const linkCondition = (healthConditionId: string) =>
-    add.mutate({
-      healthConditionId,
-      diagnosedOn: '',
-      notes: '',
-      isPrimary: !primaryLink,
-    })
-
   return (
     <>
-      {inline && canWrite && (
-        <div className="mb-2">
-          <ExistingPicker
-            label="Condición existente"
-            placeholder="Selecciona una condición existente"
-            emptyText="No hay condiciones disponibles"
-            options={pickerOptions}
-            loading={picker.isPending}
-            failed={picker.isError}
-            onPick={linkCondition}
-          />
-          {add.isError && (
-            <p role="alert" className="mt-1 text-xs text-red-700">
-              {add.error instanceof ApiError
-                ? add.error.message
-                : 'No pudimos registrar la condición.'}
-            </p>
-          )}
-        </div>
-      )}
       {links.isLoading ? (
         <p className="text-muted text-sm">Cargando condiciones…</p>
       ) : links.isError ? (
@@ -453,33 +376,26 @@ export function PatientConditionsPanel({
       ) : (
         <p className="text-muted text-sm">Sin condiciones registradas.</p>
       )}
-      {addOpen && inline && (
+      {addOpen && (
         // El diálogo cuelga del formulario del paciente: su submit no debe subir a él.
         <div onSubmit={(event) => event.stopPropagation()}>
-          <CreateConditionDialog
-            onCreated={(condition) => linkCondition(condition.id)}
+          <AddConditionDialog
+            excludeIds={new Set(items.map((link) => link.healthConditionId))}
+            hasLinks={items.length > 0}
+            submitting={add.isPending}
+            error={
+              add.isError
+                ? add.error instanceof ApiError
+                  ? add.error.message
+                  : 'No pudimos registrar la condición.'
+                : null
+            }
+            onSubmit={(conditions) =>
+              add.mutate(conditions.map((condition) => condition.id))
+            }
             onClose={onCloseAdd}
           />
         </div>
-      )}
-      {addOpen && !inline && (
-        <AddConditionDialog
-          excludeIds={new Set(items.map((link) => link.healthConditionId))}
-          primaryName={primaryLink?.condition.name ?? null}
-          hasLinks={items.length > 0}
-          submitting={add.isPending}
-          error={
-            add.isError
-              ? add.error instanceof ApiError
-                ? add.error.message
-                : 'No pudimos registrar la condición.'
-              : null
-          }
-          onSubmit={(condition, values) =>
-            add.mutate({ healthConditionId: condition.id, ...values })
-          }
-          onClose={onCloseAdd}
-        />
       )}
     </>
   )

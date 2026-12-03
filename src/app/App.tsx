@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { router } from './router'
 import { queryClient } from '@/lib/query-client'
 import { ToastProvider } from '@/components/ui/Toast'
+import { LabelPrintHost } from '@/features/settings/LabelPrintHost'
 import { installRequiredHints } from '@/lib/required-hints'
 
 export function App() {
@@ -20,6 +21,7 @@ export function App() {
         >
           <RouterProvider router={router} />
         </Suspense>
+        <LabelPrintHost />
       </ToastProvider>
     </QueryClientProvider>
   )

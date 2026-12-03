@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   activityDetail,
   autoImportMapping,
-  noticeChannelFor,
   resolveImportField,
 } from './operations'
 
@@ -28,12 +27,6 @@ describe('operations', () => {
       phone: 'Teléfono',
       email: 'Correo',
     })
-  })
-
-  it('usa llamada para canales que no son WhatsApp', () => {
-    expect(noticeChannelFor('whatsapp')).toBe('whatsapp')
-    expect(noticeChannelFor('call')).toBe('call')
-    expect(noticeChannelFor('sms')).toBe('call')
   })
 
   it('resume la entrega con cantidad en singular o plural', () => {

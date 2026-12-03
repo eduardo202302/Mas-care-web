@@ -180,12 +180,6 @@ const PROPERTY_CATALOG: PropertyDef[] = [
     group: 'Métricas',
     value: (r) => r.openCycleCount.toString(),
   },
-  {
-    key: 'openIncidentCount',
-    label: 'Incidencias abiertas',
-    group: 'Métricas',
-    value: (r) => r.openIncidentCount.toString(),
-  },
 ]
 
 const DEFAULT_PROPERTY_KEYS: PropertyKey[] = [

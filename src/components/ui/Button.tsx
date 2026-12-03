@@ -3,7 +3,8 @@ import { cn } from '@/lib/cn'
 import { FormOwnerContext } from './dialog-footer'
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'coral'
+  variant?:
+    'primary' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'coral' | 'circle'
 }
 
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
@@ -30,7 +31,11 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
           'bg-tealmax hover:bg-petroleo text-white shadow-sm',
         variant === 'secondary' &&
           'border-border text-ink bg-modulos border hover:bg-[#c3e9cf]',
+        variant === 'soft' &&
+          'btn-soft border border-transparent bg-[#00967B] text-[#fff] hover:bg-[#007d67]',
         variant === 'ghost' && 'text-muted hover:text-ink hover:bg-modulos',
+        variant === 'circle' &&
+          'btn-circle bg-cuidado/90 hover:bg-cuidado size-6 rounded-full px-0 text-white',
         variant === 'danger' &&
           'border border-red-200 bg-red-50 text-red-800 hover:bg-red-100',
         variant === 'coral' &&

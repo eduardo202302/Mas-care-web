@@ -222,8 +222,7 @@ export function MedicationForm({
             action={
               <Button
                 type="button"
-                variant="ghost"
-                className="h-8 px-2"
+                variant="circle"
                 aria-label="Agregar presentaciones y dosis"
                 title="Crear o seleccionar presentaciones, unidades de dosis y unidades por envase"
                 onClick={() => setOptionsDialogOpen(true)}

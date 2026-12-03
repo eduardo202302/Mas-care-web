@@ -6,71 +6,71 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import {
-  CalendarClock,
-  Check,
-  CircleCheck,
-  ListChecks,
-  PackageCheck,
-  Pencil,
-  Play,
-  Plus,
-  RotateCcw,
-  X,
-} from 'lucide-react'
+import { CircleCheck, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react'
 import { BranchFilter } from '@/components/BranchFilter'
+import { BranchTag } from '@/components/BranchTag'
 import { EmptyState } from '@/components/EmptyState'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useActiveBranch } from '@/lib/active-branch'
+import { cn } from '@/lib/cn'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
 import {
+  formatDateTime12h,
   isTaskOverdue,
   taskDueLabel,
+  isTaskActive,
   taskStatusLabel,
   taskTabLabels,
   taskTabs,
   taskTypeLabels,
   type Task,
   type TaskList,
-  type TaskStatus,
   type TaskTab,
 } from '@/lib/operations'
 import { TaskFormDialog } from './TaskFormDialog'
 import { TaskDetailDialog } from './TaskDetailDialog'
-import { TaskRescheduleDialog } from './TaskRescheduleDialog'
 
-function statusClasses(task: Task): string {
-  if (task.status === 'done')
-    return 'border-emerald-200 bg-emerald-50 text-emerald-900'
-  if (task.status === 'cancelled')
-    return 'border-slate-200 bg-slate-100 text-slate-700'
-  if (task.status === 'in_progress')
-    return 'border-amber-200 bg-amber-50 text-amber-900'
-  return 'border-sky-200 bg-sky-50 text-sky-900'
-}
+const columns = [
+  'Acciones',
+  'ID',
+  'Sucursal',
+  'Estado',
+  'Asignado a',
+  'Paciente',
+  'Tarea',
+  'Tipo',
+  'Creado por',
+  'Vence',
+  'F. Creación',
+]
 
-const statusFeedback: Partial<Record<TaskStatus, string>> = {
-  open: 'Tarea marcada como pendiente',
-  in_progress: 'Tarea en proceso',
-  done: 'Tarea terminada',
-}
+const tabPill = (selected: boolean) =>
+  cn(
+    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition',
+    selected
+      ? 'border-tealmax bg-tealmax text-white'
+      : 'border-border text-ink hover:bg-surface bg-white',
+  )
+
+const iconButton =
+  'border-border text-ink hover:bg-surface inline-flex size-8 items-center justify-center rounded-lg border bg-white transition disabled:opacity-50'
 
 export default function TasksPage() {
   const queryClient = useQueryClient()
   const { branchId: activeBranchId, ready: branchReady } = useActiveBranch()
   const canWrite = useCan('tasks:write')
-  const canOperate = useCan('treatments:write')
   const [tab, setTab] = useState<TaskTab>('open')
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState(PAGE_ROWS)
   const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<Task | null>(null)
-  const [rescheduling, setRescheduling] = useState<Task | null>(null)
-  const [viewing, setViewing] = useState<Task | null>(null)
+  const [viewing, setViewing] = useState<{
+    task: Task
+    edit: boolean
+  } | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
 
   useEffect(() => {
@@ -114,68 +114,22 @@ export default function TasksPage() {
     })),
   })
 
-  const changeStatus = useMutation({
-    mutationFn: ({ task, status }: { task: Task; status: TaskStatus }) =>
-      api<Task>(`/api/v1/tasks/${encodeURIComponent(task.id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      }),
-    onSuccess: async (task) => {
-      setFeedback(
-        `${statusFeedback[task.status] ?? 'Tarea actualizada'}: ${task.title}`,
-      )
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-        queryClient.invalidateQueries({
-          queryKey: ['patients', task.patientId, 'activities'],
-        }),
-      ])
-    },
-  })
-
   const cancel = useMutation({
     mutationFn: (task: Task) =>
       api(`/api/v1/tasks/${encodeURIComponent(task.id)}`, {
         method: 'DELETE',
       }),
     onSuccess: async () => {
-      setFeedback('Tarea cancelada.')
+      setFeedback('Tarea borrada.')
       await queryClient.invalidateQueries({ queryKey: ['tasks'] })
     },
   })
 
-  const prepare = useMutation({
-    mutationFn: (task: Task) => {
-      if (!task.cycleId) throw new Error('La tarea no tiene un ciclo asociado.')
-      return api(
-        `/api/v1/cycles/${encodeURIComponent(task.cycleId)}/mark-prepared`,
-        {
-          method: 'POST',
-        },
-      )
-    },
-    onSuccess: async () => {
-      setFeedback(
-        'Ciclo marcado como preparado. Ya está en retiros pendientes.',
-      )
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-        queryClient.invalidateQueries({ queryKey: ['treatments'] }),
-        queryClient.invalidateQueries({ queryKey: ['patients'] }),
-      ])
-    },
-  })
-
   const items = tasks.data?.data ?? []
-  const actionError =
-    changeStatus.error?.message ??
-    cancel.error?.message ??
-    prepare.error?.message
+  const actionError = cancel.error?.message
 
   return (
-    <div className="animate-in">
+    <div className="animate-in -mt-4 flex h-full min-h-0 flex-col">
       <PageHeader
         title="Tareas"
         subtitle="Llamadas, recetas y entregas que el equipo debe atender."
@@ -195,7 +149,7 @@ export default function TasksPage() {
       />
 
       {feedback && (
-        <p className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+        <p className="mb-4 flex shrink-0 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           <CircleCheck className="size-4" />
           {feedback}
         </p>
@@ -203,7 +157,7 @@ export default function TasksPage() {
       {(tasks.isError || actionError) && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          className="mb-4 shrink-0 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
         >
           {tasks.isError
             ? `No pudimos cargar las tareas. ${tasks.error.message}`
@@ -211,254 +165,208 @@ export default function TasksPage() {
         </p>
       )}
 
-      <div className="border-border mb-4 flex flex-wrap items-center gap-1 rounded-xl border bg-white p-1.5">
-        {taskTabs.map((value, index) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={tab === value}
-            onClick={() => setTab(value)}
-            className={`h-9 rounded-lg px-3 text-sm font-semibold transition ${
-              tab === value
-                ? 'bg-tealmax text-white shadow-sm'
-                : 'text-muted hover:text-ink hover:bg-slate-50'
-            }`}
-          >
-            {taskTabLabels[value]}
-            {counts[index]?.data ? ` (${counts[index].data.total})` : ''}
-          </button>
-        ))}
+      <div
+        role="group"
+        aria-label="Filtrar por estado"
+        className="app-scroll mb-3 flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto"
+      >
+        {taskTabs.map((value, index) => {
+          const total = counts[index]?.data?.total ?? 0
+          return (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={tab === value}
+              onClick={() => setTab(value)}
+              className={tabPill(tab === value)}
+            >
+              {taskTabLabels[value]}
+              {total > 0 && (
+                <span className="font-normal tabular-nums opacity-80">
+                  {total}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
-      <section className="border-border shadow-card overflow-hidden rounded-xl border bg-white">
-        <div className="divide-border divide-y">
-          {tasks.isLoading || !branchReady ? null : items.length === 0 ? (
-            <div className="p-5">
-              <EmptyState
-                title={`No hay tareas ${
-                  tab === 'open'
-                    ? 'pendientes'
-                    : tab === 'in_progress'
-                      ? 'en proceso'
-                      : 'terminadas'
-                }`}
-                description="Crea una tarea o cambia de estado para ver las demás tareas del equipo."
-                action={
-                  canWrite ? (
-                    <Button variant="primary" onClick={() => setFormOpen(true)}>
-                      <Plus className="size-4" />
-                      Crear Tarea
-                    </Button>
-                  ) : undefined
-                }
-              />
-            </div>
-          ) : (
-            items.map((task) => {
-              const overdue = isTaskOverdue(task)
-              const changing =
-                changeStatus.isPending &&
-                changeStatus.variables?.task.id === task.id
-              const changingTo = changing
-                ? changeStatus.variables?.status
-                : undefined
-              const isCancelling =
-                cancel.isPending && cancel.variables?.id === task.id
-              const isPreparing =
-                prepare.isPending && prepare.variables?.id === task.id
-              return (
-                <article
-                  key={task.id}
-                  title="Doble clic para ver"
-                  onDoubleClick={() => setViewing(task)}
-                  className="flex cursor-pointer flex-col gap-3 p-5 select-none hover:bg-slate-50 sm:flex-row sm:items-start sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="border-border text-muted rounded-full border bg-slate-50 px-2 py-0.5 text-[11px] font-semibold">
-                        {taskTypeLabels[task.type]}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusClasses(task)}`}
-                      >
-                        {taskStatusLabel(task.status)}
-                      </span>
-                      {task.autoGenerated && (
-                        <span className="text-muted text-[11px]">
-                          Generada automáticamente
-                        </span>
-                      )}
-                    </div>
-                    <h2 className="text-ink mt-2 text-sm font-semibold">
-                      {task.title}
-                    </h2>
-                    {task.description && (
-                      <p className="text-muted mt-1 line-clamp-2 max-w-2xl text-xs leading-5">
-                        {task.description}
-                      </p>
-                    )}
-                    <div className="text-muted mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      <span
-                        className={
-                          overdue ? 'font-semibold text-amber-800' : undefined
-                        }
-                      >
-                        {!task.dueAt
-                          ? 'Sin fecha'
-                          : `${overdue ? 'Venció' : 'Vence'} ${taskDueLabel(task)}`}
-                      </span>
-                      {task.patient && (
-                        <Link
-                          to={`/pacientes/${encodeURIComponent(task.patient.id)}`}
-                          className="text-petroleo font-medium hover:underline"
-                        >
-                          {task.patient.fullName}
-                        </Link>
-                      )}
-                      <span>
-                        {task.assignee
-                          ? `Asignada a ${task.assignee.name}`
-                          : 'Sin asignar'}
-                      </span>
-                    </div>
-                  </div>
-                  {task.status === 'done' && canWrite && (
-                    <div
-                      className="flex shrink-0 flex-wrap gap-2"
-                      onDoubleClick={(event) => event.stopPropagation()}
+      <section
+        aria-label="Tabla de tareas"
+        className="border-border flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-white"
+      >
+        {tasks.isLoading || !branchReady ? (
+          <div className="min-h-0 flex-1" />
+        ) : items.length === 0 ? (
+          <div className="min-h-0 flex-1 p-5">
+            <EmptyState
+              title={`No hay tareas ${taskTabLabels[tab].toLowerCase()}`}
+              description="Crea una tarea o cambia de estado para ver las demás tareas del equipo."
+              action={
+                canWrite ? (
+                  <Button variant="primary" onClick={() => setFormOpen(true)}>
+                    <Plus className="size-4" />
+                    Crear Tarea
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <div className="app-scroll min-h-0 flex-1 overflow-auto">
+            <table className="w-full min-w-[1280px] border-collapse text-left text-sm">
+              <thead className="bg-surface text-muted sticky top-0 z-10 text-[11px] tracking-wide uppercase">
+                <tr>
+                  {columns.map((column) => (
+                    <th
+                      key={column}
+                      className="bg-surface px-4 py-3 font-semibold"
                     >
-                      <Button
-                        className="h-9 px-3 text-xs"
-                        onClick={() =>
-                          changeStatus.mutate({ task, status: 'open' })
-                        }
-                        disabled={changing}
-                        title="Volver la tarea a pendiente"
-                      >
-                        <RotateCcw className="size-4" />
-                        {changing ? 'Reabriendo…' : 'Reabrir'}
-                      </Button>
-                    </div>
-                  )}
-                  {(task.status === 'open' || task.status === 'in_progress') &&
-                    canWrite && (
-                      <div
-                        className="flex shrink-0 flex-wrap gap-2"
+                      {column}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-border divide-y">
+                {items.map((task, index) => {
+                  const overdue = isTaskOverdue(task)
+                  const isCancelling =
+                    cancel.isPending && cancel.variables?.id === task.id
+                  const editable = canWrite && isTaskActive(task.status)
+                  return (
+                    <tr
+                      key={task.id}
+                      title="Doble clic para ver"
+                      onDoubleClick={() => setViewing({ task, edit: false })}
+                      className={cn(
+                        'cursor-pointer select-none',
+                        index % 2 === 1 ? 'bg-slate-100' : 'bg-white',
+                        'hover:bg-surface/50',
+                      )}
+                    >
+                      <td
+                        className="px-4 py-3 align-top"
                         onDoubleClick={(event) => event.stopPropagation()}
                       >
-                        {task.type === 'prepare_delivery' &&
-                          task.cycleId &&
-                          canOperate && (
-                            <Button
-                              className="h-9 px-3 text-xs"
-                              onClick={() => prepare.mutate(task)}
-                              disabled={isPreparing}
-                              title="Marcar el ciclo como preparado"
+                        {editable && (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              className={iconButton}
+                              onClick={() => setViewing({ task, edit: true })}
+                              aria-label={`Editar tarea ${task.title}`}
+                              title="Editar"
                             >
-                              <PackageCheck className="size-4" />
-                              {isPreparing ? 'Preparando…' : 'Preparado'}
-                            </Button>
-                          )}
-                        {overdue && (
-                          <Button
-                            className="h-9 px-3 text-xs"
-                            onClick={() => setRescheduling(task)}
-                            title="Elegir una nueva fecha de vencimiento"
-                          >
-                            <CalendarClock className="size-4" />
-                            Reprogramar
-                          </Button>
+                              <Pencil className="size-4" />
+                            </button>
+                            <button
+                              type="button"
+                              className={cn(
+                                iconButton,
+                                'text-red-700 hover:bg-red-50',
+                              )}
+                              onClick={() => cancel.mutate(task)}
+                              disabled={isCancelling}
+                              aria-label={`Borrar tarea ${task.title}`}
+                              title="Borrar"
+                            >
+                              <Trash2 className="size-4" />
+                            </button>
+                          </div>
                         )}
-                        {task.status === 'open' ? (
-                          <Button
-                            className="h-9 px-3 text-xs"
-                            onClick={() =>
-                              changeStatus.mutate({
-                                task,
-                                status: 'in_progress',
-                              })
-                            }
-                            disabled={changing}
-                            title="Marcar la tarea como en proceso"
-                          >
-                            <Play className="size-4" />
-                            {changingTo === 'in_progress'
-                              ? 'Iniciando…'
-                              : 'Iniciar'}
-                          </Button>
+                      </td>
+                      <td className="px-4 py-3 align-top tabular-nums">
+                        {task.numericId}
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        {task.branch && (
+                          <BranchTag
+                            name={task.branch.name}
+                            labelColor={task.branch.labelColor}
+                          />
+                        )}
+                      </td>
+                      <td
+                        className="px-4 py-3 align-top"
+                        onDoubleClick={(event) => event.stopPropagation()}
+                      >
+                        <span className="whitespace-nowrap">
+                          {taskStatusLabel(task.status)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        {task.assignee ? (
+                          task.assignee.name
                         ) : (
-                          <Button
-                            className="h-9 px-3 text-xs"
-                            onClick={() =>
-                              changeStatus.mutate({ task, status: 'open' })
-                            }
-                            disabled={changing}
-                            title="Volver la tarea a pendiente"
-                          >
-                            <RotateCcw className="size-4" />
-                            {changingTo === 'open' ? 'Moviendo…' : 'Pendiente'}
-                          </Button>
+                          <span className="text-muted">Sin asignar</span>
                         )}
-                        {task.status === 'in_progress' && (
-                          <Button
-                            variant="primary"
-                            className="h-9 px-3 text-xs"
-                            onClick={() =>
-                              changeStatus.mutate({ task, status: 'done' })
-                            }
-                            disabled={changing || !task.patientId}
-                            title={
-                              task.patientId
-                                ? 'Terminar tarea'
-                                : 'Asocia un paciente para terminarla'
-                            }
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        {task.patient ? (
+                          <Link
+                            to={`/pacientes/${encodeURIComponent(task.patient.id)}`}
+                            className="text-petroleo font-semibold hover:underline"
+                            onDoubleClick={(event) => event.stopPropagation()}
                           >
-                            <Check className="size-4" />
-                            {changingTo === 'done' ? 'Terminando…' : 'Terminar'}
-                          </Button>
+                            {task.patient.fullName}
+                          </Link>
+                        ) : null}
+                      </td>
+                      <td className="max-w-xs px-4 py-3 align-top">
+                        <p className="text-ink font-medium">{task.title}</p>
+                        {task.description && (
+                          <p className="text-muted mt-0.5 line-clamp-2 text-xs leading-5">
+                            {task.description}
+                          </p>
                         )}
-                        <Button
-                          className="h-9 px-3 text-xs"
-                          onClick={() => setEditing(task)}
-                          aria-label={`Editar tarea ${task.title}`}
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <span className="border-border text-muted rounded-full border bg-slate-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">
+                          {taskTypeLabels[task.type]}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        {task.createdBy?.name ?? 'Sistema'}
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <span
+                          className={cn(
+                            'whitespace-nowrap',
+                            overdue && 'font-semibold text-amber-800',
+                          )}
                         >
-                          <Pencil className="size-4" />
-                          Editar
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          className="h-9 px-3 text-xs"
-                          onClick={() => cancel.mutate(task)}
-                          disabled={isCancelling}
-                          aria-label={`Cancelar tarea ${task.title}`}
-                        >
-                          <X className="size-4" />
-                          {isCancelling ? 'Cancelando…' : 'Cancelar'}
-                        </Button>
-                      </div>
-                    )}
-                </article>
-              )
-            })
-          )}
+                          {task.dueAt ? taskDueLabel(task) : 'Sin fecha'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap">
+                        {formatDateTime12h(task.createdAt)}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="shrink-0">
+          <Pagination
+            page={page}
+            rows={rows}
+            total={tasks.data?.total ?? 0}
+            onChange={setPage}
+            onRowsChange={(next) => {
+              setRows(next)
+              setPage(1)
+            }}
+            disabled={tasks.isFetching}
+          />
         </div>
-        <Pagination
-          page={page}
-          rows={rows}
-          total={tasks.data?.total ?? 0}
-          onChange={setPage}
-          onRowsChange={(next) => {
-            setRows(next)
-            setPage(1)
-          }}
-          disabled={tasks.isFetching}
-        />
       </section>
 
       {!items.length && !tasks.isLoading && branchReady && (
-        <p className="text-muted mt-4 flex items-center gap-2 text-xs">
+        <p className="text-muted mt-4 flex shrink-0 items-center gap-2 text-xs">
           <ListChecks className="size-4" />
-          Las tareas terminadas se guardan en el historial del paciente.
+          Las tareas completadas se guardan en el historial del paciente.
         </p>
       )}
 
@@ -468,32 +376,14 @@ export default function TasksPage() {
           onCreated={() => setTab('open')}
         />
       )}
-      {editing && (
-        <TaskFormDialog
-          key={editing.id}
-          task={editing}
-          onClose={() => setEditing(null)}
-          onCreated={() => setFeedback('Tarea actualizada.')}
-        />
-      )}
       {viewing && (
         <TaskDetailDialog
-          key={viewing.id}
-          task={viewing}
+          key={viewing.task.id}
+          task={viewing.task}
           canWrite={canWrite}
+          startEditing={viewing.edit}
           onClose={() => setViewing(null)}
-          onEdit={() => {
-            setEditing(viewing)
-            setViewing(null)
-          }}
-        />
-      )}
-      {rescheduling && (
-        <TaskRescheduleDialog
-          key={rescheduling.id}
-          task={rescheduling}
-          onClose={() => setRescheduling(null)}
-          onRescheduled={() => setFeedback('Tarea reprogramada.')}
+          onUpdated={() => setFeedback('Tarea actualizada.')}
         />
       )}
     </div>

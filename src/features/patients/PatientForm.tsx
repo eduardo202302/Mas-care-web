@@ -15,7 +15,6 @@ import {
   HeartPulse,
   MapPin,
   Phone,
-  Plus,
   Pill,
   Stethoscope,
   UserRound,
@@ -41,6 +40,7 @@ import { DOCUMENT_INPUT_MAX_LENGTH, maskDocumentInput } from '@/lib/document'
 import { PHONE_INPUT_MAX_LENGTH, maskPhoneInput } from '@/lib/phone'
 import {
   patientCreateSchema,
+  patientEditSchema,
   formatAgeLabel,
   isAdultBirthDate,
   patientSchema,
@@ -49,7 +49,7 @@ import {
 } from '@/schemas/patient'
 import { registerPurchase } from '@/features/client-registration/usePurchaseRegistration'
 import { newIdempotencyKey } from '@/lib/operations'
-import { useUiStore } from '@/stores/ui-store'
+import { FOLLOW_UP_CHANNELS } from '@/features/dashboard/follow-up-fields'
 import { PatientDoctorsPanel } from './PatientDoctorsPanel'
 import { PatientConditionsPanel } from './PatientConditionsPanel'
 import { PatientTreatmentsPanel } from './PatientTreatmentsPanel'
@@ -61,7 +61,7 @@ import {
   type PendingDoctor,
   type PendingTreatment,
 } from './PendingRelationPanels'
-import { RelationTabHeader } from './RelationParts'
+import { RelationHeaderActions, RelationTabHeader } from './RelationParts'
 
 function addressText(
   details: components['schemas']['Patient']['addressDetails'],
@@ -85,7 +85,57 @@ function normalizeCustom(values: Record<string, unknown>): string {
   return JSON.stringify(entries)
 }
 
-type BranchOption = Pick<components['schemas']['Branch'], 'id' | 'name'>
+type BranchOption = Pick<components['schemas']['Branch'], 'id' | 'name'> &
+  Partial<Pick<components['schemas']['Branch'], 'addressDetails'>>
+
+function toCoordinate(value: unknown): number | null {
+  const number =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : NaN
+  return Number.isFinite(number) ? number : null
+}
+
+function distanceKm(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
+  const rad = Math.PI / 180
+  const dLat = (b.lat - a.lat) * rad
+  const dLng = (b.lng - a.lng) * rad
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(h))
+}
+
+/** Sucursal con coordenadas más cercana a un punto, o null si ninguna tiene. */
+function nearestBranch(
+  branches: BranchOption[],
+  point: { lat: number; lng: number },
+): BranchOption | null {
+  let best: BranchOption | null = null
+  let bestDistance = Infinity
+  for (const branch of branches) {
+    const details = branch.addressDetails as Record<string, unknown> | null
+    const lat = toCoordinate(details?.latitude)
+    const lng = toCoordinate(details?.longitude)
+    if (lat === null || lng === null) continue
+    const distance = distanceKm(point, { lat, lng })
+    if (distance < bestDistance) {
+      best = branch
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
+/** El contador de una sección solo se muestra con más de un elemento. */
+function moreThanOne(count: number): number | undefined {
+  return count > 1 ? count : undefined
+}
 
 type PatientTab = 'datos' | 'tratamientos'
 
@@ -99,6 +149,7 @@ export function PatientForm({
   onCancel,
   submitting = false,
   hideTreatmentsTab = false,
+  submitLabel = 'Crear Paciente',
 }: {
   branches: BranchOption[]
   patient?: components['schemas']['Patient']
@@ -106,15 +157,10 @@ export function PatientForm({
   onCancel: () => void
   submitting?: boolean
   hideTreatmentsTab?: boolean
+  /** Texto del botón de guardar al crear. */
+  submitLabel?: string
 }) {
   const canWrite = useCan('patients:write')
-  const activeBranchId = useUiStore((state) => state.activeBranchId)
-  // Sucursal recomendada al crear: la del usuario (la que tiene activa) si puede
-  // asignarla; si no, la primera a la que tiene acceso.
-  const recommendedBranchId =
-    branches.find((branch) => branch.id === activeBranchId)?.id ??
-    branches[0]?.id ??
-    ''
   const [activeTab, setActiveTab] = useState<PatientTab>('datos')
   const [medicosAddOpen, setMedicosAddOpen] = useState(false)
   const [condicionesAddOpen, setCondicionesAddOpen] = useState(false)
@@ -152,6 +198,23 @@ export function PatientForm({
       ),
     enabled: Boolean(patientId),
   })
+  // Comparten consulta y caché con los paneles de Condiciones y Médicos.
+  const linkedConditions = useQuery({
+    queryKey: ['patients', patientId, 'conditions'],
+    queryFn: () =>
+      api<{ data: unknown[] }>(
+        `/api/v1/patients/${encodeURIComponent(patientId)}/conditions`,
+      ),
+    enabled: Boolean(patientId),
+  })
+  const linkedDoctors = useQuery({
+    queryKey: ['patients', patientId, 'doctors'],
+    queryFn: () =>
+      api<{ data: unknown[] }>(
+        `/api/v1/patients/${encodeURIComponent(patientId)}/doctors`,
+      ),
+    enabled: Boolean(patientId),
+  })
 
   const {
     register,
@@ -163,7 +226,9 @@ export function PatientForm({
     formState: { errors, isDirty },
   } = useForm<PatientFormValues>({
     resolver: zodResolver(
-      (patient ? patientSchema : patientCreateSchema) as typeof patientSchema,
+      (patient
+        ? patientEditSchema
+        : patientCreateSchema) as typeof patientSchema,
     ),
     defaultValues: patient
       ? {
@@ -182,13 +247,13 @@ export function PatientForm({
           latitude: addressText(patient.addressDetails, 'latitude'),
           longitude: addressText(patient.addressDetails, 'longitude'),
           zone: addressText(patient.addressDetails, 'zone'),
-          preferredChannel: patient.preferredChannel,
+          preferredChannel: patient.preferredChannel ?? '',
           careNotes: patient.careNotes ?? '',
           responsibleUserId: patient.responsibleUserId ?? '',
         }
       : {
           fullName: '',
-          primaryBranchId: recommendedBranchId,
+          primaryBranchId: '',
           documentId: '',
           birthDate: '',
           phone: '',
@@ -201,7 +266,7 @@ export function PatientForm({
           latitude: '',
           longitude: '',
           zone: '',
-          preferredChannel: 'whatsapp',
+          preferredChannel: '',
           careNotes: '',
           responsibleUserId: '',
         },
@@ -219,6 +284,25 @@ export function PatientForm({
   const birthDate = watch('birthDate')
   const phone = watch('phone')
   const primaryBranchId = watch('primaryBranchId')
+  const latitude = watch('latitude')
+  const longitude = watch('longitude')
+  const suggestedBranch = (() => {
+    const lat = toCoordinate(latitude)
+    const lng = toCoordinate(longitude)
+    return lat === null || lng === null
+      ? null
+      : nearestBranch(branches, { lat, lng })
+  })()
+  const suggestedBranchId = suggestedBranch?.id ?? ''
+  const autoBranchRef = useRef('')
+  useEffect(() => {
+    if (patient || !suggestedBranchId) return
+    const current = getValues('primaryBranchId')
+    if (current === '' || current === autoBranchRef.current) {
+      autoBranchRef.current = suggestedBranchId
+      setValue('primaryBranchId', suggestedBranchId, { shouldDirty: true })
+    }
+  }, [patient, suggestedBranchId, getValues, setValue])
   const [debouncedDuplicateInput, setDebouncedDuplicateInput] = useState({
     documentId: '',
     phone: '',
@@ -418,9 +502,23 @@ export function PatientForm({
   ]
 
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className="grid gap-3">
+    <form
+      onSubmit={handleSubmit(submit)}
+      noValidate
+      className={cn(
+        'grid gap-3',
+        activeTab === 'tratamientos' &&
+          !patient &&
+          'lg:flex lg:h-full lg:flex-col',
+      )}
+    >
       {tabs.length > 1 && (
-        <Tabs tabs={tabs} value={activeTab} onChange={setActiveTab} />
+        <Tabs
+          tabs={tabs}
+          value={activeTab}
+          onChange={setActiveTab}
+          largeBadge
+        />
       )}
       {activeTab === 'datos' && (
         <>
@@ -452,7 +550,13 @@ export function PatientForm({
                     label="Fecha de Nacimiento"
                     type="date"
                     required={!patient}
-                    labelEnd={formatAgeLabel(birthDate)}
+                    labelEnd={
+                      formatAgeLabel(birthDate) ? (
+                        <span className="font-semibold text-emerald-600">
+                          {formatAgeLabel(birthDate)}
+                        </span>
+                      ) : undefined
+                    }
                     min="1900-01-01"
                     max={todayISO()}
                     {...register('birthDate')}
@@ -460,7 +564,7 @@ export function PatientForm({
                   />
                   <TextField
                     label="Cédula o Pasaporte"
-                    required={!patient && isAdultBirthDate(birthDate)}
+                    required={isAdultBirthDate(birthDate)}
                     placeholder="000-0000000-0 o AB0000000"
                     maxLength={DOCUMENT_INPUT_MAX_LENGTH}
                     {...register('documentId', {
@@ -481,18 +585,25 @@ export function PatientForm({
               <ModalSection
                 icon={<HeartPulse className="size-4" />}
                 title="Condiciones"
+                count={moreThanOne(
+                  patient
+                    ? (linkedConditions.data?.data.length ?? 0)
+                    : pendingConditions.length,
+                )}
+                actionRight
                 collapsible
                 defaultCollapsed={false}
                 action={
                   canWrite ? (
-                    <Button
-                      type="button"
-                      className="h-7 px-2 text-xs"
-                      onClick={() => setCondicionesAddOpen(true)}
-                    >
-                      <Plus className="size-3.5" />
-                      Agregar
-                    </Button>
+                    <RelationHeaderActions
+                      hasItems={
+                        (patient
+                          ? (linkedConditions.data?.data.length ?? 0)
+                          : pendingConditions.length) > 0
+                      }
+                      label="Agregar o buscar condición"
+                      onAdd={() => setCondicionesAddOpen(true)}
+                    />
                   ) : undefined
                 }
               >
@@ -517,24 +628,30 @@ export function PatientForm({
               <ModalSection
                 icon={<Stethoscope className="size-4" />}
                 title="Médicos"
+                count={moreThanOne(
+                  patient
+                    ? (linkedDoctors.data?.data.length ?? 0)
+                    : pendingDoctors.length,
+                )}
+                actionRight
                 collapsible
                 defaultCollapsed={false}
                 action={
                   canWrite ? (
-                    <Button
-                      type="button"
-                      className="h-7 px-2 text-xs"
-                      onClick={() => setMedicosAddOpen(true)}
-                    >
-                      <Plus className="size-3.5" />
-                      Agregar
-                    </Button>
+                    <RelationHeaderActions
+                      hasItems={
+                        (patient
+                          ? (linkedDoctors.data?.data.length ?? 0)
+                          : pendingDoctors.length) > 0
+                      }
+                      label="Agregar o buscar médico"
+                      onAdd={() => setMedicosAddOpen(true)}
+                    />
                   ) : undefined
                 }
               >
                 {patient ? (
                   <PatientDoctorsPanel
-                    inline
                     patientId={patient.id}
                     onChanged={() => setRelationsChanged(true)}
                     addOpen={medicosAddOpen}
@@ -542,7 +659,6 @@ export function PatientForm({
                   />
                 ) : (
                   <PendingDoctorsPanel
-                    inline
                     pending={pendingDoctors}
                     setPending={setPendingDoctors}
                     addOpen={medicosAddOpen}
@@ -609,6 +725,7 @@ export function PatientForm({
                         }
                         className={`${control} appearance-none pr-9`}
                       >
+                        <option value="">Selecciona una sucursal</option>
                         {branches.map((branch) => (
                           <option key={branch.id} value={branch.id}>
                             {branch.name}
@@ -628,13 +745,60 @@ export function PatientForm({
                         {errors.primaryBranchId.message}
                       </p>
                     )}
-                    {!patient &&
-                      recommendedBranchId &&
-                      primaryBranchId === recommendedBranchId && (
-                        <p className="text-muted text-xs">
-                          Sucursal recomendada: la tuya.
-                        </p>
-                      )}
+                    {suggestedBranch && (
+                      <p className="text-muted text-xs">
+                        Sucursal sugerida (la más cercana a la dirección):{' '}
+                        <span className="text-ink font-medium">
+                          {suggestedBranch.name}
+                        </span>
+                        {primaryBranchId !== suggestedBranch.id && (
+                          <>
+                            {' · '}
+                            <button
+                              type="button"
+                              className="text-tealmax font-medium hover:underline"
+                              onClick={() =>
+                                setValue(
+                                  'primaryBranchId',
+                                  suggestedBranch.id,
+                                  {
+                                    shouldDirty: true,
+                                  },
+                                )
+                              }
+                            >
+                              Usar
+                            </button>
+                          </>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                  <div className="grid content-start gap-1.5">
+                    <label
+                      htmlFor="patient-channel"
+                      className="text-ink text-sm font-medium"
+                    >
+                      Canal de Comunicación
+                    </label>
+                    <div className="relative">
+                      <Select
+                        id="patient-channel"
+                        {...register('preferredChannel')}
+                        className={`${control} appearance-none pr-9`}
+                      >
+                        <option value="">Sin definir</option>
+                        {FOLLOW_UP_CHANNELS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
+                      <ChevronDown
+                        className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
+                    </div>
                   </div>
                 </div>
               </ModalSection>
@@ -644,6 +808,7 @@ export function PatientForm({
                 title="Dirección"
                 collapsible
                 defaultCollapsed={false}
+                actionRight
                 forceOpen={Boolean(
                   errors.address ||
                   errors.state ||
@@ -720,20 +885,24 @@ export function PatientForm({
 
       {(activeTab === 'tratamientos' || !patient) && (
         <div
-          className={cn('grid gap-3', activeTab !== 'tratamientos' && 'hidden')}
+          className={cn(
+            'grid gap-3',
+            activeTab !== 'tratamientos'
+              ? 'hidden'
+              : !patient && 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col',
+          )}
         >
           {patient ? (
             <>
               <RelationTabHeader
                 description="Tratamientos de este paciente."
                 addLabel="Agregar Tratamiento"
+                primary
                 canWrite={canWrite}
                 onAdd={() => setTratamientosAddOpen(true)}
               />
               <PatientTreatmentsPanel
-                patientId={patient.id}
-                defaultBranchId={patient.primaryBranchId}
-                defaultResponsibleUserId={patient.responsibleUserId}
+                patient={patient}
                 addOpen={tratamientosAddOpen}
                 onCloseAdd={() => setTratamientosAddOpen(false)}
               />
@@ -774,7 +943,7 @@ export function PatientForm({
             ? 'Guardando…'
             : patient
               ? 'Guardar Cambios'
-              : 'Crear Paciente'}
+              : submitLabel}
         </Button>
       </FormActions>
     </form>

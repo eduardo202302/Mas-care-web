@@ -4553,7 +4553,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Multi-branch dashboard panel: same per-branch counts as /dashboard, plus incidents/outbox/stock-check signals, one row per accessible branch and a TOTAL row */
+        /** Multi-branch dashboard panel: same per-branch counts as /dashboard, plus outbox/stock-check signals, one row per accessible branch and a TOTAL row */
         get: {
             parameters: {
                 query?: {
@@ -6534,7 +6534,6 @@ export interface paths {
                                 code: string;
                                 message: string;
                             }[];
-                            incident_id: string | null;
                         };
                     };
                 };
@@ -6771,444 +6770,6 @@ export interface paths {
                 };
             };
         };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/incidents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List incidents visible to the user */
-        get: {
-            parameters: {
-                query?: {
-                    branch_id?: string;
-                    status?: "new" | "in_progress" | "resolved";
-                    type?: "prescription_expired" | "out_of_stock" | "patient_no_response" | "patient_reported";
-                    assigned_to?: string;
-                    cursor?: string;
-                    limit?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Incidents */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            data: components["schemas"]["Incident"][];
-                            next_cursor: string | null;
-                        };
-                    };
-                };
-                /** @description treatments:read required */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        /** Create an incident */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["IncidentCreate"];
-                };
-            };
-            responses: {
-                /** @description Incident created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Incident"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description incident:create required */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Branch, patient, treatment or cycle not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/incidents/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get one incident */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Incident */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Incident"];
-                    };
-                };
-                /** @description treatments:read required */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Incident not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update incident metadata or move between new and in_progress */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["IncidentPatch"];
-                };
-            };
-            responses: {
-                /** @description Updated incident */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Incident"];
-                    };
-                };
-                /** @description Invalid request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description incident:move required */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Incident not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Incident already resolved */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        trace?: never;
-    };
-    "/api/v1/incidents/{id}/move": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Move an incident between new and in_progress */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["IncidentMoveInput"];
-                };
-            };
-            responses: {
-                /** @description Moved incident */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Incident"];
-                    };
-                };
-                /** @description Resolved requires /resolve or invalid neighbour */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description incident:move required */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Incident not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Incident already resolved */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/incidents/{id}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Resolve an incident with a mandatory resolution */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["IncidentResolveInput"];
-                };
-            };
-            responses: {
-                /** @description Resolved incident */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Incident"];
-                    };
-                };
-                /** @description Resolution is mandatory */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description incident:resolve required */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Incident not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Incident already resolved */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/patients/{id}/incidents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Incidents of one patient (patient detail column) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Patient incidents */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            data: components["schemas"]["Incident"][];
-                        };
-                    };
-                };
-                /** @description patients:read required */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Patient not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -10412,7 +9973,6 @@ export interface components {
             branchCount: number;
             patientCount: number;
             openCycleCount: number;
-            openIncidentCount: number;
             contacts: components["schemas"]["CompanyContact"][];
         };
         CompanyActivity: {
@@ -10682,7 +10242,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** @enum {string} */
-            preferredChannel: "whatsapp" | "call" | "sms";
+            preferredChannel: "whatsapp" | "call" | "sms" | "telegram" | "email" | null;
             reminderConsent: boolean;
             reminderConsentAt: string | null;
             careNotes: string | null;
@@ -10711,7 +10271,7 @@ export interface components {
                 longitude?: number | null;
             } | null;
             /** @enum {string} */
-            preferredChannel?: "whatsapp" | "call" | "sms" | "telegram";
+            preferredChannel?: "whatsapp" | "call" | "sms" | "telegram" | "email" | null;
             careNotes?: string | null;
             responsibleUserId?: string | null;
             customValues?: {
@@ -10744,7 +10304,7 @@ export interface components {
                 longitude?: number | null;
             } | null;
             /** @enum {string} */
-            preferredChannel?: "whatsapp" | "call" | "sms" | "telegram";
+            preferredChannel?: "whatsapp" | "call" | "sms" | "telegram" | "email" | null;
             careNotes?: string | null;
             responsibleUserId?: string | null;
             customValues?: {
@@ -11714,6 +11274,7 @@ export interface components {
             stock_reviewed_at: string | null;
             board_position: number | null;
             closed_at: string | null;
+            last_delivery_on: string | null;
         };
         BoardColumn: {
             column: string;
@@ -11761,87 +11322,6 @@ export interface components {
             level: "in_stock" | "low" | "out_of_stock";
             reviewedAt: string;
             reviewedBy: string;
-        };
-        Incident: {
-            id: string;
-            organizationId: string;
-            branchId: string;
-            patientId: string | null;
-            treatmentId: string | null;
-            cycleId: string | null;
-            /** @enum {string} */
-            type: "prescription_expired" | "out_of_stock" | "patient_no_response" | "patient_reported";
-            /** @enum {string} */
-            status: "new" | "in_progress" | "resolved";
-            assignedTo: string | null;
-            description: string;
-            resolution: string | null;
-            createdBy: string;
-            resolvedAt: string | null;
-            boardPosition: number | null;
-            createdAt: string;
-            updatedAt: string;
-            branch?: {
-                id: string;
-                name: string;
-                labelColor: string;
-            };
-            patient?: {
-                id: string;
-                fullName: string;
-            } | null;
-            assignee?: {
-                id: string;
-                name: string;
-            } | null;
-            creator?: {
-                id: string;
-                name: string;
-            };
-        };
-        IncidentCreate: {
-            branch_id: string;
-            /** @enum {string} */
-            type: "prescription_expired" | "out_of_stock" | "patient_no_response" | "patient_reported";
-            /** @enum {string} */
-            status?: "new" | "in_progress";
-            patient_id?: string | null;
-            treatment_id?: string | null;
-            cycle_id?: string | null;
-            assigned_to?: string | null;
-            description: string;
-        };
-        IncidentPatch: {
-            branch_id?: string;
-            /** @enum {string} */
-            type?: "prescription_expired" | "out_of_stock" | "patient_no_response" | "patient_reported";
-            /** @enum {string} */
-            status?: "new" | "in_progress";
-            patient_id?: string | null;
-            treatment_id?: string | null;
-            cycle_id?: string | null;
-            assigned_to?: string | null;
-            description?: string;
-        };
-        IncidentMoveInput: {
-            /** @enum {string} */
-            to_status: "new" | "in_progress" | "resolved";
-            after_id?: string | null;
-            before_id?: string | null;
-        };
-        IncidentResolveInput: {
-            resolution: string;
-        };
-        IncidentListQuery: {
-            branch_id?: string;
-            /** @enum {string} */
-            status?: "new" | "in_progress" | "resolved";
-            /** @enum {string} */
-            type?: "prescription_expired" | "out_of_stock" | "patient_no_response" | "patient_reported";
-            assigned_to?: string;
-            cursor?: string;
-            /** @default 30 */
-            limit: number;
         };
         StockMarkQuery: {
             branch_id?: string;
@@ -12145,7 +11625,6 @@ export interface components {
             branch_id: string;
             name: string;
             label_color: string;
-            open_incidents: number;
             failed_messages: number;
             stock_check_age_days: number | null;
         };
@@ -12156,7 +11635,6 @@ export interface components {
             pending_pickups: number;
             prescriptions_to_renew: number;
             no_response: number;
-            open_incidents: number;
             failed_messages: number;
         };
         DashboardConsolidatedResponse: {

@@ -32,7 +32,7 @@ El menú lo define la API (`/api/v1/menu`) según el rol; las rutas que el rol n
 
 - `/inicio`, `/panel-global`: panel del día y panel consolidado.
 - `/tablero`: Kanban con arrastre (ratón, táctil y teclado), movimiento optimista, conflicto `409`, modal `422 STOCK_OUT_OF_STOCK` y vista Tabla (ver abajo). Filtros en la URL; Zustand solo recuerda la última vista.
-- `/incidencias`, `/tareas`, `/traspasos`, `/informes`, `/companias`.
+- `/tareas`, `/traspasos`, `/informes`, `/companias`.
 - `/pacientes` y `/pacientes/:id`: lista y ficha en tres paneles. `/pacientes/:id/tratamientos/:id`: ficha del tratamiento con la misma estructura.
 - `/medicamentos`.
 - Ajustes: `/ajustes/usuarios`, `sucursales`, `plantillas`, `umbrales`, `roles`, `menu`, `existencias`, `etapas`, `propiedades` y `automatizacion`.
@@ -55,7 +55,7 @@ El menú lo define la API (`/api/v1/menu`) según el rol; las rutas que el rol n
 
 **Fichas** (`PatientDetailPage`, `TreatmentDetailPage`)
 
-- Izquierda: propiedades y datos clave. Centro: pestañas Historial / Tratamientos (Ciclos en el tratamiento) y botones Nota, Llamada, Correo y Reunión; Correo y Reunión solo registran, no envían. Derecha: asociaciones (tratamientos activos, tareas e incidencias abiertas, cuidadores, sucursal).
+- Izquierda: propiedades y datos clave. Centro: pestañas Historial / Tratamientos (Ciclos en el tratamiento) y botones Nota, Llamada, Correo y Reunión; Correo y Reunión solo registran, no envían. Derecha: asociaciones (tratamientos activos, tareas abiertas, cuidadores, sucursal).
 - Menú «Acciones»: Editar, Trasladar, Duplicar (sin tratamientos, con aviso), Archivar, Ver historial completo y Ver todas las propiedades.
 
 **Importar y exportar**
@@ -69,10 +69,6 @@ El menú lo define la API (`/api/v1/menu`) según el rol; las rutas que el rol n
 **Propiedades personalizadas** (`/ajustes/propiedades`)
 
 - Crear, editar, archivar y borrar propiedades de pacientes y tratamientos. Aparecen en los formularios, en la ficha, en «Todas las propiedades» y como filtro de tabla. La validación está duplicada en `src/lib/custom-properties-core.ts`, copia de `max-care-api/src/domain/customProperties.ts`; si cambias una, cambia la otra. La API es la fuente de verdad.
-
-**Desarrollo**
-
-- La página de componentes `/dev/chips` y su enlace solo existen con `import.meta.env.DEV`.
 
 ## Pendientes conocidos
 

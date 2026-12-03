@@ -17,13 +17,11 @@ const ResetPasswordPage = lazy(
 )
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'))
 const BoardPage = lazy(() => import('@/features/board/BoardPage'))
-const IncidentsPage = lazy(() => import('@/features/incidents/IncidentsPage'))
 const StockPage = lazy(() => import('@/features/settings/StockPage'))
 const AvisosPage = lazy(() => import('@/features/messaging/AvisosPage'))
 const ProfilePage = lazy(() => import('@/features/profile/ProfilePage'))
 const PropertiesPage = lazy(() => import('@/features/settings/PropertiesPage'))
 const BranchesPage = lazy(() => import('@/features/branches/BranchesPage'))
-const ChipsPage = lazy(() => import('@/features/dev/ChipsPage'))
 const PatientsPage = lazy(() => import('@/features/patients/PatientsPage'))
 const PatientDetailPage = lazy(
   () => import('@/features/patients/PatientDetailPage'),
@@ -104,7 +102,6 @@ export const router = createBrowserRouter([
                   { path: '/traspasos', element: <TransfersPage /> },
                   { path: '/informes', element: <ReportsIndexPage /> },
                   { path: '/informes/:tipo', element: <ReportPage /> },
-                  { path: '/incidencias', element: <IncidentsPage /> },
                   { path: '/avisos', element: <AvisosPage /> },
                   { path: '/perfil', element: <ProfilePage /> },
                   { path: '/tareas', element: <TasksPage /> },
@@ -148,7 +145,6 @@ export const router = createBrowserRouter([
                   { path: '/ajustes/propiedades', element: <PropertiesPage /> },
                   { path: '/ajustes/roles', element: <RolesPage /> },
                   { path: '/ajustes/menu', element: <MenuPage /> },
-                  { path: '/dev/chips', element: <ChipsPage /> },
                 ],
               },
             ],

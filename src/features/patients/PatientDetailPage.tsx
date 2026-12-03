@@ -1,7 +1,12 @@
 import { Select } from '@/components/ui/Select'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   ArrowLeft,
   CalendarDays,
@@ -22,7 +27,6 @@ import {
   StickyNote,
   Plus,
   ShieldCheck,
-  TriangleAlert,
   UserRound,
   Users,
   type LucideIcon,
@@ -74,14 +78,13 @@ import {
   type Treatment,
 } from '@/lib/treatments'
 import {
-  noticeChannelFor,
   taskDueLabel,
   taskTypeLabels,
   type NoticeTarget,
   type Task,
   type TaskList,
 } from '@/lib/operations'
-import type { PatientFormValues } from '@/schemas/patient'
+import { formatAgeLabel, type PatientFormValues } from '@/schemas/patient'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
 import { PatientForm } from './PatientForm'
 import {
@@ -103,8 +106,6 @@ import {
 import { NewCycleDialog } from '@/features/board/NewCycleDialog'
 import { NoticeDialog } from '@/features/dashboard/NoticeDialog'
 import { TaskFormDialog } from '@/features/tasks/TaskFormDialog'
-import { IncidentFormDialog } from '@/features/incidents/IncidentFormDialog'
-import { incidentTypeLabels, type Incident } from '@/lib/incidents'
 import { TransferDialog } from '@/features/transfers/TransferDialog'
 import { PatientTransfersPanel } from '@/features/transfers/PatientTransfersPanel'
 import { PatientDoctorsPanel } from './PatientDoctorsPanel'
@@ -129,8 +130,6 @@ type DoctorPickerList = {
     licenseNumber?: string | null
   }[]
 }
-type PatientIncidentList =
-  paths['/api/v1/patients/{id}/incidents']['get']['responses'][200]['content']['application/json']
 
 const activityDialogTitle = {
   note: 'Añadir nota',
@@ -217,7 +216,6 @@ export default function PatientDetailPage() {
   const canManageTreatment = useCan('treatments:manage')
   const canReadTasks = useCan('tasks:read')
   const canWriteTasks = useCan('tasks:write')
-  const canCreateIncident = useCan('incident:create')
   const canTransfer = useCan('patient:transfer')
   const canViewMessages = useCan('outbox:view')
   const [activeTab, setActiveTab] = useState<
@@ -264,7 +262,6 @@ export default function PatientDetailPage() {
     null,
   )
   const [taskOpen, setTaskOpen] = useState(false)
-  const [incidentOpen, setIncidentOpen] = useState(false)
 
   const patient = useQuery({
     queryKey: ['patients', id],
@@ -351,22 +348,34 @@ export default function PatientDetailPage() {
     queryKey: ['tasks', 'patient', id],
     queryFn: () =>
       api<TaskList>(
-        `/api/v1/tasks?patient_id=${encodeURIComponent(id)}&status=open,in_progress&limit=20`,
+        `/api/v1/tasks?patient_id=${encodeURIComponent(id)}&status=open,in_progress,paused&limit=20`,
       ),
     enabled: Boolean(id) && canReadTasks,
   })
-  const patientIncidents = useQuery({
-    queryKey: ['patients', id, 'incidents'],
-    queryFn: () =>
-      api<PatientIncidentList>(
-        `/api/v1/patients/${encodeURIComponent(id)}/incidents`,
-      ),
-    enabled: Boolean(id),
-  })
   const medications = useQuery({
-    queryKey: ['medications', { archived: 'false', limit: 15 }],
+    queryKey: ['medications', { archived: 'false', rows: 100 }],
     queryFn: () =>
-      api<MedicationList>('/api/v1/medications?archived=false&limit=15'),
+      api<MedicationList>('/api/v1/medications?archived=false&rows=100'),
+  })
+  // Un medicamento que no entra en la lista (más de 100, o archivado) se pide por su id para no mostrar «Medicamento».
+  const listedMedicationIds = new Set(
+    (medications.data?.data ?? []).map((medication) => medication.id),
+  )
+  const missingMedicationIds = medications.data
+    ? [
+        ...new Set(
+          (treatments.data?.data ?? []).map((item) => item.medicationId),
+        ),
+      ].filter((medicationId) => !listedMedicationIds.has(medicationId))
+    : []
+  const missingMedications = useQueries({
+    queries: missingMedicationIds.map((medicationId) => ({
+      queryKey: ['medications', 'detail', medicationId],
+      queryFn: () =>
+        api<Medication>(
+          `/api/v1/medications/${encodeURIComponent(medicationId)}`,
+        ),
+    })),
   })
   // Médicos activos para el select de prescriptor del tratamiento.
   const doctors = useQuery({
@@ -567,10 +576,12 @@ export default function PatientDetailPage() {
   )
   const treatmentRows = treatments.data?.data ?? []
   const medicationsById = new Map<string, Medication>(
-    (medications.data?.data ?? []).map((medication) => [
-      medication.id,
-      medication,
-    ]),
+    [
+      ...(medications.data?.data ?? []),
+      ...missingMedications.flatMap((query) =>
+        query.data ? [query.data as Medication] : [],
+      ),
+    ].map((medication) => [medication.id, medication]),
   )
   const activeTreatments = treatmentRows.filter(
     (treatment) => treatment.status === 'active',
@@ -580,9 +591,6 @@ export default function PatientDetailPage() {
     ...activeTreatments.filter((t) => t.id !== selectedTreatmentId),
   ]
   const openTasks = patientTasks.data?.data ?? []
-  const openIncidents: Incident[] = (patientIncidents.data?.data ?? []).filter(
-    (incident) => incident.status !== 'resolved',
-  )
   const noticeTarget: NoticeTarget | null = noticeTreatment
     ? {
         treatmentId: noticeTreatment.id,
@@ -593,7 +601,7 @@ export default function PatientDetailPage() {
         ),
         phone: record.phone,
         phoneHasWhatsapp: record.phoneHasWhatsapp,
-        preferredChannel: noticeChannelFor(record.preferredChannel),
+        preferredChannel: record.preferredChannel,
         reminderConsent: record.reminderConsent,
       }
     : null
@@ -732,15 +740,6 @@ export default function PatientDetailPage() {
         taskDueLabel(task),
       ]),
     },
-    {
-      title: 'Incidencias Abiertas',
-      headers: ['Tipo', 'Descripción', 'Asignado'],
-      rows: openIncidents.map((incident) => [
-        incidentTypeLabels[incident.type],
-        incident.description,
-        incident.assignee?.name ?? 'Sin asignar',
-      ]),
-    },
   ]
 
   return (
@@ -873,11 +872,21 @@ export default function PatientDetailPage() {
                   <div>
                     <dt className="text-muted">Fecha de Nacimiento</dt>
                     <dd className="mt-0.5">
-                      {record.birthDate
-                        ? new Date(record.birthDate).toLocaleDateString('es', {
+                      {record.birthDate ? (
+                        <>
+                          {new Date(record.birthDate).toLocaleDateString('es', {
                             timeZone: 'UTC',
-                          })
-                        : 'Sin registrar'}
+                          })}
+                          {formatAgeLabel(record.birthDate.slice(0, 10)) && (
+                            <span className="text-muted font-normal">
+                              {' · '}
+                              {formatAgeLabel(record.birthDate.slice(0, 10))}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        'Sin registrar'
+                      )}
                     </dd>
                   </div>
                 </div>
@@ -919,8 +928,7 @@ export default function PatientDetailPage() {
                 canRecordConsent && (
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="size-6 px-0"
+                    variant="circle"
                     aria-expanded={consentOpen}
                     aria-label="Registrar consentimiento"
                     onClick={() => setConsentOpen(true)}
@@ -1076,14 +1084,36 @@ export default function PatientDetailPage() {
               )}
             </Panel>
             <Panel
+              icon={HeartPulse}
+              title="Condiciones de Salud"
+              action={
+                canUpdate && (
+                  <Button
+                    type="button"
+                    variant="circle"
+                    aria-expanded={conditionAddOpen}
+                    aria-label="Agregar condición"
+                    onClick={() => setConditionAddOpen(true)}
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                )
+              }
+            >
+              <PatientConditionsPanel
+                patientId={record.id}
+                addOpen={conditionAddOpen}
+                onCloseAdd={() => setConditionAddOpen(false)}
+              />
+            </Panel>
+            <Panel
               icon={UserRound}
               title="Médicos"
               action={
                 canUpdate && (
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="size-6 px-0"
+                    variant="circle"
                     aria-expanded={doctorAddOpen}
                     aria-label="Agregar médico"
                     onClick={() => setDoctorAddOpen(true)}
@@ -1106,8 +1136,7 @@ export default function PatientDetailPage() {
                 canUpdate && (
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="size-6 px-0"
+                    variant="circle"
                     aria-expanded={caregiverAddOpen}
                     aria-label="Agregar cuidador"
                     onClick={() => setCaregiverAddOpen(true)}
@@ -1119,32 +1148,9 @@ export default function PatientDetailPage() {
             >
               <PatientCaregiversPanel
                 patientId={record.id}
+                patientLabel={`${record.fullName} - ${record.numericId}`}
                 addOpen={caregiverAddOpen}
                 onCloseAdd={() => setCaregiverAddOpen(false)}
-              />
-            </Panel>
-            <Panel
-              icon={HeartPulse}
-              title="Condiciones de Salud"
-              action={
-                canUpdate && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="size-6 px-0"
-                    aria-expanded={conditionAddOpen}
-                    aria-label="Agregar condición"
-                    onClick={() => setConditionAddOpen(true)}
-                  >
-                    <Plus className="size-4" />
-                  </Button>
-                )
-              }
-            >
-              <PatientConditionsPanel
-                patientId={record.id}
-                addOpen={conditionAddOpen}
-                onCloseAdd={() => setConditionAddOpen(false)}
               />
             </Panel>
             <Panel
@@ -1154,8 +1160,7 @@ export default function PatientDetailPage() {
                 canWriteTasks && (
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="size-6 px-0"
+                    variant="circle"
                     aria-expanded={taskOpen}
                     aria-label="Crear tarea"
                     onClick={() => setTaskOpen(true)}
@@ -1210,7 +1215,7 @@ export default function PatientDetailPage() {
                               }
                             >
                               <Check className="size-3" />
-                              Terminar
+                              Completar
                             </Button>
                           )}
                         </div>
@@ -1220,51 +1225,6 @@ export default function PatientDetailPage() {
                 </ul>
               ) : (
                 <p className="text-muted text-sm">Sin tareas pendientes.</p>
-              )}
-            </Panel>
-            <Panel
-              icon={TriangleAlert}
-              title="Incidencias Abiertas"
-              action={
-                canCreateIncident && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="size-6 px-0"
-                    aria-expanded={incidentOpen}
-                    aria-label="Crear incidencia"
-                    onClick={() => setIncidentOpen(true)}
-                  >
-                    <Plus className="size-4" />
-                  </Button>
-                )
-              }
-            >
-              {patientIncidents.isLoading ? null : openIncidents.length ? (
-                <ul className="grid gap-3">
-                  {openIncidents.map((incident) => (
-                    <li
-                      key={incident.id}
-                      className="border-border border-b pb-3 last:border-0 last:pb-0"
-                    >
-                      <Link
-                        to={`/incidencias?incident=${incident.id}`}
-                        className="text-petroleo hover:text-tealmax inline-flex items-start gap-2 text-sm font-semibold hover:underline"
-                      >
-                        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-                        {incidentTypeLabels[incident.type]}
-                      </Link>
-                      <p className="text-muted mt-1 line-clamp-2 text-xs">
-                        {incident.description}
-                      </p>
-                      <p className="text-muted mt-1 text-[11px]">
-                        {incident.assignee?.name ?? 'Sin asignar'}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted text-sm">Sin incidencias abiertas.</p>
               )}
             </Panel>
           </div>
@@ -1565,9 +1525,12 @@ export default function PatientDetailPage() {
           size="2xl"
         >
           <TreatmentForm
+            patientId={record.id}
+            showAllDoctors
             columns
             allowPastStart={!editingTreatment}
             trailingBlock={editingTreatment ? undefined : purchase.originBlock}
+            purchasedQuantity={purchase.purchasedQuantity}
             leadingBlock={
               editingTreatment ? (
                 <TreatmentPatientCard patientId={editingTreatment.patientId} />
@@ -1645,18 +1608,6 @@ export default function PatientDetailPage() {
           onCreated={() =>
             queryClient.invalidateQueries({
               queryKey: ['patients', id, 'activities'],
-            })
-          }
-        />
-      )}
-      {incidentOpen && (
-        <IncidentFormDialog
-          defaultBranchId={record.primaryBranchId}
-          defaultPatient={{ id: record.id, fullName: record.fullName }}
-          onClose={() => setIncidentOpen(false)}
-          onCreated={() =>
-            queryClient.invalidateQueries({
-              queryKey: ['patients', id, 'incidents'],
             })
           }
         />

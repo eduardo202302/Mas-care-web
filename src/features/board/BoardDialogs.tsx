@@ -1,104 +1,14 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, PackageX } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { PackageX } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
-import { useToast } from '@/components/ui/Toast'
 import { api } from '@/lib/http'
 import type { components } from '@/lib/api-types'
-import { changeExpectedOn } from './board-api'
 import type { BoardCard } from '@/lib/board'
-import { dateInputValue } from '@/lib/treatments'
 import type { NoticeTarget } from '@/lib/operations'
 import { NoticeDialog } from '@/features/dashboard/NoticeDialog'
-
-export function ChangeExpectedDateDialog({
-  card,
-  onClose,
-}: {
-  card: BoardCard
-  onClose: () => void
-}) {
-  const queryClient = useQueryClient()
-  const toast = useToast()
-  const [date, setDate] = useState(dateInputValue(card.expected_on))
-  const unchanged = date === dateInputValue(card.expected_on)
-
-  const save = useMutation({
-    mutationFn: () =>
-      changeExpectedOn(card.cycle_id, {
-        expected_on: date,
-        expected_version: card.version,
-      }),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['board'] }),
-        queryClient.invalidateQueries({ queryKey: ['cycles'] }),
-      ])
-      toast.push('Fecha prevista actualizada.', 'success')
-      onClose()
-    },
-    onError: (error) => toast.push(error.message, 'error'),
-  })
-
-  return (
-    <Dialog
-      title="Cambiar Fecha Prevista"
-      description={`${card.patient.nombre} · ${card.medication.nombre}`}
-      onClose={onClose}
-    >
-      <form
-        className="grid gap-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (date) save.mutate()
-        }}
-      >
-        <label className="grid gap-1.5">
-          <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
-            Nueva fecha de reposición
-          </span>
-          <input
-            type="date"
-            required
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            className="border-border focus:border-tealmax h-10 rounded-lg border bg-white px-3 text-sm outline-none"
-          />
-        </label>
-        <p className="text-muted text-xs">
-          El ciclo se reordena en su columna según la nueva fecha. La cobertura
-          y el estado derivado no cambian.
-        </p>
-        {save.isError && (
-          <p role="alert" className="text-sm text-red-700">
-            No pudimos cambiar la fecha. {save.error.message}
-          </p>
-        )}
-        <FormActions>
-          <Button type="button" className="w-full sm:w-auto" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            className="w-full sm:w-auto"
-            disabled={save.isPending || unchanged}
-            title={
-              unchanged && !save.isPending
-                ? 'No hay cambios para guardar'
-                : undefined
-            }
-          >
-            <CalendarClock className="size-4" />
-            {save.isPending ? 'Guardando…' : 'Guardar Fecha'}
-          </Button>
-        </FormActions>
-      </form>
-    </Dialog>
-  )
-}
+import type { FollowUpState } from '@/features/dashboard/follow-up-fields'
 
 export function StockOutDialog({
   card,
@@ -125,8 +35,7 @@ export function StockOutDialog({
           <p>
             No hay existencias de <strong>{card.medication.nombre}</strong> en{' '}
             <strong>{card.branch.nombre}</strong>. Puedes actualizar la marca o
-            mover la tarjeta igualmente; en ese caso se creará una incidencia de
-            falta de existencias.
+            mover la tarjeta igualmente.
           </p>
         </div>
         <Button type="button" onClick={onUpdateStock}>
@@ -143,7 +52,7 @@ export function StockOutDialog({
             onClick={onConfirm}
             disabled={saving}
           >
-            {saving ? 'Moviendo…' : 'Mover Igualmente (Crea Incidencia)'}
+            {saving ? 'Moviendo…' : 'Mover Igualmente'}
           </Button>
         </FormActions>
       </div>
@@ -154,9 +63,11 @@ export function StockOutDialog({
 export function BoardNoticeDialog({
   card,
   onClose,
+  initialState,
 }: {
   card: BoardCard
   onClose: () => void
+  initialState?: FollowUpState
 }) {
   const queryClient = useQueryClient()
   const patient = useQuery({
@@ -190,6 +101,7 @@ export function BoardNoticeDialog({
   return (
     <NoticeDialog
       target={target}
+      initialState={initialState}
       onClose={onClose}
       onLogged={() => {
         void queryClient.invalidateQueries({ queryKey: ['board'] })

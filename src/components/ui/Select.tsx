@@ -288,6 +288,8 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
   const { wrapper: wrapperClass, field: fieldClass } = splitClasses(className)
   const emptySelected = shown.value === ''
   const showClear = clearable && !emptySelected && !disabled
+  // El input no puede colorear parte de su texto: la ★ se dibuja encima.
+  const starShown = !open && shown.label.startsWith('★ ')
 
   return (
     <div ref={wrapperRef} className={cn('relative min-w-0', wrapperClass)}>
@@ -313,8 +315,8 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
         aria-activedescendant={
           open && visible[active] ? `${listId}-${active}` : undefined
         }
-        value={open ? query : emptySelected ? '' : shown.label}
-        placeholder={shown.label}
+        value={open || starShown ? query : emptySelected ? '' : shown.label}
+        placeholder={starShown ? '' : shown.label}
         onChange={(event) => {
           setQuery(event.target.value)
           setActive(0)
@@ -333,6 +335,18 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
             (showClear ? 'pr-16' : 'pr-9'),
         )}
       />
+      {starShown && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'text-ink pointer-events-none absolute inset-y-0 left-3 flex items-center gap-1 text-sm',
+            showClear ? 'right-16' : 'right-9',
+          )}
+        >
+          <span className="text-emerald-600">★</span>
+          <span className="truncate">{shown.label.slice(2)}</span>
+        </span>
+      )}
       {showClear && (
         <button
           type="button"
@@ -419,7 +433,14 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
                     )}
                   >
                     <span className="min-w-0 break-words">
-                      {option.label || '—'}
+                      {option.label.startsWith('★ ') ? (
+                        <>
+                          <span className="text-emerald-600">★</span>
+                          {option.label.slice(1)}
+                        </>
+                      ) : (
+                        option.label || '—'
+                      )}
                     </span>
                     {selected && (
                       <Check className="text-tealmax size-4 shrink-0" />

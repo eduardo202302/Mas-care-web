@@ -9,7 +9,7 @@ export function splitPatientAddress(values: PatientFormValues) {
   const { address, state, city, sector, zone, latitude, longitude, ...rest } =
     values
   return {
-    rest,
+    rest: { ...rest, preferredChannel: rest.preferredChannel || null },
     addressDetails: {
       ...(address ? { address } : {}),
       ...(state ? { region: state } : {}),

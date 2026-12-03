@@ -89,7 +89,14 @@ export const patientSchema = z.object({
   latitude: optionalDecimal(-90, 90),
   longitude: optionalDecimal(-180, 180),
   zone: z.string().max(120).optional(),
-  preferredChannel: z.enum(['whatsapp', 'call', 'sms', 'telegram']),
+  preferredChannel: z.enum([
+    '',
+    'whatsapp',
+    'call',
+    'sms',
+    'telegram',
+    'email',
+  ]),
   careNotes: z.string().max(2000).optional(),
   responsibleUserId: z.string().optional(),
   customValues: z.record(z.string(), z.unknown()).optional(),
@@ -99,17 +106,27 @@ export type PatientFormValues = z.infer<typeof patientSchema>
 
 const REQUIRED = 'Campo requerido.'
 
+function requireDocumentForAdults(
+  value: { birthDate?: string; documentId?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (isAdultBirthDate(value.birthDate) && !value.documentId?.trim())
+    ctx.addIssue({
+      code: 'custom',
+      path: ['documentId'],
+      message: REQUIRED,
+    })
+}
+
 /** Alta de paciente: fecha de nacimiento y WhatsApp son obligatorios; la cédula o pasaporte solo desde los 18 años. */
 export const patientCreateSchema = patientSchema
   .extend({
     birthDate: birthDateField.refine((v) => v.length > 0, REQUIRED),
     phone: phoneField.refine((v) => v.length > 0, REQUIRED),
   })
-  .superRefine((value, ctx) => {
-    if (isAdultBirthDate(value.birthDate) && !value.documentId?.trim())
-      ctx.addIssue({
-        code: 'custom',
-        path: ['documentId'],
-        message: REQUIRED,
-      })
-  })
+  .superRefine(requireDocumentForAdults)
+
+/** Edición: la cédula o pasaporte también es obligatoria desde los 18 años. */
+export const patientEditSchema = patientSchema.superRefine(
+  requireDocumentForAdults,
+)

@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
-  Settings2,
   LogOut,
   HeartPulse,
   UserRound,
@@ -43,8 +42,6 @@ function SidebarLink({ item, nested }: { item: MeMenuItem; nested?: boolean }) {
   )
 }
 
-const devLink = { path: '/dev/chips', label: 'Componentes' }
-
 function SidebarGroup({
   group,
   items,
@@ -53,14 +50,11 @@ function SidebarGroup({
   items: MeMenuItem[]
 }) {
   const { pathname } = useLocation()
-  const withDevLink = items.some((child) => child.path?.startsWith('/ajustes/'))
-  const containsActive =
-    items.some(
-      (child) =>
-        child.path !== null &&
-        (pathname === child.path || pathname.startsWith(`${child.path}/`)),
-    ) ||
-    (withDevLink && pathname.startsWith(devLink.path))
+  const containsActive = items.some(
+    (child) =>
+      child.path !== null &&
+      (pathname === child.path || pathname.startsWith(`${child.path}/`)),
+  )
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? containsActive
   const Icon = menuIcon(group.icon)
@@ -100,18 +94,6 @@ function SidebarGroup({
           {items.map((child) => (
             <SidebarLink key={child.id} item={child} nested />
           ))}
-          {withDevLink && (
-            <NavLink
-              to={devLink.path}
-              className={linkClass(collapsed)}
-              title={devLink.label}
-            >
-              <Settings2 className="size-4" />
-              <span className={cn(collapsed && 'md:hidden')}>
-                {devLink.label}
-              </span>
-            </NavLink>
-          )}
         </div>
       )}
     </div>
@@ -267,7 +249,12 @@ export function AppLayout() {
         <main
           className={cn(
             'app-scroll mx-auto min-h-0 w-full flex-1 overflow-y-auto px-5 py-8 md:px-8 lg:px-10',
-            pathname.startsWith('/tratamientos')
+            pathname === '/pacientes' ||
+              pathname.startsWith('/tratamientos') ||
+              pathname.startsWith('/tablero') ||
+              pathname.startsWith('/tareas') ||
+              pathname.startsWith('/registro-cliente') ||
+              pathname.includes('/tratamientos/')
               ? 'max-w-[1800px]'
               : 'max-w-[1440px]',
           )}

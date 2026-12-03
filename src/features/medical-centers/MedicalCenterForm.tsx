@@ -164,7 +164,6 @@ export function MedicalCenterForm({
             </div>
             <TextField
               label="RNC"
-              required
               inputMode="numeric"
               placeholder="101-01234-5"
               maxLength={RNC_INPUT_MAX_LENGTH}
@@ -190,7 +189,6 @@ export function MedicalCenterForm({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <TextField
               label="Teléfono"
-              required
               type="tel"
               inputMode="tel"
               placeholder="(809) 555-1234"
@@ -205,7 +203,6 @@ export function MedicalCenterForm({
             />
             <TextField
               label="Correo electrónico"
-              required
               type="email"
               {...register('email')}
               error={errors.email?.message}

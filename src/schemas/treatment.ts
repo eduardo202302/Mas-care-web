@@ -46,7 +46,8 @@ const treatmentObject = z.object({
     .number({ error: 'Indica los días de aviso.' })
     .int('Debe ser un número entero.')
     .min(0, 'No puede ser negativo.')
-    .max(365, 'Máximo 365 días.'),
+    .max(365, 'Máximo 365 días.')
+    .nullable(),
   startDate: z.string().min(1, 'Campo requerido.'),
   /** Hasta qué fecha llega el tratamiento (opcional). */
   endDate: z.string().optional(),
@@ -123,4 +124,6 @@ export type TreatmentFormValues = z.infer<typeof treatmentObject>
 /** Valores del formulario más la receta adjunta, que viaja aparte (no es JSON). */
 export type TreatmentSaveValues = TreatmentFormValues & {
   prescriptionFile?: File | null
+  /** Imprime la etiqueta del tratamiento al crearlo. */
+  printLabel?: boolean
 }

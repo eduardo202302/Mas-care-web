@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Search, UserCheck, X } from 'lucide-react'
+import { Repeat, Search, UserCheck, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { cn } from '@/lib/cn'
@@ -92,13 +92,14 @@ export function ResponsiblePicker({
           {!readOnly && (
             <Button
               type="button"
-              variant="ghost"
-              className="h-8 shrink-0 px-2 text-xs"
+              variant="soft"
+              className="h-7 shrink-0 px-2 text-xs"
               onClick={() => {
                 onChange('')
                 setSearch('')
               }}
             >
+              <Repeat className="size-3.5" />
               Cambiar
             </Button>
           )}

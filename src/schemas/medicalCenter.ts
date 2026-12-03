@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { isValidRnc } from '@/lib/rnc'
-import { requiredPhoneField } from './phone'
+import { phoneField } from './phone'
 
 const required = (max: number) =>
   z.string().trim().min(1, 'Campo requerido.').max(max)
@@ -29,16 +29,21 @@ export const medicalCenterTypes = [
 export const medicalCenterSchema = z.object({
   name: z.string().trim().min(1, 'Ingresa un nombre.').max(160),
   centerType: z.enum(medicalCenterTypes),
-  rnc: required(40).refine(isValidRnc, {
-    message: 'RNC inválido: debe tener 9 dígitos, ej. 101-01234-5.',
-  }),
-  phone: requiredPhoneField,
+  rnc: z
+    .string()
+    .trim()
+    .max(40)
+    .refine((value) => value === '' || isValidRnc(value), {
+      message: 'RNC inválido: debe tener 9 dígitos, ej. 101-01234-5.',
+    }),
+  phone: phoneField,
   email: z
     .string()
     .trim()
-    .min(1, 'Campo requerido.')
-    .email('Correo inválido.')
-    .max(254),
+    .max(254)
+    .refine((value) => value === '' || z.string().email().safeParse(value).success, {
+      message: 'Correo inválido.',
+    }),
   address: required(500),
   state: required(120),
   city: required(120),

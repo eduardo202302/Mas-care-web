@@ -53,9 +53,9 @@ export function AutomationRules() {
         Reglas de automatización
       </h2>
       <p className="text-muted text-xs">
-        Ninguna regla envía mensajes a pacientes: crean tareas, incidencias y
-        registros en el historial. Sin consentimiento de recordatorios vigente,
-        solo se crea una tarea de llamada.
+        Ninguna regla envía mensajes a pacientes: crean tareas y registros en el
+        historial. Sin consentimiento de recordatorios vigente, solo se crea una
+        tarea de llamada.
       </p>
       {save.isError && (
         <p role="alert" className="text-sm text-red-700">

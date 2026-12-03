@@ -6,7 +6,7 @@ right), and how page/row-size changes talk to the API. Introduced while
 migrating the cycles table (`src/features/board/CycleTable.tsx`) off its old
 cursor-based "Cargar más" pattern and onto the same offset-paged contract the
 patients list (`src/features/patients/PatientsPage.tsx`) already used. Both
-are now the reference implementations; any new table (treatments, incidents,
+are now the reference implementations; any new table (treatments,
 tasks, transfers, reports…) should follow this pattern instead of inventing
 cursor pagination, infinite scroll, or a one-off footer.
 

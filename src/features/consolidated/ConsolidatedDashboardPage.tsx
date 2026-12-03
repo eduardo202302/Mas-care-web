@@ -22,7 +22,6 @@ const counterKeys = [
   'pending_pickups',
   'prescriptions_to_renew',
   'no_response',
-  'open_incidents',
   'failed_messages',
 ] as const
 
@@ -33,7 +32,6 @@ const counterLabels: Record<(typeof counterKeys)[number], string> = {
   pending_pickups: 'Retiros',
   prescriptions_to_renew: 'Recetas',
   no_response: 'Sin respuesta',
-  open_incidents: 'Incidencias',
   failed_messages: 'Mensajes fallidos',
 }
 
@@ -54,8 +52,6 @@ function todayInputValue(): string {
  *   preselect the branch (via the store) before navigating there — we
  *   cannot jump straight to a specific card.
  * - overdue also has no card-level deep link for the same reason.
- * - open_incidents maps to /incidencias?branch_id=, which IncidentsPage
- *   really reads from the URL (incidentFiltersFromSearch).
  * - failed_messages has no destination screen in this frontend yet, so it
  *   renders as plain text, never a link.
  */
@@ -75,20 +71,6 @@ function CounterCell({
     isOverdue && value > 0 && 'text-expired-text',
   )
 
-  if (counterKey === 'open_incidents') {
-    return (
-      <Link
-        to={
-          branchId
-            ? `/incidencias?branch_id=${encodeURIComponent(branchId)}`
-            : '/incidencias'
-        }
-        className={cn(className, 'hover:underline')}
-      >
-        {value}
-      </Link>
-    )
-  }
   if (counterKey === 'failed_messages') {
     // No destination screen exists for this count yet; text only.
     return <span className={className}>{value}</span>
@@ -163,7 +145,7 @@ export default function ConsolidatedDashboardPage() {
   // per accessible branch"). There is no "all branches" request to make;
   // `privileged` only decides the caption telling the viewer whether that
   // set is the whole organization or just their assigned branches, the same
-  // role check BoardPage/IncidentsPage/StockPage use for privileged-only UI.
+  // role check BoardPage/StockPage use for privileged-only UI.
   const privileged = me?.allBranches === true
   const [date, setDate] = useState(todayInputValue())
 

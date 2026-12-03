@@ -156,7 +156,10 @@ export function LabelTemplatesTab() {
                   </div>
                   {template.isDefault && (
                     <span className="flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                      <Star className="size-3" fill="currentColor" />
+                      <Star
+                        className="text-cuidado size-3"
+                        fill="currentColor"
+                      />
                       Predeterminada
                     </span>
                   )}
@@ -201,7 +204,7 @@ export function LabelTemplatesTab() {
                         onClick={() => setDefault.mutate(template)}
                         disabled={setDefault.isPending}
                       >
-                        <Star className="size-3.5" />
+                        <Star className="text-cuidado size-3.5" />
                         Predeterminar
                       </Button>
                     )}

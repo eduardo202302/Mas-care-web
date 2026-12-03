@@ -175,7 +175,9 @@ export function InfoHint({ text }: { text: string }) {
       </button>
       {position && (
         <Cloud position={position} className="max-w-72">
-          {text}
+          {text.split('\n').map((line) => (
+            <p key={line}>{line}</p>
+          ))}
         </Cloud>
       )}
     </>

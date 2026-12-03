@@ -15,7 +15,6 @@ import {
   Printer,
   Stethoscope,
   StickyNote,
-  TriangleAlert,
   UserRound,
   Users,
   type LucideIcon,
@@ -50,12 +49,16 @@ import { readOrigin } from '@/lib/navigation-origin'
 import type { components } from '@/lib/api-types'
 import {
   coverageReachesEndDate,
+  createdBy,
+  createdText,
   derivedStatusLabel,
   formatDate,
   formatQuantity,
   frequencyColumns,
   medicationFullName,
   medicationName,
+  noticeOn,
+  remainingText,
   treatmentStatusLabel,
   type DoseScheduleFrequency,
   type Medication,
@@ -63,7 +66,6 @@ import {
   updateTreatmentFromForm,
 } from '@/lib/treatments'
 import { taskDueLabel, taskTypeLabels, type TaskList } from '@/lib/operations'
-import { incidentTypeLabels, type Incident } from '@/lib/incidents'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
 import {
   PauseDialog,
@@ -86,7 +88,7 @@ import {
   TreatmentActionDialog,
   type TreatmentActionType,
 } from './TreatmentActionDialog'
-import { DoseScheduleCard, DoseTimeline } from './DoseTracking'
+import { DoseScheduleCard } from './DoseTracking'
 import { InventoryPanel } from './InventoryPanel'
 import { ActivityHistory } from '@/components/ActivityHistory'
 import { PatientDoctorsPanel } from '@/features/patients/PatientDoctorsPanel'
@@ -151,6 +153,7 @@ export default function TreatmentDetailPage() {
   const canReadTasks = useCan('tasks:read')
   const canReadDoctors = useCan('doctors:read')
   const canReadTemplates = useCan('templates:read')
+  const canReadSettings = useCan('settings:read')
   const [tab, setTab] = useState<'history' | 'doses'>('history')
   const [kind, setKind] = useState<ActivityKind | null>(null)
   const [body, setBody] = useState('')
@@ -199,6 +202,11 @@ export default function TreatmentDetailPage() {
     queryFn: () =>
       api<{ data: { id: string; name: string }[] }>('/api/v1/users?limit=100'),
   })
+  const settings = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => api<components['schemas']['Settings']>('/api/v1/settings'),
+    enabled: canReadSettings,
+  })
   // Médicos activos para el select de prescriptor.
   const doctorPicker = useQuery({
     queryKey: ['doctors', 'picker'],
@@ -213,13 +221,6 @@ export default function TreatmentDetailPage() {
         `/api/v1/tasks?treatment_id=${encodeURIComponent(id)}&status=open&limit=20`,
       ),
     enabled: canReadTasks,
-  })
-  const incidents = useQuery({
-    queryKey: ['patients', patientId, 'incidents'],
-    queryFn: () =>
-      api<{ data: Incident[] }>(
-        `/api/v1/patients/${encodeURIComponent(patientId)}/incidents`,
-      ),
   })
   // Otros medicamentos agregados junto con este, en la misma sesión del
   // perfil de salud ("Medicamentos de esta indicación").
@@ -339,14 +340,13 @@ export default function TreatmentDetailPage() {
   const responsible = users.data?.data.find(
     (item) => item.id === record.responsibleUserId,
   )?.name
+  const responsibleName = responsible ?? ''
+  const creatorName =
+    users.data?.data.find((item) => item.id === createdBy(record))?.name ?? ''
+  const notice = noticeOn(record, settings.data?.notice_lead_days)
   const derived = derivedStatusLabel(record.derived_status)
   const isExpired = Boolean(
     record.endDate && new Date(record.endDate) < new Date(),
-  )
-  const openIncidents = (incidents.data?.data ?? []).filter(
-    (incident) =>
-      incident.status !== 'resolved' &&
-      (incident as { treatmentId?: string | null }).treatmentId === id,
   )
   const isActiveOrPaused =
     record.status === 'active' || record.status === 'paused'
@@ -383,7 +383,9 @@ export default function TreatmentDetailPage() {
               },
         ]
       : []),
-    ...(canReadTemplates
+    ...(canReadTemplates &&
+    (record as { prescriptionDocumentPath?: string | null })
+      .prescriptionDocumentPath
       ? [{ label: 'Imprimir etiqueta', onClick: () => setPrintingLabel(true) }]
       : []),
     { label: 'Ver historial completo', onClick: () => void viewFullHistory() },
@@ -454,7 +456,7 @@ export default function TreatmentDetailPage() {
   const renderBody = (printMode: boolean) => (
     <div
       className={cn(
-        'grid items-start gap-4 xl:grid-cols-[minmax(250px,0.9fr)_minmax(360px,1.35fr)_minmax(230px,0.8fr)]',
+        'grid items-start gap-4 xl:grid-cols-[minmax(340px,1.25fr)_minmax(340px,1.3fr)_minmax(230px,0.8fr)]',
         !printMode && 'xl:h-full xl:grid-rows-[minmax(0,1fr)]',
       )}
     >
@@ -465,21 +467,24 @@ export default function TreatmentDetailPage() {
         )}
       >
         <Panel icon={Pill} title="Datos del Tratamiento">
-          <dl className="grid grid-cols-2 gap-3 text-sm">
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-4 text-sm">
             <div>
-              <dt className="text-muted">Cantidad por Ciclo</dt>
+              <dt className="text-muted">Fecha de Inicio</dt>
               <dd className="mt-0.5 font-medium">
-                {String(record.quantityPerCycle)}
+                {formatDate(record.startDate)}
               </dd>
             </div>
             <div>
-              <dt className="text-muted">Creación</dt>
+              <dt className="text-muted">Registrado el</dt>
               <dd className="mt-0.5 font-medium">
-                {formatDate(record.createdAt)}
+                <span className="font-bold text-[#0a8a35]">
+                  {createdText(record.createdAt) || '—'}
+                </span>
+                {creatorName && ` · Por: ${creatorName}`}
               </dd>
             </div>
             <div>
-              <dt className="text-muted">Vencimiento</dt>
+              <dt className="text-muted">Fecha Fin</dt>
               <dd className="mt-0.5 font-medium">
                 {record.endDate ? (
                   <span className={isExpired ? 'text-red-600' : undefined}>
@@ -491,21 +496,51 @@ export default function TreatmentDetailPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-muted">Fin Cobertura Medicamento</dt>
+              <dt className="text-muted">Fecha de Última Dosis</dt>
               <dd className="mt-0.5 font-medium">
                 {formatDate(record.coverageEndOn)}
+                {record.coverageEndOn && record.days_remaining !== null && (
+                  <>
+                    {' '}
+                    (
+                    <span className="font-bold text-[#0a8a35]">
+                      {remainingText(record.days_remaining)}
+                    </span>
+                    )
+                  </>
+                )}
               </dd>
             </div>
-            <div className="col-span-2">
+            <div>
               <dt className="text-muted">Doctor</dt>
               <dd className="mt-0.5 font-medium">
                 {record.prescriberName || '—'}
               </dd>
             </div>
-            <div className="col-span-2">
+            <div>
+              <dt className="text-muted">Responsable</dt>
+              <dd className="mt-0.5 font-medium">{responsibleName || '—'}</dd>
+            </div>
+            <div>
               <dt className="text-muted">Notas</dt>
               <dd className="mt-0.5 font-medium whitespace-pre-wrap">
                 {record.notes || 'Sin notas'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Avisar para Reposición</dt>
+              <dd className="mt-0.5 font-medium">
+                {notice ? (
+                  <>
+                    {notice.date} (
+                    <span className="text-expired-text font-bold">
+                      {notice.suffix}
+                    </span>
+                    )
+                  </>
+                ) : (
+                  '—'
+                )}
               </dd>
             </div>
             <div className="col-span-2">
@@ -608,7 +643,6 @@ export default function TreatmentDetailPage() {
             doseUnit={record?.doseUnit || medication?.doseUnit || ''}
             showChangeButton={false}
           />
-          <DoseTimeline treatmentId={id} />
         </section>
       ) : (
         <section
@@ -679,7 +713,6 @@ export default function TreatmentDetailPage() {
                 medicationLabel={medicationName(medication)}
                 doseUnit={record?.doseUnit || medication?.doseUnit || ''}
               />
-              <DoseTimeline treatmentId={id} />
             </div>
           )}
         </section>
@@ -730,8 +763,7 @@ export default function TreatmentDetailPage() {
             canWriteActivity && (
               <Button
                 type="button"
-                variant="ghost"
-                className="size-6 px-0"
+                variant="circle"
                 aria-expanded={doctorAddOpen}
                 aria-label="Agregar médico"
                 onClick={() => setDoctorAddOpen(true)}
@@ -764,30 +796,6 @@ export default function TreatmentDetailPage() {
             </ul>
           ) : (
             <p className="text-muted text-sm">Sin tareas abiertas.</p>
-          )}
-        </Panel>
-        <Panel icon={TriangleAlert} title="Incidencias Abiertas">
-          {openIncidents.length ? (
-            <ul className="grid gap-3">
-              {openIncidents.map((incident) => (
-                <li
-                  key={incident.id}
-                  className="border-border border-b pb-3 last:border-0 last:pb-0"
-                >
-                  <Link
-                    to={`/incidencias?incident=${incident.id}`}
-                    className="text-petroleo hover:text-tealmax text-sm font-semibold hover:underline"
-                  >
-                    {incidentTypeLabels[incident.type]}
-                  </Link>
-                  <p className="text-muted mt-1 line-clamp-2 text-xs">
-                    {incident.description}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted text-sm">Sin incidencias abiertas.</p>
           )}
         </Panel>
       </div>

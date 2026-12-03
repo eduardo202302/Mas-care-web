@@ -112,7 +112,6 @@ function CoverageSection({
   onQuantityChange,
   showQuantityError = false,
   consume,
-  onConsumeChange,
   notice,
   onNoticeChange,
   recommendedNotice,
@@ -145,8 +144,6 @@ function CoverageSection({
   const active = schedules.data?.data.find((row) => !row.effectiveTo)
   const quantityNumber = Number(quantity)
   const invalidNotice = !isValidNotice(notice)
-  const invalidConsume =
-    consume !== '' && (Number.isNaN(Number(consume)) || Number(consume) <= 0)
   const invalidQuantity =
     !quantity || Number.isNaN(quantityNumber) || quantityNumber <= 0
   // Con un cambio de dosis pendiente se calcula con la programación nueva, que es la que regirá al entregar.
@@ -231,36 +228,23 @@ function CoverageSection({
           )}
         </div>
         <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
-          <div className="grid gap-0">
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="cycle-quantity-to-consume"
-                className="text-ink text-sm font-medium whitespace-nowrap"
-              >
-                Cantidad a Consumir
-              </label>
-              {onConsumeChange ? (
-                <input
-                  id="cycle-quantity-to-consume"
-                  type="number"
-                  min={0}
-                  step="any"
-                  inputMode="decimal"
-                  value={consume}
-                  onChange={(event) => onConsumeChange(event.target.value)}
-                  aria-invalid={showQuantityError && invalidConsume}
-                  className="border-border text-ink focus:border-petroleo h-10 w-20 rounded-lg border bg-white px-3 text-sm outline-none aria-[invalid=true]:border-red-400"
-                />
-              ) : (
-                <ReadOnlyValue>{consume || '—'}</ReadOnlyValue>
+          {endDate && (
+            <div className="grid gap-0">
+              <div className="flex items-center gap-2">
+                <span className="text-ink text-sm font-medium whitespace-nowrap">
+                  Cantidad a Consumir
+                </span>
+                <ReadOnlyValue>
+                  {suggestion ? String(suggestion.units) : consume || '—'}
+                </ReadOnlyValue>
+              </div>
+              {treatment.dose_unit && (
+                <p className="text-muted -mt-1.5 text-xs leading-none">
+                  {treatment.dose_unit}
+                </p>
               )}
             </div>
-            {treatment.dose_unit && (
-              <p className="text-muted -mt-1.5 text-xs leading-none">
-                {treatment.dose_unit}
-              </p>
-            )}
-          </div>
+          )}
           <div className="grid gap-0">
             <div className="flex items-center gap-2">
               <span className="text-ink text-sm font-medium whitespace-nowrap">
@@ -313,7 +297,7 @@ function CoverageSection({
         </div>
       </div>
       <div className="flex flex-wrap items-stretch justify-start gap-3">
-        <div className="border-border w-full max-w-64 rounded-lg border bg-white p-3">
+        <div className="border-border w-full max-w-64 rounded-lg border bg-[#c8efd8] p-3">
           <div className="text-muted flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
             <CalendarDays className="size-4" />
             Cobertura estimada
@@ -329,7 +313,7 @@ function CoverageSection({
             </p>
           )}
         </div>
-        <div className="border-border w-full max-w-64 rounded-lg border bg-white p-3">
+        <div className="border-border w-full max-w-64 rounded-lg border bg-[#c8efd8] p-3">
           <div className="text-muted flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
             <label
               htmlFor="cycle-notice-lead-days"
@@ -745,8 +729,7 @@ export function NewCycleDialog({
                 canCreateTreatment && (
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="size-6 px-0"
+                    variant="circle"
                     aria-label="Crear tratamiento"
                     title="Crear tratamiento"
                     onClick={() => setTreatmentFormOpen(true)}

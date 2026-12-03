@@ -60,16 +60,6 @@ export function moveCycle(
   )
 }
 
-export function changeExpectedOn(
-  cycleId: string,
-  input: { expected_on: string; expected_version: number; reason?: string },
-): Promise<CycleExpectedOnResponse> {
-  return api<CycleExpectedOnResponse>(
-    `/api/v1/cycles/${encodeURIComponent(cycleId)}/expected-on`,
-    { method: 'PATCH', body: JSON.stringify(input) },
-  )
-}
-
 export function editCycle(
   cycleId: string,
   input: {

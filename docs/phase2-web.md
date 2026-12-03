@@ -1,14 +1,14 @@
-# Fase 2 web · Tablero Kanban, existencias e incidencias
+# Fase 2 web · Tablero Kanban y existencias
 
 Implementación en `max-care-web` sobre la API de Fase 2.
 
-## Árbol de `features/board` y `features/incidents`
+## Árbol de `features/board`
 
 ```text
 src/
 ├─ components/
 │  ├─ kanban/
-│  │  └─ KanbanBoard.tsx          # DnD genérico reutilizado por ciclos e incidencias
+│  │  └─ KanbanBoard.tsx          # DnD genérico de ciclos
 │  └─ ui/
 │     └─ Toast.tsx                # avisos STOCK_LOW / STOCK_STALE / errores
 ├─ features/
@@ -19,24 +19,16 @@ src/
 │  │  ├─ CycleTable.tsx           # vista tabla sincronizada
 │  │  ├─ BoardDialogs.tsx         # fecha prevista, falta de stock y aviso
 │  │  └─ board-api.ts             # fetch, concurrencia optimista y endpoints
-│  ├─ incidents/
-│  │  ├─ IncidentsPage.tsx        # pipeline /incidencias
-│  │  ├─ IncidentCard.tsx         # tarjeta del pipeline
-│  │  ├─ IncidentDialogs.tsx      # resolver, asignar y detalle
-│  │  └─ IncidentFormDialog.tsx   # alta reutilizada desde tablero y ficha
 │  └─ settings/
 │     ├─ StockPage.tsx            # /ajustes/existencias
 │     └─ StockMarkDialog.tsx      # actualización rápida hay/poco/no hay
 ```
 
-El tablero de incidencias reutiliza `KanbanBoard`; no hay un segundo componente de arrastre.
-
 ## Rutas y menú
 
 - `/tablero` con carga diferida.
-- `/incidencias` con carga diferida.
 - `/ajustes/existencias` dentro de Ajustes.
-- El menú lateral viene de `/me.menu`; se añadieron `Tablero`, `Incidencias` y `Existencias` al catálogo de la API. `Read only` recibe Tablero e Incidencias, pero no Existencias (requiere `stock:mark`).
+- El menú lateral viene de `/me.menu`; se añadieron `Tablero` y `Existencias` al catálogo de la API. `Read only` recibe Tablero, pero no Existencias (requiere `stock:mark`).
 
 ## Tablero de ciclos
 
@@ -48,12 +40,12 @@ El tablero de incidencias reutiliza `KanbanBoard`; no hay un segundo componente 
 - Movimiento optimista con TanStack Query:
   - `onMutate` mueve la tarjeta en la caché y cancela queries en vuelo.
   - `onError` restaura la instantánea; `409` avisa «Alguien movió esta tarjeta» y refresca.
-  - `onSettled` invalida tablero, tabla, actividades del paciente e incidencias.
+  - `onSettled` invalida tablero, tabla y actividades del paciente.
   - Se envían `expected_version`, `after_id` y `before_id`.
 - `422 STOCK_OUT_OF_STOCK` abre el modal de falta de existencias y, al confirmar, reintenta con `confirm_out_of_stock=true` conservando los vecinos.
 - `STOCK_LOW` y `STOCK_STALE` se muestran como toast sin bloquear.
 - «Cargar más» por columna con cursor (`next_cursor` o el último `cycle_id`).
-- Menú de tarjeta: Avisar (modal coral de la 1.3), Marcar entregado, Marcar no retirado, Cambiar fecha prevista, Crear incidencia, Actualizar existencias y Mover a…
+- Menú de tarjeta: Avisar (modal coral de la 1.3), Marcar entregado, Marcar no retirado, Cambiar fecha prevista, Actualizar existencias y Mover a…
 - El modal de entrega reutiliza `DeliveryDialog`; al completar se invalida el tablero y aparece el siguiente ciclo.
 - Cambiar fecha usa `PATCH /cycles/:id/expected-on` y refresca el orden sin recargar.
 - En móvil las columnas van en scroll horizontal con `snap`; «Mover a…» cubre el cambio de columna sin arrastre.
@@ -81,28 +73,15 @@ El tablero de incidencias reutiliza `KanbanBoard`; no hay un segundo componente 
 - `StockMarkDialog` se reutiliza desde la tarjeta, desde el modal de Preparado y desde la página de ajustes.
 - Toda escritura usa `PUT /branches/:branchId/stock-marks/:medicationId` e invalida existencias y tablero.
 
-## Incidencias
-
-- Pipeline Nueva → En curso → Resuelta con `KanbanBoard`.
-- Tarjeta: tipo, paciente enlazado, sucursal, responsable, fecha y descripción.
-- Alta con sucursal, tipo, paciente opcional, responsable y descripción; desde una tarjeta del tablero se precargan paciente, tratamiento y ciclo.
-- Asignación con `PATCH /incidents/:id`; detalle en modal.
-- Drop en Resuelta abre el modal de resolución; el botón queda deshabilitado sin texto. Solo `incident:resolve` ve «Resolver».
-- Filtros por sucursal, tipo y responsable en URL.
-- La ficha del paciente muestra sus incidencias abiertas con enlace a `/incidencias?incident=...`.
-
 ## Permisos en UI (`useCan`)
 
 | Acción | Efecto en la web |
 | --- | --- |
-| `treatments:read` | Ver tablero, tabla, tarjetas e incidencias |
+| `treatments:read` | Ver tablero, tabla, y tarjetas |
 | `cycle:move` | Arrastrar y «Mover a…» |
 | `cycle:edit-date` | «Cambiar fecha prevista» |
 | `stock:mark` | «Actualizar existencias» y menú de Ajustes |
 | `treatments:write` | Avisar, entregar y no retirado |
-| `incident:create` | Crear incidencia |
-| `incident:move` | Mover incidencias |
-| `incident:resolve` | Resolver incidencias |
 
 `read_only` no recibe handles de arrastre ni menú de acciones.
 
@@ -115,9 +94,8 @@ El tablero de incidencias reutiliza `KanbanBoard`; no hay un segundo componente 
 ## Cambios de API necesarios
 
 - `BoardCard` incluye `responsible_user_id` y `responsible` para la tabla.
-- `Incident` incluye `branch`, `patient`, `assignee` y `creator` para evitar N+1.
 - `ErrorResponse` documenta `details`.
-- Migración `20261027120000_phase2_web_menu` inserta Tablero, Incidencias y Existencias en `menu_items`.
+- Migración `20261027120000_phase2_web_menu` inserta Tablero y Existencias en `menu_items`.
 - `openapi.generated.json` y `src/lib/api-types.ts` se regeneraron con `pnpm gen:api`.
 
 ## Puerta de salida
@@ -128,17 +106,16 @@ Resultados de Playwright en `e2e/phase2-board.spec.ts`:
 | --- | --- | --- |
 | 1 | Arrastrar Por avisar → Avisado, recarga e historial | **OK** — 40.4 s |
 | 2 | Fallo de API: vuelve a su columna y avisa | **OK** — 11.2 s |
-| 3 | Sin existencias → modal → confirmar → incidencia visible | **OK** — 33.7 s |
+| 3 | Sin existencias → modal → confirmar | **OK** — 33.7 s |
 | 4 | Marcar entregado → última columna y siguiente ciclo | **OK** — 28.6 s |
 | 5 | Cambiar fecha prevista recoloca sin recargar | **OK** — 51.8 s |
 | 6 | Filtro de sucursal: mismos ciclos en Tablero y Tabla | **OK** — 15.3 s |
-| 7 | Resolver exige texto; con texto pasa a Resuelta | **OK** — 19.2 s |
-| 8 | `read_only` no arrastra ni ve acciones | **OK** — 37.3 s |
-| 9 | 5.000 ciclos: primera pantalla y fluidez | revisión manual documentada abajo |
-| 10 | typecheck, lint, tests y build | **OK** (38 tests, build de producción) |
+| 7 | `read_only` no arrastra ni ve acciones | **OK** — 37.3 s |
+| 8 | 5.000 ciclos: primera pantalla y fluidez | revisión manual documentada abajo |
+| 9 | typecheck, lint, tests y build | **OK** (38 tests, build de producción) |
 
 Comando: `PLAYWRIGHT_BASE_URL=http://localhost:5174 pnpm exec playwright test e2e/phase2-board.spec.ts`.
-Resultado final: **8/8 Playwright**, **38/38 tests unitarios**, `typecheck` y `build` en verde.
+Resultado final: **7/7 Playwright**, **38/38 tests unitarios**, `typecheck` y `build` en verde.
 
 Capturas:
 - `test-results/board-phase2.png`

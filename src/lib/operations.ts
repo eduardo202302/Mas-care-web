@@ -54,7 +54,7 @@ export const dashboardCardMeta: Record<
 export type DashboardContact = {
   phone: string | null
   phone_has_whatsapp: boolean
-  preferred_channel: 'whatsapp' | 'call' | 'sms' | 'telegram'
+  preferred_channel: 'whatsapp' | 'call' | 'sms' | 'telegram' | 'email' | null
   reminder_consent: boolean
 }
 
@@ -131,9 +131,11 @@ export const taskReminderOptions = [
   { value: '1440', label: '1 día antes' },
 ] as const
 
-export type TaskStatus = 'open' | 'in_progress' | 'done' | 'cancelled'
+export type TaskStatus =
+  'open' | 'in_progress' | 'paused' | 'done' | 'cancelled'
 export type Task = {
   id: string
+  numericId: string
   organizationId: string
   branchId: string | null
   type: TaskType
@@ -161,6 +163,8 @@ export type Task = {
   } | null
   assignee: { id: string; name: string; email: string } | null
   completer: { id: string; name: string; email: string } | null
+  createdBy: { id: string; name: string } | null
+  branch: { id: string; name: string; labelColor: string } | null
 }
 
 export type TaskList = {
@@ -171,20 +175,43 @@ export type TaskList = {
   rows: number
 }
 
-export const taskTabs = ['open', 'in_progress', 'done'] as const
+export const taskTabs = [
+  'open',
+  'in_progress',
+  'paused',
+  'done',
+  'cancelled',
+] as const
 export type TaskTab = (typeof taskTabs)[number]
 
 export const taskTabLabels: Record<TaskTab, string> = {
   open: 'Pendientes',
   in_progress: 'En proceso',
-  done: 'Terminadas',
+  paused: 'En pausa',
+  done: 'Completadas',
+  cancelled: 'Canceladas',
 }
 
+/** Estados que se pueden elegir al editar una tarea. */
+export const taskStatuses: TaskStatus[] = [
+  'open',
+  'in_progress',
+  'paused',
+  'cancelled',
+  'done',
+]
+
 export function taskStatusLabel(status: TaskStatus): string {
-  if (status === 'done') return 'Terminada'
+  if (status === 'done') return 'Completada'
   if (status === 'in_progress') return 'En proceso'
+  if (status === 'paused') return 'En pausa'
   if (status === 'cancelled') return 'Cancelada'
   return 'Pendiente'
+}
+
+/** Tarea todavía abierta: se puede editar y cuenta como pendiente de atender. */
+export function isTaskActive(status: TaskStatus): boolean {
+  return status === 'open' || status === 'in_progress' || status === 'paused'
 }
 
 export function isTaskDueToday(task: Task): boolean {
@@ -390,21 +417,8 @@ export type NoticeTarget = {
   medicationName: string
   phone: string | null
   phoneHasWhatsapp: boolean
-  preferredChannel: 'whatsapp' | 'call' | 'sms' | 'telegram'
+  preferredChannel: 'whatsapp' | 'call' | 'sms' | 'telegram' | 'email' | null
   reminderConsent: boolean
-}
-
-export function noticeTargetFromDashboardRow(row: DashboardRow): NoticeTarget {
-  return {
-    treatmentId: row.treatment_id,
-    patientId: row.patient.id,
-    patientName: row.patient.full_name,
-    medicationName: row.medication.name,
-    phone: row.patient.phone,
-    phoneHasWhatsapp: row.patient.phone_has_whatsapp,
-    preferredChannel: row.patient.preferred_channel,
-    reminderConsent: row.patient.reminder_consent,
-  }
 }
 
 export type NoticePreview = {
@@ -420,7 +434,7 @@ export type NoticePreview = {
   tel_url: string | null
   patient_consent?: {
     reminder_consent: boolean
-    preferred_channel: 'whatsapp' | 'call' | 'sms' | 'telegram'
+    preferred_channel: 'whatsapp' | 'call' | 'sms' | 'telegram' | 'email' | null
   }
   consent_warning: string | null
 }
@@ -582,12 +596,6 @@ export const pickupLabels: Record<
   other: 'Otra persona',
 }
 
-export function noticeChannelFor(
-  channel: 'whatsapp' | 'call' | 'sms' | 'telegram',
-): MessageChannel {
-  return channel === 'whatsapp' ? 'whatsapp' : 'call'
-}
-
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—'
   const date = new Date(value)
@@ -694,7 +702,6 @@ const activityLabels: Record<string, string> = {
   automation: 'Automatización',
   task: 'Tarea Completada',
   cycle_moved: 'Ciclo Movido',
-  incident: 'Incidencia',
 }
 
 export function activityLabelFor(type: string): string {

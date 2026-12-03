@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, Search, UserRound, X } from 'lucide-react'
+import { Pencil, Plus, Repeat, Search, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { api } from '@/lib/http'
@@ -16,7 +16,7 @@ type PatientList =
 export type PickerPatient = PatientList['data'][number]
 
 /** Edad y condición principal junto al nombre del paciente, cada una precedida por « · ». */
-function PatientNameExtras({
+export function PatientNameExtras({
   patient,
 }: {
   patient: { primaryConditionName?: string | null; birthDate?: string | null }
@@ -53,6 +53,8 @@ export function PatientPicker({
   required = true,
   fieldClassName,
   onCreate,
+  onEdit,
+  locked = false,
 }: {
   value: PickerPatient | null
   onChange: (patient: PickerPatient | null) => void
@@ -64,6 +66,10 @@ export function PatientPicker({
   fieldClassName?: string
   /** Si se pasa, muestra un "+" en el encabezado de la sección para crear un paciente. */
   onCreate?: () => void
+  /** Si se pasa, muestra un botón "Editar" junto a "Cambiar" en el paciente elegido. */
+  onEdit?: () => void
+  /** Paciente fijo: oculta "Editar" y "Cambiar". */
+  locked?: boolean
 }) {
   const t = (text: string) => (inline ? toTitleCase(text) : text)
   const [search, setSearch] = useState('')
@@ -118,17 +124,33 @@ export function PatientPicker({
               {value.phone ? ` · ${formatPhone(value.phone)}` : ''}
             </p>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-8 shrink-0 px-2 text-xs"
-            onClick={() => {
-              onChange(null)
-              setSearch('')
-            }}
-          >
-            {t('Cambiar')}
-          </Button>
+          {!locked && (
+            <div className="flex shrink-0 items-center gap-1">
+              {onEdit && (
+                <Button
+                  type="button"
+                  variant="soft"
+                  className="h-7 px-2 text-xs"
+                  onClick={onEdit}
+                >
+                  <Pencil className="size-3.5" />
+                  {t('Editar')}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="soft"
+                className="h-7 px-2 text-xs"
+                onClick={() => {
+                  onChange(null)
+                  setSearch('')
+                }}
+              >
+                <Repeat className="size-3.5" />
+                {t('Cambiar')}
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <>
@@ -221,8 +243,7 @@ export function PatientPicker({
         onCreate && (
           <Button
             type="button"
-            variant="ghost"
-            className="size-6 px-0"
+            variant="circle"
             aria-label="Crear paciente"
             title="Crear paciente"
             onClick={onCreate}

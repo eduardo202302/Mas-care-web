@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
-import { Plus, Star, X } from 'lucide-react'
+import { Plus, Search, Star, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Select } from '@/components/ui/Select'
 
 /** Encabezado de las pestañas Médicos/Tratamientos/Condiciones del paciente. */
 export function RelationTabHeader({
@@ -9,18 +8,25 @@ export function RelationTabHeader({
   addLabel,
   canWrite,
   onAdd,
+  primary = false,
 }: {
   description: string
   addLabel: string
   canWrite: boolean
   onAdd: () => void
+  primary?: boolean
 }) {
   return (
     <div className="flex items-center justify-between">
       <p className="text-muted text-sm">{description}</p>
       {canWrite && (
-        <Button type="button" className="shrink-0" onClick={onAdd}>
-          <Plus className="size-4" />
+        <Button
+          type="button"
+          variant={primary ? 'primary' : undefined}
+          className={primary ? 'h-7 shrink-0 px-2 text-xs' : 'shrink-0'}
+          onClick={onAdd}
+        >
+          <Plus className={primary ? 'size-3.5' : 'size-4'} />
           {addLabel}
         </Button>
       )}
@@ -37,17 +43,13 @@ export function RelationList({
   scroll?: boolean
 }) {
   return (
-    <ul
-      className={
-        scroll ? 'grid max-h-52 gap-1.5 overflow-y-auto pr-1' : 'grid gap-1.5'
-      }
-    >
+    <ul className={scroll ? 'grid max-h-52 shrink-0 overflow-y-auto pr-1' : 'grid'}>
       {children}
     </ul>
   )
 }
 
-/** Fila intercalada de la lista; `actions` va a la derecha. */
+/** Fila de la lista, todas al mismo nivel y separadas por una línea fina; `actions` va a la derecha. */
 export function RelationRow({
   children,
   actions,
@@ -56,7 +58,7 @@ export function RelationRow({
   actions?: ReactNode
 }) {
   return (
-    <li className="odd:bg-surface flex items-start justify-between gap-2 rounded-lg px-3 py-2.5 even:bg-white">
+    <li className="border-tealmax/30 flex items-start justify-between gap-2 border-b px-3 py-2.5 last:border-b-0">
       <div>{children}</div>
       {actions}
     </li>
@@ -79,9 +81,9 @@ export function RelationActions({
           type="button"
           title="Marcar como principal"
           onClick={onSetPrimary}
-          className="text-muted hover:text-tealmax"
+          className="group text-muted hover:text-tealmax"
         >
-          <Star className="size-4" />
+          <Star className="text-cuidado group-hover:fill-cuidado size-4" />
         </button>
       )}
       <button
@@ -96,56 +98,52 @@ export function RelationActions({
   )
 }
 
-export function PrincipalBadge() {
+/**
+ * Botón del encabezado de Condiciones/Médicos: sin elementos dice "Agregar";
+ * con uno o más, es un solo botón con los iconos "+" y lupa.
+ */
+export function RelationHeaderActions({
+  hasItems,
+  label,
+  onAdd,
+}: {
+  hasItems: boolean
+  label: string
+  onAdd: () => void
+}) {
+  if (!hasItems)
+    return (
+      <Button
+        type="button"
+        variant="soft"
+        className="h-7 px-2 text-xs"
+        onClick={onAdd}
+      >
+        <Plus className="size-3.5" />
+        Agregar
+      </Button>
+    )
   return (
-    <span className="bg-tealmax/10 text-tealmax ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold">
-      Principal
-    </span>
+    <Button
+      type="button"
+      variant="soft"
+      className="h-7 gap-1 px-2"
+      aria-label={label}
+      title={label}
+      onClick={onAdd}
+    >
+      <Plus className="size-3.5" />
+      <Search className="size-3.5" />
+    </Button>
   )
 }
 
-/** Selector de elementos existentes: al elegir uno se asocia de inmediato. */
-export function ExistingPicker({
-  label,
-  placeholder,
-  emptyText,
-  options,
-  loading,
-  failed,
-  onPick,
-}: {
-  label: string
-  placeholder: string
-  emptyText: string
-  options: { id: string; label: string }[]
-  loading: boolean
-  failed: boolean
-  onPick: (id: string) => void
-}) {
+export function PrincipalBadge({ className = 'ml-2' }: { className?: string }) {
   return (
-    <Select
-      aria-label={label}
-      value=""
-      disabled={loading || failed || options.length === 0}
-      onChange={(event) => {
-        if (event.target.value) onPick(event.target.value)
-      }}
-      className="border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-8 w-full rounded-lg border bg-white px-2 text-xs outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+    <span
+      className={`bg-tealmax/10 text-tealmax rounded-full px-2 py-0.5 text-[11px] font-semibold ${className}`}
     >
-      <option value="">
-        {loading
-          ? 'Cargando…'
-          : failed
-            ? 'No se pudo cargar la lista'
-            : options.length
-              ? placeholder
-              : emptyText}
-      </option>
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.label}
-        </option>
-      ))}
-    </Select>
+      Principal
+    </span>
   )
 }

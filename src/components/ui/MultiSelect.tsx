@@ -1,4 +1,5 @@
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
   useId,
@@ -12,6 +13,13 @@ import { cn } from '@/lib/cn'
 import { useDialogDirty } from './Dialog'
 
 export type MultiSelectOption = { id: string; name: string }
+
+function normalize(text: string) {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
 
 const PANEL_MAX_HEIGHT = 192
 const PANEL_GAP = 4
@@ -43,11 +51,24 @@ export function MultiSelect({
   className?: string
 }) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
   const [position, setPosition] = useState<PanelPosition | null>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLUListElement>(null)
   const listId = useId()
   const markDirty = useDialogDirty()
+
+  const term = normalize(query.trim())
+  const filtered = term
+    ? options.filter((option) => normalize(option.name).includes(term))
+    : options
+
+  function closeList() {
+    setOpen(false)
+    setQuery('')
+  }
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current
@@ -79,13 +100,13 @@ export function MultiSelect({
         !triggerRef.current?.contains(target) &&
         !panelRef.current?.contains(target)
       )
-        setOpen(false)
+        closeList()
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation()
-        setOpen(false)
-        triggerRef.current?.focus()
+        closeList()
+        inputRef.current?.focus()
       }
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -105,32 +126,68 @@ export function MultiSelect({
     onChange(
       value.includes(id) ? value.filter((item) => item !== id) : [...value, id],
     )
+    setQuery('')
+    setActive(0)
+  }
+
+  function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (!open) {
+        setOpen(true)
+        return
+      }
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setActive((current) =>
+        Math.min(Math.max(current + step, 0), Math.max(filtered.length - 1, 0)),
+      )
+    } else if (event.key === 'Enter' && open) {
+      event.preventDefault()
+      const option = filtered[active]
+      if (option) toggle(option.id)
+    }
   }
 
   return (
     <div className={cn('min-w-0 flex-1', className)}>
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
-        onClick={() => setOpen((current) => !current)}
-        className="border-border text-ink focus:border-tealmax focus:ring-tealmax/15 flex h-10 w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 text-sm transition outline-none focus:ring-2"
-      >
-        <span className={cn('truncate', !value.length && 'text-muted/70')}>
-          {value.length
-            ? `${value.length} seleccionado${value.length === 1 ? '' : 's'}`
-            : placeholder}
-        </span>
-        <ChevronDown
+      <div ref={triggerRef} className="relative">
+        <input
+          ref={inputRef}
+          type="text"
+          role="combobox"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={label}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          value={query}
+          placeholder={
+            value.length
+              ? `${value.length} seleccionado${value.length === 1 ? '' : 's'}`
+              : placeholder
+          }
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setActive(0)
+            if (!open) setOpen(true)
+          }}
+          onClick={() => setOpen(true)}
+          onKeyDown={onInputKeyDown}
           className={cn(
-            'size-4 shrink-0 transition-transform',
+            'border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full truncate rounded-lg border bg-white pr-9 pl-3 text-sm transition outline-none focus:ring-2',
+            value.length ? 'placeholder:text-ink' : 'placeholder:text-muted/70',
+          )}
+        />
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            'text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 transition-transform',
             open && 'rotate-180',
           )}
         />
-      </button>
+      </div>
       {open &&
         position &&
         createPortal(
@@ -153,23 +210,24 @@ export function MultiSelect({
             {options.length === 0 && (
               <li className="text-muted px-3 py-2 text-sm">{emptyText}</li>
             )}
-            {options.map((option) => {
+            {options.length > 0 && filtered.length === 0 && (
+              <li className="text-muted px-3 py-2 text-sm">
+                No hay resultados para esa búsqueda.
+              </li>
+            )}
+            {filtered.map((option, index) => {
               const selected = value.includes(option.id)
               return (
                 <li
                   key={option.id}
                   role="option"
                   aria-selected={selected}
-                  tabIndex={0}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActive(index)}
                   onClick={() => toggle(option.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      toggle(option.id)
-                    }
-                  }}
                   className={cn(
-                    'text-ink hover:bg-modulos focus:bg-modulos flex cursor-pointer items-center gap-2 px-3 py-2 text-sm outline-none',
+                    'text-ink flex cursor-pointer items-center gap-2 px-3 py-2 text-sm outline-none',
+                    index === active ? 'bg-modulos' : 'hover:bg-modulos',
                     selected && 'text-petroleo font-medium',
                   )}
                 >

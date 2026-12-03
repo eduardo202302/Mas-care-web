@@ -59,10 +59,13 @@ function formKey(values: {
 
 export function PatientCaregiversPanel({
   patientId,
+  patientLabel,
   addOpen,
   onCloseAdd,
 }: {
   patientId: string
+  /** «Nombre - ID» del paciente, para el encabezado del diálogo de alta. */
+  patientLabel?: string
   /** El botón `+` del encabezado de la card controla este estado. */
   addOpen: boolean
   onCloseAdd: () => void
@@ -283,7 +286,7 @@ export function PatientCaregiversPanel({
           titleAside={
             editingId
               ? items.find((item) => item.id === editingId)?.fullName
-              : undefined
+              : patientLabel
           }
           icon={<Users className="size-5" />}
           compactHeader
@@ -344,6 +347,7 @@ export function PatientCaregiversPanel({
             <ModalSection
               icon={<MapPin className="size-4" />}
               title="Dirección"
+              actionRight
               action={
                 <AddressMapPicker
                   getValues={() => ({

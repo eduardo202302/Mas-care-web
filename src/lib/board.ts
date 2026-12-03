@@ -49,7 +49,7 @@ export const boardColumnLabels: Record<BoardColumnKey, string> = {
   notified: 'Avisado',
   confirmed: 'Confirmado',
   prepared: 'Preparado',
-  closed: 'Entregado Cliente',
+  closed: 'Entregado Paciente',
 }
 
 export const cycleStatusLabels: Record<CycleStatus, string> = {
@@ -57,7 +57,7 @@ export const cycleStatusLabels: Record<CycleStatus, string> = {
   notified: 'Avisado',
   confirmed: 'Confirmado',
   prepared: 'Preparado',
-  delivered: 'Entregado Cliente',
+  delivered: 'Entregado Paciente',
   not_picked_up: 'Cerrado',
   cancelled: 'Cancelado',
 }
@@ -160,15 +160,6 @@ export function boardFiltersToSearch(
     params.set('tz_offset', String(new Date().getTimezoneOffset()))
   else params.delete('tz_offset')
   return params
-}
-
-const pad2 = (value: number) => String(value).padStart(2, '0')
-
-/** Filtro "Ayer": todo menos hoy (calendario local); `except` es el día de hoy (YYYY-MM-DD). */
-export function yesterdayRange(now: Date = new Date()) {
-  return {
-    except: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`,
-  }
 }
 
 export function boardQueryString(filters: BoardFilters): string {

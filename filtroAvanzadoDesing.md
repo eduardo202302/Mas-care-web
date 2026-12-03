@@ -5,7 +5,7 @@ a board/table/list's filter trigger button to combine several filter criteria
 at once. Introduced with the board's filter panel
 (`src/features/board/BoardFilters.tsx`), which is the reference
 implementation. Every other advanced-filter panel in the app (patients,
-treatments, incidents, tasks, transfers, reports, etc.) should follow this
+treatments, tasks, transfers, reports, etc.) should follow this
 same pattern instead of inventing its own layout.
 
 This is a sibling document to `designModal.md` (the create/edit dialog

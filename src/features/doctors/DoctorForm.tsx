@@ -17,7 +17,8 @@ import { maskPhoneInput, PHONE_INPUT_MAX_LENGTH } from '@/lib/phone'
 import type { components, paths } from '@/lib/api-types'
 import {
   doctorSchema,
-  LICENSE_NUMBER_LENGTH,
+  LICENSE_NUMBER_MAX_INPUT,
+  normalizeLicenseNumber,
   type DoctorBaseFormValues,
   type DoctorFormValues,
 } from '@/schemas/doctor'
@@ -42,8 +43,7 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <Button
       type="button"
-      variant="ghost"
-      className="size-6 px-0"
+      variant="circle"
       aria-label={label}
       title={label}
       onClick={onClick}
@@ -346,16 +346,13 @@ export function DoctorForm({
             <TextField
               label="Número de colegiatura (Exequátur)"
               required
-              inputMode="numeric"
-              maxLength={LICENSE_NUMBER_LENGTH}
+              maxLength={LICENSE_NUMBER_MAX_INPUT}
               placeholder="123456789"
               {...register('licenseNumber')}
               onChange={(event) =>
                 setValue(
                   'licenseNumber',
-                  event.target.value
-                    .replace(/[^0-9]/g, '')
-                    .slice(0, LICENSE_NUMBER_LENGTH),
+                  normalizeLicenseNumber(event.target.value),
                   { shouldDirty: true },
                 )
               }

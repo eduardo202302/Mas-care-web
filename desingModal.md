@@ -6,7 +6,7 @@ kanban board (`tablero`) — renders through this same component. There is no
 separate "board modal" design; the board's dialogs
 (`src/features/board/BoardDialogs.tsx`, `NewCycleDialog.tsx`) already use
 `Dialog`, and so do 40+ other feature modals (doctors, patients, medications,
-roles, users, incidents, tasks, companies, branches…). This doc exists so
+roles, users, tasks, companies, branches…). This doc exists so
 that stays true going forward: **any new modal in any module must be built
 on `<Dialog>`, never a bespoke overlay.**
 
@@ -57,7 +57,7 @@ viewport (the body scrolls internally instead):
   specialty, medical center, health condition, condition link…).
 - `size="lg"` → `max-w-3xl` (48rem). Use when the form has two columns or
   several sections (treatment form, doctor form with specialty/center
-  pickers, task/incident forms).
+  pickers, task forms).
 
 **Header** — bottom border, optional icon, title + description, close
 button pinned top-right:

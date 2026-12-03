@@ -1,6 +1,7 @@
 import type { StatusLabel } from '@/components/status-labels'
 import type { components } from './api-types'
 import { api } from './http'
+import { requestLabelPrint } from '@/features/settings/label-print-request'
 import type { MedicationOption } from '@/schemas/medication'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
 
@@ -46,7 +47,6 @@ const activityLabels: Record<string, string> = {
   automation: 'Automatización',
   email: 'Correo',
   meeting: 'Reunión',
-  incident: 'Incidencia',
   notice: 'Aviso registrado',
   delivery: 'Entrega registrada',
 }
@@ -239,22 +239,16 @@ export function formatDurationYMD(
   return parts.join(' ')
 }
 
-const purchaseDateTimeFormatter = new Intl.DateTimeFormat('en-US', {
-  month: '2-digit',
-  day: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-
-/** Fecha y hora en formato mes/día/año, ej. "11/06/2026 03:45 PM". */
+/** Fecha y hora en formato día/mes/año, ej. "06/11/2026 03:45 PM". */
 export function formatPurchaseDateTime(
   value: string | null | undefined,
 ): string {
   if (!value) return '—'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
-  return purchaseDateTimeFormatter.format(date).replace(', ', ' ')
+  const pad = (part: number) => String(part).padStart(2, '0')
+  const hour = date.getHours() % 12 || 12
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(hour)}:${pad(date.getMinutes())} ${date.getHours() >= 12 ? 'PM' : 'AM'}`
 }
 
 /** Tiempo transcurrido desde una fecha, ej. "Hace 1 año 2 meses 3 días". */
@@ -971,6 +965,7 @@ export async function updateTreatmentFromForm(
     },
   )
   await uploadPrescriptionDocument(treatmentId, values.prescriptionFile)
+  if (values.printLabel) requestLabelPrint(treatmentId)
   return updated
 }
 
@@ -1008,4 +1003,70 @@ export function elapsedLabel(from: Date, now: Date): string {
     .map(([value, unit]) => `${value} ${unit}`)
   parts.push(`${minutes} min`)
   return parts.join(', ')
+}
+
+export function createdBy(treatment: Treatment) {
+  return (treatment as { created_by_user_id?: string | null })
+    .created_by_user_id
+}
+
+export function createdText(createdAt: string) {
+  const created = new Date(createdAt)
+  if (Number.isNaN(created.getTime())) return ''
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const hour = created.getHours() % 12 || 12
+  return `${pad(created.getDate())}/${pad(created.getMonth() + 1)}/${created.getFullYear()}, ${hour}:${pad(created.getMinutes())} ${created.getHours() >= 12 ? 'PM' : 'AM'}`
+}
+
+export function noticeOn(treatment: Treatment, defaultDays?: number) {
+  const days = treatment.noticeLeadDays ?? defaultDays
+  const end = treatment.coverageEndOn?.slice(0, 10)
+  if (days == null || !end) return null
+  const [year = 0, month = 1, day = 1] = end.split('-').map(Number)
+  const notice = new Date(year, month - 1, day - days)
+  const date = formatDate(
+    `${notice.getFullYear()}-${String(notice.getMonth() + 1).padStart(2, '0')}-${String(notice.getDate()).padStart(2, '0')}`,
+  )
+  return { date, suffix: `${days} ${days === 1 ? 'día' : 'días'} antes` }
+}
+
+export function remainingText(days: number) {
+  if (days > 0) return `resta ${daysRemainingLabel(days)}`
+  if (days === 0) return 'se acaba hoy'
+  return daysRemainingLabel(days).toLowerCase()
+}
+
+/** Día en que toca avisar la reposición (fin de cobertura menos los días de aviso), como marca de tiempo UTC; null si no hay fin de cobertura. */
+export function noticeDateMs(
+  treatment: Treatment,
+  defaultDays?: number,
+): number | null {
+  const end = treatment.coverageEndOn?.slice(0, 10)
+  if (!end) return null
+  const [year = 0, month = 1, day = 1] = end.split('-').map(Number)
+  return Date.UTC(
+    year,
+    month - 1,
+    day - (treatment.noticeLeadDays ?? defaultDays ?? 0),
+  )
+}
+
+/** Tratamientos activos primero y, entre ellos, la reposición más cercana arriba (los ya vencidos van de primeros). */
+export function sortByNextReplenishment(
+  treatments: Treatment[],
+  defaultDays?: number,
+): Treatment[] {
+  const key = (treatment: Treatment) => [
+    treatment.status === 'active' ? 0 : 1,
+    noticeDateMs(treatment, defaultDays) ?? Number.POSITIVE_INFINITY,
+  ]
+  return treatments
+    .map((treatment, index) => ({ treatment, index, key: key(treatment) }))
+    .sort(
+      (a, b) =>
+        a.key[0]! - b.key[0]! ||
+        (a.key[1]! === b.key[1]! ? 0 : a.key[1]! < b.key[1]! ? -1 : 1) ||
+        a.index - b.index,
+    )
+    .map((item) => item.treatment)
 }

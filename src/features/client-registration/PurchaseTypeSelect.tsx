@@ -87,7 +87,11 @@ export function PurchaseTypeSelect({
         >
           Tipo de compra
         </span>
-        <InfoHint text="Compra actual: la entrega de hoy en nuestra farmacia. Compra externa: la hizo en otra farmacia. Compra anterior: ya había comprado antes en nuestra farmacia." />
+        <InfoHint
+          text={
+            'Compra actual: Entrega en el momento en nuestra farmacia.\nCompra externa: Compra realizada en otra farmacia.\nCompra Anterior: Compra realizada en días anteriores con nosotros o en otra sucursal nuestra.'
+          }
+        />
       </div>
       <button
         ref={buttonRef}
@@ -101,8 +105,16 @@ export function PurchaseTypeSelect({
         }}
         className="border-border focus:border-tealmax flex h-10 w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 text-left text-sm outline-none"
       >
-        <span className={cn(selected ? 'text-ink' : 'text-muted')}>
-          {selected?.label ?? 'Seleccione una opción'}
+        <span
+          className={cn(
+            'flex min-w-0 items-center gap-2',
+            selected ? 'text-ink' : 'text-muted',
+          )}
+        >
+          {selected && <span className="shrink-0">{selected.icon}</span>}
+          <span className="truncate">
+            {selected?.label ?? 'Seleccione una opción'}
+          </span>
         </span>
         <ChevronDown className="text-muted size-4 shrink-0" />
       </button>

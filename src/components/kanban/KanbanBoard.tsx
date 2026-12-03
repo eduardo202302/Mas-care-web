@@ -75,6 +75,7 @@ export function KanbanBoard<T>({
   onMove,
   testIdPrefix,
   ariaLabel = 'Tablero Kanban',
+  fillHeight = false,
 }: {
   columns: KanbanColumn<T>[]
   getId: (item: T) => string
@@ -89,6 +90,8 @@ export function KanbanBoard<T>({
   onMove: (move: KanbanMove<T>) => void
   testIdPrefix: string
   ariaLabel?: string
+  /** Ocupa el alto disponible de la pantalla y solo las columnas se desplazan (el contenedor debe ser `flex flex-col min-h-0`). */
+  fillHeight?: boolean
 }) {
   const [active, setActive] = useState<{ item: T; column: string } | null>(null)
   const sensors = useSensors(
@@ -203,7 +206,10 @@ export function KanbanBoard<T>({
     >
       <div
         aria-label={ariaLabel}
-        className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4"
+        className={cn(
+          'app-scroll flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4',
+          fillHeight && 'min-h-0 flex-1',
+        )}
       >
         {columns.map((column) => (
           <KanbanColumnView
@@ -213,6 +219,7 @@ export function KanbanBoard<T>({
             canDragItem={canDragItem}
             renderCard={renderCard}
             testIdPrefix={testIdPrefix}
+            fillHeight={fillHeight}
           />
         ))}
       </div>
@@ -233,6 +240,7 @@ function KanbanColumnView<T>({
   canDragItem,
   renderCard,
   testIdPrefix,
+  fillHeight,
 }: {
   column: KanbanColumn<T>
   getId: (item: T) => string
@@ -242,6 +250,7 @@ function KanbanColumnView<T>({
     options: { dragHandleProps?: DragHandleProps; isDragging?: boolean },
   ) => ReactNode
   testIdPrefix: string
+  fillHeight: boolean
 }) {
   const droppable = column.droppable !== false
   const { setNodeRef, isOver } = useDroppable({
@@ -260,6 +269,7 @@ function KanbanColumnView<T>({
           droppable &&
           'border-tealmax ring-tealmax/15 bg-teal-50/60 ring-2',
         isOver && !droppable && 'border-red-200 bg-red-50/40',
+        fillHeight && 'min-h-0',
       )}
     >
       <header
@@ -286,7 +296,12 @@ function KanbanColumnView<T>({
           </p>
         )}
       </header>
-      <div className="flex min-h-[160px] flex-1 flex-col gap-2 p-2.5">
+      <div
+        className={cn(
+          'flex flex-1 flex-col gap-2 p-2.5',
+          fillHeight ? 'app-scroll min-h-0 overflow-y-auto' : 'min-h-[160px]',
+        )}
+      >
         <SortableContext
           items={column.cards.map(getId)}
           strategy={verticalListSortingStrategy}

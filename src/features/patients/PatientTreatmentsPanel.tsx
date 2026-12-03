@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Pill } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
-import { Dialog } from '@/components/ui/Dialog'
+import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/http'
-import { newIdempotencyKey } from '@/lib/operations'
 import { useCan } from '@/lib/permissions'
 import { useOriginState } from '@/lib/navigation-origin'
-import type { paths } from '@/lib/api-types'
+import type { components, paths } from '@/lib/api-types'
 import {
   usePurchaseRegistration,
   type PurchaseDraft,
@@ -19,14 +15,10 @@ import {
   type TreatmentFormControl,
 } from '@/features/treatments/TreatmentForm'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
-import {
-  createTreatmentFromForm,
-  medicationName,
-  treatmentPauta,
-  treatmentStatusLabel,
-  type Medication,
-} from '@/lib/treatments'
-import { RelationList, RelationRow } from './RelationParts'
+import type { DoseScheduleFrequency, Medication } from '@/lib/treatments'
+import { CreateTreatmentDialog } from '@/features/treatments/CreateTreatmentDialog'
+import type { PickerPatient } from '@/features/treatments/PatientPicker'
+import { TreatmentList } from '@/features/treatments/TreatmentList'
 import { useMedicationList } from './relationQueries'
 
 type TreatmentListResponse =
@@ -138,17 +130,22 @@ export function InlineTreatmentForm({
   // y se corta la propagación del submit para no crear al paciente.
   return (
     <>
-      <div ref={setHost} />
+      <div ref={setHost} className="lg:min-h-0 lg:flex-1" />
       {host &&
         createPortal(
-          <div onSubmit={(event) => event.stopPropagation()}>
+          <div
+            onSubmit={(event) => event.stopPropagation()}
+            className="lg:h-full"
+          >
             <TreatmentForm
               key={formKey}
               columns
+              scrollColumns
               allowPastStart
               hideActions
               controlRef={control}
               trailingBlock={purchase.originBlock}
+              purchasedQuantity={purchase.purchasedQuantity}
               medications={medications.data?.data ?? []}
               branches={branches.data?.data ?? []}
               doctors={doctors.data?.data ?? []}
@@ -168,115 +165,19 @@ export function InlineTreatmentForm({
   )
 }
 
-/**
- * Diálogo "Medicamentos del Tratamiento": permite agregar varios
- * medicamentos seguidos. No conoce al paciente: cada guardado se delega en
- * `onSave` (el panel real lo envía al servidor; el de alta lo guarda en
- * memoria). Se monta solo mientras está abierto.
- */
-export function AddTreatmentDialog({
-  defaultBranchId,
-  defaultResponsibleUserId,
-  submitting = false,
-  onSave,
-  onClose,
-}: {
-  defaultBranchId?: string
-  defaultResponsibleUserId?: string | null
-  submitting?: boolean
-  onSave: (values: TreatmentSaveValues) => Promise<void>
-  onClose: () => void
-}) {
-  const { medications, branches, doctors } = useTreatmentFormData()
-  const [addedInSession, setAddedInSession] = useState<
-    { medicationId: string; name: string }[]
-  >([])
-  const [formKey, setFormKey] = useState(0)
-
-  async function save(values: TreatmentSaveValues) {
-    await onSave(values)
-    const medication = (medications.data?.data ?? []).find(
-      (item) => item.id === values.medicationId,
-    )
-    setAddedInSession((current) => [
-      ...current,
-      { medicationId: values.medicationId, name: medicationName(medication) },
-    ])
-    setFormKey((key) => key + 1)
-  }
-
-  return (
-    <Dialog
-      title="Medicamentos Del Tratamiento"
-      description="Agrega uno o varios medicamentos de esta indicación; cada uno queda guardado al instante y puedes seguir agregando."
-      icon={<Pill className="size-5" />}
-      compactHeader
-      printable
-      bodyClassName="pt-0"
-      size="lg"
-      onClose={onClose}
-    >
-      <div className="grid gap-4">
-        {addedInSession.length > 0 && (
-          <div className="border-border rounded-lg border bg-emerald-50 p-3">
-            <p className="text-ink mb-1.5 text-xs font-semibold tracking-wide uppercase">
-              Agregados en esta indicación
-            </p>
-            <ul className="grid gap-1">
-              {addedInSession.map((item, index) => (
-                <li
-                  key={`${item.medicationId}-${index}`}
-                  className="text-ink flex items-center gap-1.5 text-sm"
-                >
-                  <Check className="text-tealmax size-3.5" />
-                  {item.name}
-                </li>
-              ))}
-            </ul>
-            <Button
-              type="button"
-              variant="ghost"
-              className="mt-2 h-8 px-2 text-xs"
-              onClick={onClose}
-            >
-              Terminar
-            </Button>
-          </div>
-        )}
-        <TreatmentForm
-          key={formKey}
-          medications={medications.data?.data ?? []}
-          branches={branches.data?.data ?? []}
-          doctors={doctors.data?.data ?? []}
-          doctorsLoading={doctors.isLoading}
-          defaultBranchId={defaultBranchId}
-          defaultResponsibleUserId={defaultResponsibleUserId}
-          onSave={save}
-          onCancel={onClose}
-          submitting={submitting}
-        />
-      </div>
-    </Dialog>
-  )
-}
-
 /** Lista de tratamientos de un paciente ya guardado. */
 export function PatientTreatmentsPanel({
-  patientId,
-  defaultBranchId,
-  defaultResponsibleUserId,
+  patient,
   addOpen,
   onCloseAdd,
 }: {
-  patientId: string
-  defaultBranchId?: string
-  defaultResponsibleUserId?: string | null
+  patient: components['schemas']['Patient']
   /** El botón `+` del encabezado de la card controla este estado. */
   addOpen: boolean
   onCloseAdd: () => void
 }) {
   const canWrite = useCan('patients:write')
-  const queryClient = useQueryClient()
+  const patientId = patient.id
 
   const treatments = useQuery({
     queryKey: ['treatments', { patientId }],
@@ -287,12 +188,31 @@ export function PatientTreatmentsPanel({
     enabled: Boolean(patientId),
   })
   const medications = useMedicationList()
-
-  function invalidate() {
-    return queryClient.invalidateQueries({
-      queryKey: ['treatments', { patientId }],
-    })
-  }
+  const treatmentIds = (treatments.data?.data ?? []).map((item) => item.id)
+  // Horario de dosis activo de cada tratamiento (misma consulta y caché que la ficha del paciente).
+  const schedules = useQuery({
+    queryKey: ['treatments', 'schedules', treatmentIds],
+    queryFn: async () => {
+      const entries = await Promise.all(
+        treatmentIds.map(async (treatmentId) => {
+          const result = await api<{
+            data: (DoseScheduleFrequency & {
+              dosePerIntake: string | number
+              effectiveTo: string | null
+            })[]
+          }>(
+            `/api/v1/treatments/${encodeURIComponent(treatmentId)}/dose-schedules`,
+          )
+          return [
+            treatmentId,
+            result.data.find((row) => !row.effectiveTo) ?? null,
+          ] as const
+        }),
+      )
+      return new Map(entries)
+    },
+    enabled: treatmentIds.length > 0,
+  })
 
   const items = treatments.data?.data ?? []
   const medicationById = new Map<string, Medication>(
@@ -301,22 +221,6 @@ export function PatientTreatmentsPanel({
       medication,
     ]),
   )
-
-  // Varios medicamentos agregados en una misma sesión ("Crear Tratamiento")
-  // comparten este id para poder mostrarse agrupados después, sin cambiar la
-  // relación 1 tratamiento : 1 medicamento del backend. Se renueva cada vez
-  // que se abre el diálogo.
-  const [groupId, setGroupId] = useState(() => newIdempotencyKey())
-
-  useEffect(() => {
-    if (addOpen) setGroupId(newIdempotencyKey())
-  }, [addOpen])
-
-  const add = useMutation({
-    mutationFn: (values: TreatmentSaveValues) =>
-      createTreatmentFromForm(patientId, values, groupId),
-    onSuccess: invalidate,
-  })
 
   return (
     <>
@@ -328,30 +232,23 @@ export function PatientTreatmentsPanel({
           {treatments.error instanceof Error ? treatments.error.message : ''}
         </p>
       ) : items.length ? (
-        <RelationList>
-          {items.map((treatment) => {
-            const medication = medicationById.get(treatment.medicationId)
-            return (
-              <RelationRow key={treatment.id}>
-                <TreatmentRowContent
-                  medication={medicationName(medication)}
-                  pauta={treatmentPauta(treatment, medication)}
-                  statusLabel={treatmentStatusLabel(treatment.status)}
-                  linkTo={`/pacientes/${encodeURIComponent(treatment.patientId)}/tratamientos/${encodeURIComponent(treatment.id)}`}
-                />
-              </RelationRow>
-            )
-          })}
-        </RelationList>
+        <TreatmentList
+          treatments={items}
+          medications={medicationById}
+          canWrite={false}
+          canManage={false}
+          twoColumns
+          schedules={schedules.data}
+          onEdit={() => undefined}
+          onAction={() => undefined}
+        />
       ) : (
         <p className="text-muted text-sm">Sin tratamientos registrados.</p>
       )}
       {addOpen && canWrite && (
-        <AddTreatmentDialog
-          defaultBranchId={defaultBranchId}
-          defaultResponsibleUserId={defaultResponsibleUserId}
-          submitting={add.isPending}
-          onSave={(values) => add.mutateAsync(values).then(() => undefined)}
+        <CreateTreatmentDialog
+          initialPatient={patient as PickerPatient}
+          lockPatient
           onClose={onCloseAdd}
         />
       )}

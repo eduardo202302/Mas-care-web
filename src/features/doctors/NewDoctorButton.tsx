@@ -22,8 +22,7 @@ export function NewDoctorButton({
     <>
       <Button
         type="button"
-        variant="ghost"
-        className="size-6 px-0"
+        variant="circle"
         aria-label="Crear médico"
         title="Crear médico"
         onClick={() => setOpen(true)}

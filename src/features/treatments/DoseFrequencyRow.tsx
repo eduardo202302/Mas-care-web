@@ -231,12 +231,18 @@ export function DoseFrequencyRow({
             id="dose-unit-input"
             disabled
             readOnly
-            value={unit || 'unidad'}
-            className="h-10 w-[70%] rounded-lg border border-emerald-300 bg-emerald-100 px-3 text-sm text-emerald-700 outline-none"
+            value={unit}
+            className="field-locked h-10 w-[70%] rounded-lg border border-emerald-300 bg-emerald-100 px-3 text-sm text-emerald-700 outline-none"
           />
         </div>
       ) : (
-        <TextField label="Unidad" value={unit || 'unidad'} disabled readOnly />
+        <TextField
+          label="Unidad"
+          value={unit || 'unidad'}
+          disabled
+          readOnly
+          className="field-locked border-emerald-300 bg-emerald-100 text-emerald-700"
+        />
       )}
       <div className="grid content-start gap-1.5">
         <label

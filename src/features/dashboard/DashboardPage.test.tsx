@@ -115,8 +115,7 @@ describe('DashboardPage', () => {
       expect(screen.getAllByText('Ana Pérez').length).toBeGreaterThan(0),
     )
     expect(screen.getAllByText(/Losartán/).length).toBeGreaterThan(0)
-    expect(
-      screen.getAllByRole('button', { name: 'Avisar' }).length,
-    ).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Avisar' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Entregar' })).toBeNull()
   })
 })

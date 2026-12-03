@@ -13,7 +13,12 @@ import {
 import { StatusChip } from '@/components/StatusChip'
 import {
   coverageReachesEndDate,
+  createdBy,
+  createdText,
   daysRemainingLabel,
+  noticeOn,
+  remainingText,
+  sortByNextReplenishment,
   formatQuantity,
   derivedStatusLabel,
   formatDate,
@@ -89,31 +94,6 @@ function ActionButton({
   )
 }
 
-function createdBy(treatment: Treatment) {
-  return (treatment as { created_by_user_id?: string | null })
-    .created_by_user_id
-}
-
-function createdText(createdAt: string) {
-  const created = new Date(createdAt)
-  if (Number.isNaN(created.getTime())) return ''
-  const pad = (value: number) => String(value).padStart(2, '0')
-  const hour = created.getHours() % 12 || 12
-  return `${pad(created.getDate())}/${pad(created.getMonth() + 1)}/${created.getFullYear()}, ${hour}:${pad(created.getMinutes())} ${created.getHours() >= 12 ? 'PM' : 'AM'}`
-}
-
-function noticeOn(treatment: Treatment, defaultDays?: number) {
-  const days = treatment.noticeLeadDays ?? defaultDays
-  const end = treatment.coverageEndOn?.slice(0, 10)
-  if (days == null || !end) return null
-  const [year = 0, month = 1, day = 1] = end.split('-').map(Number)
-  const notice = new Date(year, month - 1, day - days)
-  const date = formatDate(
-    `${notice.getFullYear()}-${String(notice.getMonth() + 1).padStart(2, '0')}-${String(notice.getDate()).padStart(2, '0')}`,
-  )
-  return { date, suffix: `${days} ${days === 1 ? 'día' : 'días'} antes` }
-}
-
 function daysUntil(date: string) {
   const [year = 0, month = 1, day = 1] = date
     .slice(0, 10)
@@ -124,12 +104,6 @@ function daysUntil(date: string) {
   return Math.round(
     (new Date(year, month - 1, day).getTime() - today.getTime()) / 86_400_000,
   )
-}
-
-function remainingText(days: number) {
-  if (days > 0) return `resta ${daysRemainingLabel(days)}`
-  if (days === 0) return 'se acaba hoy'
-  return daysRemainingLabel(days).toLowerCase()
 }
 
 function availableLabel(
@@ -147,7 +121,7 @@ function availableLabel(
     `${formatQuantity(available)} ${pluralUnit(unit, available)}`.trim()
   return (
     <>
-      <span className="pd-good">{label}</span>
+      <span className={available <= 0 ? 'pd-bad' : 'pd-good'}>{label}</span>
       {purchased != null &&
         purchased > 0 &&
         ` (de ${formatQuantity(purchased)} compradas)`}
@@ -169,7 +143,10 @@ export function TreatmentList({
   onAction,
   onNotice,
   onReplenish,
+  twoColumns = false,
 }: {
+  /** Muestra las tarjetas en dos columnas, una al lado de la otra. */
+  twoColumns?: boolean
   treatments: Treatment[]
   medications: Map<string, Medication>
   canWrite: boolean
@@ -207,199 +184,223 @@ export function TreatmentList({
   const userName = (id?: string | null) =>
     users.data?.data.find((user) => user.id === id)?.name ?? ''
   return (
-    <ul className="grid gap-4">
-      {treatments.map((treatment) => {
-        const medication = medications.get(treatment.medicationId)
-        const derived = derivedStatusLabel(treatment.derived_status)
-        const notice = noticeOn(treatment, defaultNoticeDays)
-        const showActions =
-          (canWrite && treatment.status !== 'finished') || canManage
-        const notDelivered = !isDelivered(
-          treatment,
-          openCycleTreatmentIds?.has(treatment.id) ?? false,
-        )
-        return (
-          <li
-            key={treatment.id}
-            aria-label={`Tratamiento de ${medicationName(medication)}`}
-            onClick={() => onSelect?.(treatment.id)}
-            className={`pd-treatment ${
-              selectedId === treatment.id ? 'pd-treatment--selected' : ''
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="pd-treatment-title">
-                <Pill />
-                <Link
-                  to={`/pacientes/${treatment.patientId}/tratamientos/${treatment.id}`}
-                  state={originState}
-                  className="hover:underline"
-                >
-                  {medicationName(medication)} - {treatment.numericId}
-                </Link>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {derived &&
-                !hiddenByFollowUp(
-                  derived,
-                  followUpLabels?.get(treatment.id),
-                  notDelivered,
-                ) ? (
-                  <StatusChip status={derived} />
-                ) : !derived ? (
-                  <span className={neutralChip}>
-                    {treatmentStatusLabel(treatment.status)}
-                  </span>
-                ) : null}
-                {followUpLabels?.get(treatment.id) && (
-                  <span className={followUpChip}>
-                    {followUpLabels.get(treatment.id)}
-                  </span>
-                )}
-                {treatment.prescription_flag && (
-                  <StatusChip status="Receta por renovar" />
-                )}
-              </div>
-            </div>
-            <p className="pd-treatment-sub">
-              {treatmentPauta(
-                treatment,
-                medication,
-                schedules?.get(treatment.id),
-              )}
-            </p>
-            <div className="pd-divider" />
-            <ul className="pd-treatment-lines">
-              {treatment.inventory_balance !== null && (
-                <Line label="Disponible">
-                  {availableLabel(treatment, medication)}
-                </Line>
-              )}
-              {treatment.coverageEndOn && (
-                <Line label="Fecha de Última Dosis">
-                  {formatDate(treatment.coverageEndOn)}
-                  {treatment.days_remaining !== null && (
+    <ul
+      className={
+        twoColumns ? 'grid items-start gap-4 md:grid-cols-2' : 'grid gap-4'
+      }
+    >
+      {sortByNextReplenishment(treatments, defaultNoticeDays).map(
+        (treatment) => {
+          const medication = medications.get(treatment.medicationId)
+          const derived = derivedStatusLabel(treatment.derived_status)
+          const notice = noticeOn(treatment, defaultNoticeDays)
+          const showActions =
+            (canWrite && treatment.status !== 'finished') || canManage
+          const isFinished = treatment.status === 'finished'
+          const notDelivered = !isDelivered(
+            treatment,
+            openCycleTreatmentIds?.has(treatment.id) ?? false,
+          )
+          return (
+            <li
+              key={treatment.id}
+              aria-label={`Tratamiento de ${medicationName(medication)}`}
+              onClick={() => onSelect?.(treatment.id)}
+              className={`pd-treatment ${
+                selectedId === treatment.id ? 'pd-treatment--selected' : ''
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="pd-treatment-title">
+                  <Pill />
+                  <Link
+                    to={`/pacientes/${treatment.patientId}/tratamientos/${treatment.id}`}
+                    state={originState}
+                    className="hover:underline"
+                  >
+                    {medicationName(medication)} - {treatment.numericId}
+                  </Link>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {isFinished ? (
+                    <span className={neutralChip}>
+                      {treatmentStatusLabel(treatment.status)}
+                    </span>
+                  ) : (
                     <>
-                      {' '}
-                      (
-                      <span className="pd-good">
-                        {remainingText(treatment.days_remaining)}
-                      </span>
-                      )
+                      {derived &&
+                      !hiddenByFollowUp(
+                        derived,
+                        followUpLabels?.get(treatment.id),
+                        notDelivered,
+                      ) ? (
+                        <StatusChip status={derived} />
+                      ) : !derived ? (
+                        <span className={neutralChip}>
+                          {treatmentStatusLabel(treatment.status)}
+                        </span>
+                      ) : null}
+                      {followUpLabels?.get(treatment.id) && (
+                        <span className={followUpChip}>
+                          {followUpLabels.get(treatment.id)}
+                        </span>
+                      )}
+                      {treatment.prescription_flag && (
+                        <StatusChip status="Receta por renovar" />
+                      )}
                     </>
                   )}
-                </Line>
-              )}
-              {treatment.endDate && (
-                <Line label="Último día del tratamiento">
-                  {formatDate(treatment.endDate)} (
-                  <span className="pd-good">
-                    {remainingText(daysUntil(treatment.endDate))}
-                  </span>
-                  )
-                </Line>
-              )}
-              {createdText(treatment.createdAt) && (
-                <Line label="Registrado el">
-                  <span className="pd-good">
-                    {createdText(treatment.createdAt)}
-                  </span>
-                  {userName(createdBy(treatment)) &&
-                    ` · Por: ${userName(createdBy(treatment))}`}
-                </Line>
-              )}
-              {userName(treatment.responsibleUserId) ? (
-                <Line label="Responsable">
-                  {userName(treatment.responsibleUserId)}
-                  {treatment.prescriberName &&
-                    ` · Doctor: ${treatment.prescriberName}`}
-                </Line>
-              ) : (
-                treatment.prescriberName && (
-                  <Line label="Doctor">{treatment.prescriberName}</Line>
-                )
-              )}
-              {notice && (
-                <Line label="Avisar para Reposición">
-                  {notice.date} (<span className="pd-bad">{notice.suffix}</span>
-                  )
-                </Line>
-              )}
-            </ul>
-            {treatment.statusReason && (
-              <p className="text-muted mb-3 text-xs">
-                <span className="text-ink font-medium">Motivo:</span>{' '}
-                {treatment.statusReason}
-              </p>
-            )}
-            {showActions && (
-              <div className="pd-actions app-scroll">
-                {canWrite && treatment.status !== 'finished' && (
-                  <ActionButton
-                    icon={<Pencil />}
-                    onClick={() => onEdit(treatment)}
-                  >
-                    Editar
-                  </ActionButton>
-                )}
-                {onNotice &&
-                  canWrite &&
-                  treatment.status === 'active' &&
-                  openCycleTreatmentIds?.has(treatment.id) && (
-                    <ActionButton
-                      icon={<MessageCircle />}
-                      onClick={() => onNotice(treatment)}
-                    >
-                      Seguimiento
-                    </ActionButton>
-                  )}
-                {canManage && treatment.status === 'active' && (
-                  <ActionButton
-                    icon={<PauseCircle />}
-                    onClick={() => onAction('pause', treatment)}
-                  >
-                    Pausar
-                  </ActionButton>
-                )}
-                {canManage &&
-                  (treatment.status === 'active' ||
-                    treatment.status === 'paused') && (
-                    <ActionButton
-                      danger
-                      icon={<CheckCircle2 />}
-                      onClick={() => onAction('finish', treatment)}
-                    >
-                      Finalizar
-                    </ActionButton>
-                  )}
-                {onReplenish &&
-                  canWrite &&
-                  treatment.status === 'active' &&
-                  !coverageReachesEndDate(
-                    treatment.endDate,
-                    treatment.coverageEndOn,
-                  ) &&
-                  !openCycleTreatmentIds?.has(treatment.id) && (
-                    <ActionButton
-                      icon={<RefreshCw />}
-                      onClick={() => onReplenish(treatment)}
-                    >
-                      Reposición
-                    </ActionButton>
-                  )}
-                {canManage && treatment.status === 'paused' && (
-                  <ActionButton
-                    icon={<PlayCircle />}
-                    onClick={() => onAction('resume', treatment)}
-                  >
-                    Reanudar
-                  </ActionButton>
-                )}
+                </div>
               </div>
-            )}
-          </li>
-        )
-      })}
+              <p className="pd-treatment-sub">
+                {treatmentPauta(
+                  treatment,
+                  medication,
+                  schedules?.get(treatment.id),
+                )}
+              </p>
+              <div className="pd-divider" />
+              <ul className="pd-treatment-lines">
+                {treatment.inventory_balance !== null && (
+                  <Line label="Disponible">
+                    {availableLabel(treatment, medication)}
+                  </Line>
+                )}
+                {treatment.coverageEndOn && (
+                  <Line label="Fecha de Última Dosis">
+                    {formatDate(treatment.coverageEndOn)}
+                    {treatment.days_remaining !== null && (
+                      <>
+                        {' '}
+                        (
+                        <span className="pd-good">
+                          {remainingText(treatment.days_remaining)}
+                        </span>
+                        )
+                      </>
+                    )}
+                  </Line>
+                )}
+                {treatment.endDate && (
+                  <Line label="Último día del tratamiento">
+                    {formatDate(treatment.endDate)} (
+                    <span
+                      className={
+                        daysUntil(treatment.endDate) < 0 ? 'pd-bad' : 'pd-good'
+                      }
+                    >
+                      {remainingText(daysUntil(treatment.endDate))}
+                    </span>
+                    )
+                  </Line>
+                )}
+                {createdText(treatment.createdAt) && (
+                  <Line label="Registrado el">
+                    <span className="pd-good">
+                      {createdText(treatment.createdAt)}
+                    </span>
+                    {userName(createdBy(treatment)) &&
+                      ` · Por: ${userName(createdBy(treatment))}`}
+                  </Line>
+                )}
+                {userName(treatment.responsibleUserId) ? (
+                  <Line label="Responsable">
+                    {userName(treatment.responsibleUserId)}
+                    {treatment.prescriberName && (
+                      <>
+                        {' · '}
+                        <span className="pd-line-label">Doctor:</span>{' '}
+                        {treatment.prescriberName}
+                      </>
+                    )}
+                  </Line>
+                ) : (
+                  treatment.prescriberName && (
+                    <Line label="Doctor">{treatment.prescriberName}</Line>
+                  )
+                )}
+                {notice && (
+                  <Line label="Avisar para Reposición">
+                    {notice.date} (
+                    <span className="pd-bad">{notice.suffix}</span>)
+                  </Line>
+                )}
+              </ul>
+              {treatment.statusReason && (
+                <p className="text-muted mb-3 text-xs">
+                  <span className="text-ink font-medium">Motivo:</span>{' '}
+                  {treatment.statusReason}
+                </p>
+              )}
+              {showActions && (
+                <div className="pd-actions app-scroll">
+                  {canWrite && treatment.status !== 'finished' && (
+                    <ActionButton
+                      icon={<Pencil />}
+                      onClick={() => onEdit(treatment)}
+                    >
+                      Editar
+                    </ActionButton>
+                  )}
+                  {onNotice &&
+                    canWrite &&
+                    treatment.status === 'active' &&
+                    openCycleTreatmentIds?.has(treatment.id) && (
+                      <ActionButton
+                        icon={<MessageCircle />}
+                        onClick={() => onNotice(treatment)}
+                      >
+                        Seguimiento
+                      </ActionButton>
+                    )}
+                  {canManage && treatment.status === 'active' && (
+                    <ActionButton
+                      icon={<PauseCircle />}
+                      onClick={() => onAction('pause', treatment)}
+                    >
+                      Pausar
+                    </ActionButton>
+                  )}
+                  {canManage &&
+                    (treatment.status === 'active' ||
+                      treatment.status === 'paused') && (
+                      <ActionButton
+                        danger
+                        icon={<CheckCircle2 />}
+                        onClick={() => onAction('finish', treatment)}
+                      >
+                        Finalizar
+                      </ActionButton>
+                    )}
+                  {onReplenish &&
+                    canWrite &&
+                    treatment.status === 'active' &&
+                    !coverageReachesEndDate(
+                      treatment.endDate,
+                      treatment.coverageEndOn,
+                    ) &&
+                    !openCycleTreatmentIds?.has(treatment.id) && (
+                      <ActionButton
+                        icon={<RefreshCw />}
+                        onClick={() => onReplenish(treatment)}
+                      >
+                        Reposición
+                      </ActionButton>
+                    )}
+                  {canManage && treatment.status === 'paused' && (
+                    <ActionButton
+                      icon={<PlayCircle />}
+                      onClick={() => onAction('resume', treatment)}
+                    >
+                      Reanudar
+                    </ActionButton>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        },
+      )}
     </ul>
   )
 }
@@ -427,11 +428,11 @@ export function ActiveTreatmentsPanel({
         const derived = derivedStatusLabel(treatment.derived_status)
         return (
           <li key={treatment.id} className="pd-mini">
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="pd-mini-title">
                 {medicationName(medication)} - {treatment.numericId}
               </p>
-              <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+              <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
                 {derived &&
                 !hiddenByFollowUp(
                   derived,

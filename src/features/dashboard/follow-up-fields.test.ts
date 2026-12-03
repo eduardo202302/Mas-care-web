@@ -27,15 +27,14 @@ describe('follow-up fields', () => {
     expect(missingFollowUpFields('preparado', {})).toEqual([])
   })
 
-  it('preparado takes only an optional pickup date; mensajero only a note', () => {
+  it('preparado takes only an optional note, no pickup date; mensajero only a note', () => {
     expect(missingFollowUpFields('preparado', { note: 'x' })).toEqual([])
     const body = followUpBody('preparado', {
-      pickup_on: '2026-11-30',
       pickup_at: '2026-11-30T15:30',
       channel: 'call',
+      note: 'Listo',
     })
-    expect(body.pickup_on).toBe('2026-11-30')
-    expect(body.pickup_at).toBeUndefined()
+    expect(body).toEqual({ note: 'Listo' })
     expect(missingFollowUpFields('entregado_mensajero', {})).toEqual([])
   })
 
@@ -74,14 +73,12 @@ describe('follow-up fields', () => {
     expect(body.delivered_at).toBe(now.toISOString())
   })
 
-  it('suggests today for preparado, now + 4h for retiro cliente and now for domicilio', () => {
+  it('suggests nothing for preparado, now + 4h for retiro cliente and now for domicilio', () => {
     const now = new Date(2026, 10, 25, 9, 5)
     expect(followUpDefaults('entregado_domicilio', now)).toEqual({
       delivered_at: '2026-11-25T09:00',
     })
-    expect(followUpDefaults('preparado', now)).toEqual({
-      pickup_on: '2026-11-25',
-    })
+    expect(followUpDefaults('preparado', now)).toEqual({})
     expect(followUpDefaults('entregado', now)).toEqual({
       pickup_at: '2026-11-25T13:00',
     })
@@ -146,7 +143,7 @@ describe('follow-up fields', () => {
     expect(pickupProblem('2026-12-01T10:00', null)).toBeNull()
   })
 
-  it('sugiere la recogida de hoy si cae en horario; si no, la apertura del siguiente día laborable', () => {
+  it('sugiere 4 h después sin pasar del cierre de hoy; si ya cerró, la apertura del siguiente día laborable', () => {
     const schedule = emptySchedule()
     schedule.mon = { open: true, from: '08:00', to: '17:00' }
     schedule.wed = { open: true, from: '09:30', to: '17:00' }
@@ -157,12 +154,12 @@ describe('follow-up fields', () => {
     ).toEqual({ pickup_at: '2026-11-30T13:00' })
     expect(
       followUpDefaults('entregado', new Date(2026, 10, 30, 14, 0), hours),
+    ).toEqual({ pickup_at: '2026-11-30T17:00' })
+    expect(
+      followUpDefaults('entregado', new Date(2026, 10, 30, 17, 30), hours),
     ).toEqual({ pickup_at: '2026-12-02T09:30' })
     expect(
       followUpDefaults('entregado', new Date(2026, 11, 3, 9, 0), hours),
     ).toEqual({ pickup_at: '2026-12-07T08:00' })
-    expect(
-      followUpDefaults('preparado', new Date(2026, 10, 30, 14, 0), hours),
-    ).toEqual({ pickup_on: '2026-12-02' })
   })
 })

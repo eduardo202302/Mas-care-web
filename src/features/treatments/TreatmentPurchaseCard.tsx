@@ -16,9 +16,11 @@ type LastPurchase = {
 
 export function TreatmentPurchaseCard({
   treatmentId,
+  unit,
   children,
 }: {
   treatmentId: string
+  unit?: string
   /** Campo que se muestra dentro de la card (los días de aviso de reposición). */
   children?: ReactNode
 }) {
@@ -73,6 +75,7 @@ export function TreatmentPurchaseCard({
         />
         <TextField
           label="Cantidad Comprada"
+          unit={unit}
           required
           disabled
           readOnly

@@ -1,14 +1,19 @@
 import { useContext, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, UserRound } from 'lucide-react'
+import { Pencil, Plus, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { DialogFooterContext } from '@/components/ui/dialog-footer'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useToast } from '@/components/ui/Toast'
+import { MyCreatedCyclesTable } from './MyCreatedCyclesTable'
 import { usePurchaseRegistration } from './usePurchaseRegistration'
 import { PatientQuickCreateDialog } from '@/features/patients/PatientQuickCreateDialog'
-import { type PickerPatient } from '@/features/treatments/PatientPicker'
+import { PatientQuickEditDialog } from '@/features/patients/PatientQuickEditDialog'
+import {
+  PatientNameExtras,
+  type PickerPatient,
+} from '@/features/treatments/PatientPicker'
 import { TreatmentForm } from '@/features/treatments/TreatmentForm'
 import { ResponsibleSlotContext } from '@/features/treatments/responsible-slot'
 import { api } from '@/lib/http'
@@ -42,8 +47,27 @@ export default function ClientRegistrationPage() {
   const canReadDoctors = useCan('doctors:read')
   const [patient, setPatient] = useState<PickerPatient | null>(null)
   const [patientFormOpen, setPatientFormOpen] = useState(false)
+  const [patientEditOpen, setPatientEditOpen] = useState(false)
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null)
   const purchase = usePurchaseRegistration(patient)
+  // Un paciente recién creado llega sin su condición principal: se completa desde su ficha.
+  const needsCondition =
+    Boolean(patient) && patient?.primaryConditionName === undefined
+  const patientDetail = useQuery({
+    queryKey: ['patients', patient?.id],
+    queryFn: () =>
+      api<PickerPatient>(
+        `/api/v1/patients/${encodeURIComponent(patient?.id ?? '')}`,
+      ),
+    enabled: needsCondition,
+  })
+  const shownPatient =
+    patient && needsCondition && patientDetail.data
+      ? {
+          ...patient,
+          primaryConditionName: patientDetail.data.primaryConditionName,
+        }
+      : patient
 
   const branches = useQuery({
     queryKey: ['branches'],
@@ -74,7 +98,7 @@ export default function ClientRegistrationPage() {
           'dashboard',
         ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
       )
-      toast.push('Cliente creado con éxito.', 'success')
+      toast.push('Registro Creado con Éxito.', 'success')
       purchase.reset()
       setPatient(null)
     },
@@ -88,8 +112,7 @@ export default function ClientRegistrationPage() {
         canCreatePatient && (
           <Button
             type="button"
-            variant="ghost"
-            className="size-6 px-0"
+            variant="circle"
             aria-label="Crear paciente"
             title="Crear paciente"
             onClick={() => setPatientFormOpen(true)}
@@ -103,11 +126,12 @@ export default function ClientRegistrationPage() {
         <span className="text-ink text-sm font-medium">
           Paciente <span className="text-red-700">*</span>
         </span>
-        {patient ? (
+        {patient && (
           <div className="border-border flex items-center justify-between gap-3 rounded-lg border bg-white px-3 py-2">
             <div className="min-w-0">
               <p className="text-ink truncate text-sm font-semibold">
                 {patient.fullName}
+                {shownPatient && <PatientNameExtras patient={shownPatient} />}
               </p>
               <p className="text-muted truncate text-xs">
                 ID: <span className="font-semibold">{patient.numericId}</span>
@@ -117,20 +141,15 @@ export default function ClientRegistrationPage() {
             {canCreatePatient && (
               <Button
                 type="button"
-                variant="ghost"
-                className="h-8 shrink-0 px-2 text-xs"
-                onClick={() => setPatientFormOpen(true)}
+                variant="soft"
+                className="h-7 shrink-0 px-2 text-xs"
+                onClick={() => setPatientEditOpen(true)}
               >
-                Cambiar
+                <Pencil className="size-3.5" />
+                Editar
               </Button>
             )}
           </div>
-        ) : (
-          <p className="text-muted text-xs leading-5">
-            {canCreatePatient
-              ? 'Presiona el botón + de arriba para crear el cliente.'
-              : 'No tienes permiso para crear clientes.'}
-          </p>
         )}
       </div>
       <ResponsibleSlot />
@@ -138,31 +157,42 @@ export default function ClientRegistrationPage() {
   )
 
   return (
-    <div className="animate-in -mt-4 flex h-full min-h-0 flex-col">
+    <div className="animate-in -mt-7 flex h-full min-h-0 flex-col">
       <PageHeader
+        className="mb-2"
         title="Nuevo Registro"
-        subtitle="Crea clientes rápido: paciente, medicamento y dónde compró."
+        subtitle="Registra la información del paciente y el tratamiento en 2 pasos."
+        beside={
+          patient && (
+            <span className="bg-cuidado rounded-full px-2.5 py-0.5 text-xs font-bold text-white">
+              Paso 2
+            </span>
+          )
+        }
       />
       <DialogFooterContext.Provider value={footerSlot}>
         <div className="border-border flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-white shadow-sm">
-          <div className="app-scroll grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4">
-            {!patient && (
-              <div className="lg:w-[calc((100%-0.75rem)/2)] [&_[class*='gap-1.5']]:gap-0.5 [&_[data-modal-section]>div:first-child]:py-1.5 [&_[data-modal-section]>div:last-child]:gap-2 [&_[data-modal-section]>div:last-child]:p-3">
-                {patientBlock}
-              </div>
-            )}
+          <div
+            className={
+              patient
+                ? 'app-scroll grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4'
+                : 'flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4'
+            }
+          >
             {patient ? (
               <TreatmentForm
-                key={patient.id}
                 columns
                 allowPastStart
                 leadingBlock={patientBlock}
                 trailingBlock={purchase.originBlock}
-                submitLabel="Registrar Cliente"
+                purchasedQuantity={purchase.purchasedQuantity}
+                submitLabel="Registrar Tratamiento"
                 medications={medications.data?.data ?? []}
                 branches={branches.data?.data ?? []}
                 doctors={doctors.data?.data ?? []}
                 doctorsLoading={doctors.isLoading}
+                patientId={patient.id}
+                showAllDoctors
                 defaultBranchId={patient.primaryBranchId}
                 defaultResponsibleUserId={patient.responsibleUserId}
                 suggestedResponsibleUserId={
@@ -179,9 +209,35 @@ export default function ClientRegistrationPage() {
                 submitting={register.isPending}
               />
             ) : (
-              <p className="text-muted text-sm">
-                Crea un cliente para completar el registro.
-              </p>
+              <>
+                <div className="border-border w-fit shrink-0 overflow-hidden rounded-xl border">
+                  <div className="grid gap-0 bg-[#c8efd8] py-1.5 pr-16 pl-5">
+                    <div className="flex items-center gap-2">
+                      <UserRound className="text-cuidado size-5" />
+                      <h3 className="text-petroleo text-lg font-semibold">
+                        Paciente <span className="text-red-700">*</span>
+                      </h3>
+                      {canCreatePatient && (
+                        <Button
+                          type="button"
+                          variant="circle"
+                          aria-label="Crear paciente"
+                          title="Crear paciente"
+                          onClick={() => setPatientFormOpen(true)}
+                        >
+                          <Plus className="size-4" />
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-muted text-xs">
+                      {canCreatePatient
+                        ? 'Presiona el botón + de arriba para crear el paciente.'
+                        : 'No tienes permiso para crear pacientes.'}
+                    </p>
+                  </div>
+                </div>
+                <MyCreatedCyclesTable />
+              </>
             )}
           </div>
           <div ref={setFooterSlot} className="shrink-0 empty:hidden" />
@@ -189,11 +245,22 @@ export default function ClientRegistrationPage() {
       </DialogFooterContext.Provider>
       {patientFormOpen && canCreatePatient && (
         <PatientQuickCreateDialog
+          submitLabel="Siguiente"
           branches={branches.data?.data ?? []}
           onCreated={(createdPatient) => {
             setPatient(createdPatient as PickerPatient)
           }}
           onClose={() => setPatientFormOpen(false)}
+        />
+      )}
+      {patientEditOpen && patient && canCreatePatient && (
+        <PatientQuickEditDialog
+          patientId={patient.id}
+          branches={branches.data?.data ?? []}
+          onSaved={(saved) =>
+            setPatient({ ...patient, ...saved } as PickerPatient)
+          }
+          onClose={() => setPatientEditOpen(false)}
         />
       )}
     </div>

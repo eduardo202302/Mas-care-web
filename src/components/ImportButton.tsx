@@ -224,7 +224,7 @@ export function ImportButton({
                   <span className="bg-modulos text-cuidado flex size-12 items-center justify-center rounded-2xl">
                     <Upload className="size-6" />
                   </span>
-                  <span className="bg-tealmax hover:bg-petroleo inline-flex h-10 items-center justify-center rounded-lg px-5 text-sm font-semibold text-white shadow-sm transition">
+                  <span className="inline-flex h-10 items-center justify-center rounded-lg bg-[#00967b] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#00a98b]">
                     {file ? 'Cambiar archivo' : 'Seleccionar archivo CSV'}
                   </span>
                   <span className="text-muted text-xs">

@@ -14,12 +14,15 @@ export function Tabs<T extends string>({
   onChange,
   className,
   dense,
+  largeBadge,
 }: {
   tabs: TabItem<T>[]
   value: T
   onChange: (value: T) => void
   className?: string
   dense?: boolean
+  /** Contador más grande dentro de la pestaña. */
+  largeBadge?: boolean
 }) {
   return (
     <div
@@ -46,7 +49,14 @@ export function Tabs<T extends string>({
             {tab.icon}
             {tab.label}
             {typeof tab.badge === 'number' && tab.badge > 0 && (
-              <span className="bg-tealmax/10 text-tealmax rounded-full px-1.5 py-0.5 text-[11px] font-semibold">
+              <span
+                className={cn(
+                  'bg-tealmax/10 text-tealmax rounded-full font-semibold',
+                  largeBadge
+                    ? 'min-w-6 px-2 py-0.5 text-center text-sm'
+                    : 'px-1.5 py-0.5 text-[11px]',
+                )}
+              >
                 {tab.badge}
               </span>
             )}
