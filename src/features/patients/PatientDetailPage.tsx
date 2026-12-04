@@ -348,7 +348,7 @@ export default function PatientDetailPage() {
     queryKey: ['tasks', 'patient', id],
     queryFn: () =>
       api<TaskList>(
-        `/api/v1/tasks?patient_id=${encodeURIComponent(id)}&status=open,in_progress,paused&limit=20`,
+        `/api/v1/tasks?patient_id=${encodeURIComponent(id)}&status=open,in_progress,paused,rescheduled&limit=20`,
       ),
     enabled: Boolean(id) && canReadTasks,
   })

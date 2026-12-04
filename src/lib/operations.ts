@@ -141,7 +141,7 @@ export const taskReminderOptions = [
 ] as const
 
 export type TaskStatus =
-  'open' | 'in_progress' | 'paused' | 'done' | 'cancelled'
+  'open' | 'in_progress' | 'paused' | 'rescheduled' | 'done' | 'cancelled'
 export type Task = {
   id: string
   numericId: string
@@ -202,6 +202,7 @@ export const taskTabs = [
   'open',
   'in_progress',
   'paused',
+  'rescheduled',
   'done',
   'cancelled',
 ] as const
@@ -211,30 +212,38 @@ export const taskTabLabels: Record<TaskTab, string> = {
   open: 'Pendientes',
   in_progress: 'En proceso',
   paused: 'En pausa',
+  rescheduled: 'Reprogramadas',
   done: 'Completadas',
   cancelled: 'Canceladas',
 }
 
-/** Estados que se pueden elegir al editar una tarea. */
-export const taskStatuses: TaskStatus[] = [
-  'open',
-  'in_progress',
-  'paused',
-  'cancelled',
-  'done',
-]
+/** Estados a los que puede pasar una tarea desde su estado actual. */
+export const taskStatusTransitions: Record<TaskStatus, TaskStatus[]> = {
+  open: ['in_progress', 'cancelled'],
+  in_progress: ['paused', 'done', 'cancelled'],
+  paused: ['in_progress', 'cancelled'],
+  rescheduled: ['in_progress', 'done', 'cancelled'],
+  done: [],
+  cancelled: [],
+}
 
 export function taskStatusLabel(status: TaskStatus): string {
   if (status === 'done') return 'Completada'
   if (status === 'in_progress') return 'En proceso'
   if (status === 'paused') return 'En pausa'
+  if (status === 'rescheduled') return 'Reprogramada'
   if (status === 'cancelled') return 'Cancelada'
   return 'Pendiente'
 }
 
 /** Tarea todavía abierta: se puede editar y cuenta como pendiente de atender. */
 export function isTaskActive(status: TaskStatus): boolean {
-  return status === 'open' || status === 'in_progress' || status === 'paused'
+  return (
+    status === 'open' ||
+    status === 'in_progress' ||
+    status === 'paused' ||
+    status === 'rescheduled'
+  )
 }
 
 export function isTaskDueToday(task: Task): boolean {
@@ -249,7 +258,12 @@ export function isTaskDueToday(task: Task): boolean {
 }
 
 export function isTaskOverdue(task: Task): boolean {
-  if (!task.dueAt || (task.status !== 'open' && task.status !== 'in_progress'))
+  if (
+    !task.dueAt ||
+    (task.status !== 'open' &&
+      task.status !== 'in_progress' &&
+      task.status !== 'rescheduled')
+  )
     return false
   return new Date(task.dueAt).getTime() < Date.now()
 }
@@ -286,8 +300,8 @@ export function taskEventLabel(event: TaskEvent): string {
     return `Estado: ${from} → ${to}`
   }
   if (event.type === 'rescheduled') {
-    const from = meta.from ? formatDateTime(String(meta.from)) : 'Sin fecha'
-    return `Reprogramada: ${from} → ${formatDateTime(String(meta.to))}`
+    const from = meta.from ? formatDateTime12h(String(meta.from)) : 'Sin fecha'
+    return `Reprogramada: ${from} → ${formatDateTime12h(String(meta.to))}`
   }
   if (event.type === 'assigned') {
     const from = meta.from ? String(meta.from) : 'Sin asignar'

@@ -123,6 +123,7 @@ export default function TasksPage() {
   const [viewing, setViewing] = useState<{
     task: Task
     edit: boolean
+    reschedule?: boolean
   } | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -540,6 +541,23 @@ export default function TasksPage() {
                             >
                               <Pencil className="size-4" />
                             </button>
+                            {overdue && (
+                              <button
+                                type="button"
+                                className={iconButton}
+                                onClick={() =>
+                                  setViewing({
+                                    task,
+                                    edit: false,
+                                    reschedule: true,
+                                  })
+                                }
+                                aria-label={`Reprogramar tarea ${task.title}`}
+                                title="Reprogramar"
+                              >
+                                <CalendarClock className="size-4" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               className={cn(
@@ -701,6 +719,7 @@ export default function TasksPage() {
           task={viewing.task}
           canWrite={canWrite}
           startEditing={viewing.edit}
+          startRescheduling={viewing.reschedule}
           onClose={() => setViewing(null)}
           onUpdated={() => setFeedback('Tarea actualizada.')}
         />

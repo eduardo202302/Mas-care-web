@@ -8,7 +8,7 @@ export function useCycleTasks(cycleId: string | undefined) {
     enabled: Boolean(cycleId),
     queryFn: () =>
       api<TaskList>(
-        `/api/v1/tasks?cycle_id=${encodeURIComponent(cycleId!)}&status=open,in_progress,paused,done,cancelled&rows=100`,
+        `/api/v1/tasks?cycle_id=${encodeURIComponent(cycleId!)}&status=open,in_progress,paused,rescheduled,done,cancelled&rows=100`,
       ),
   })
 }
