@@ -6,6 +6,7 @@ import {
   History,
   ListChecks,
   MessagesSquare,
+  Plus,
   UserRoundCheck,
 } from 'lucide-react'
 import { Select } from '@/components/ui/Select'
@@ -20,6 +21,7 @@ import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { useToast } from '@/components/ui/Toast'
 import { ApiError, api } from '@/lib/http'
+import { useCan } from '@/lib/permissions'
 import { isOpenCycle, type BoardCard } from '@/lib/board'
 import {
   formatDateTime12h,
@@ -128,12 +130,14 @@ export function NoticeDialog({
   onClose,
   onLogged,
   initialState,
+  initialTab = 'status',
 }: {
   target: NoticeTarget
   onClose: () => void
   onLogged?: () => void
   /** Estado destino ya elegido (por ejemplo, al arrastrar la tarjeta a otra columna). */
   initialState?: FollowUpState
+  initialTab?: 'status' | 'tasks'
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -169,7 +173,9 @@ export function NoticeDialog({
       api<FollowUp>(`/api/v1/cycles/${encodeURIComponent(cycleId!)}/follow-up`),
   })
   const cycleTasks = useCycleTasks(cycleId)
-  const [tab, setTab] = useState<NoticeTab>('status')
+  const [tab, setTab] = useState<NoticeTab>(initialTab)
+  const [creatingTask, setCreatingTask] = useState(false)
+  const canWriteTasks = useCan('tasks:write')
   const data = followUp.data
   const allowed = data?.allowed_next ?? []
   const chosen = toState && allowed.includes(toState) ? toState : ''
@@ -415,31 +421,50 @@ export function NoticeDialog({
       bodyClassName="pt-3"
       onClose={onClose}
     >
-      <Tabs<NoticeTab>
-        value={tab}
-        onChange={setTab}
-        className="mb-3"
-        tabs={[
-          {
-            value: 'status',
-            label: 'Estado',
-            icon: <ListChecks className="size-4" />,
-          },
-          {
-            value: 'tasks',
-            label: 'Tareas',
-            icon: <ClipboardList className="size-4" />,
-            badge: cycleTasks.data?.data.filter((task) =>
-              isTaskActive(task.status),
-            ).length,
-          },
-        ]}
-      />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Tabs<NoticeTab>
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            {
+              value: 'status',
+              label: 'Estado',
+              icon: <ListChecks className="size-4" />,
+            },
+            {
+              value: 'tasks',
+              label: 'Tareas',
+              icon: <ClipboardList className="size-4" />,
+              badge: cycleTasks.data?.data.filter((task) =>
+                isTaskActive(task.status),
+              ).length,
+            },
+          ]}
+        />
+        {tab === 'tasks' && canWriteTasks && cycleId && (
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => setCreatingTask(true)}
+          >
+            <Plus className="size-4" />
+            Crear Tarea
+          </Button>
+        )}
+      </div>
       {tab === 'tasks' ? (
         <CycleTasksPanel
           cycleId={cycleId}
           patientId={target.patientId}
           treatmentId={target.treatmentId}
+          treatmentLabel={
+            treatment.data
+              ? `${target.medicationName} - ${treatment.data.numericId}`
+              : target.medicationName
+          }
+          patientName={target.patientName}
+          creating={creatingTask}
+          onCloseCreate={() => setCreatingTask(false)}
         />
       ) : (
         <form noValidate onSubmit={submit} className="grid gap-4">

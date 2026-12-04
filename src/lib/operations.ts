@@ -106,6 +106,15 @@ export const taskTypeLabels: Record<TaskType, string> = {
   other: 'Otra',
 }
 
+export type TaskCustomType = { id: string; name: string }
+
+export function taskTypeLabel(task: {
+  type: TaskType
+  customType?: TaskCustomType | null
+}) {
+  return task.customType?.name ?? taskTypeLabels[task.type]
+}
+
 export const taskTypeDefaultTitle: Record<TaskType, string> = {
   call: 'Llamar al paciente',
   renew_prescription: 'Renovar receta',
@@ -139,6 +148,8 @@ export type Task = {
   organizationId: string
   branchId: string | null
   type: TaskType
+  customTypeId?: string | null
+  customType?: TaskCustomType | null
   title: string
   description: string | null
   status: TaskStatus
@@ -154,13 +165,25 @@ export type Task = {
   completedBy: string | null
   createdAt: string
   updatedAt: string
-  patient: { id: string; fullName: string; phone: string | null } | null
+  patient: {
+    id: string
+    numericId?: string | number
+    fullName: string
+    phone: string | null
+  } | null
   treatment: {
     id: string
+    numericId?: string | number
     patientId: string
     branchId: string
     coverageEndOn: string | null
+    medication?: {
+      brandName: string | null
+      genericName: string | null
+      activeIngredient: string | null
+    } | null
   } | null
+  cycle?: { id: string; numericId?: string | number } | null
   assignee: { id: string; name: string; email: string } | null
   completer: { id: string; name: string; email: string } | null
   createdBy: { id: string; name: string } | null

@@ -124,7 +124,10 @@ export function AdvancedFilterDialog({
   applyDisabled = false,
   children,
   size = 'lg',
+  compact = false,
 }: {
+  /** Encabezado compacto y botones fijos al pie del diálogo. */
+  compact?: boolean
   open: boolean
   title?: string
   description?: string
@@ -137,45 +140,59 @@ export function AdvancedFilterDialog({
   size?: 'md' | 'lg'
 }) {
   if (!open) return null
+  const actions = (
+    <div
+      className={cn(
+        'flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center',
+        !compact && 'border-border mt-5 border-t pt-4',
+      )}
+    >
+      <Button
+        type="button"
+        className="gap-1.5 hover:border-red-200 hover:bg-red-50 hover:text-red-800"
+        disabled={clearDisabled}
+        onClick={onClear}
+      >
+        <Trash2 className="size-3.5" />
+        Limpiar Filtros
+      </Button>
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          className="hover:border-red-200 hover:bg-red-50 hover:text-red-800"
+          onClick={onClose}
+        >
+          Cancelar
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          className="gap-1.5 hover:bg-emerald-700"
+          disabled={applyDisabled}
+          onClick={onApply}
+        >
+          <Check className="size-3.5" />
+          Aplicar Filtros
+        </Button>
+      </div>
+    </div>
+  )
   return (
     <Dialog
       title={title}
       description={description}
       icon={<SlidersHorizontal className="size-6" />}
+      compactHeader={compact}
+      footer={
+        compact ? (
+          <div className="border-border border-t px-5 py-3">{actions}</div>
+        ) : undefined
+      }
       onClose={onClose}
       size={size}
     >
       <div className="grid gap-3 sm:grid-cols-2">{children}</div>
-      <div className="border-border mt-5 flex flex-col-reverse items-stretch justify-between gap-3 border-t pt-4 sm:flex-row sm:items-center">
-        <Button
-          type="button"
-          className="gap-1.5 hover:border-red-200 hover:bg-red-50 hover:text-red-800"
-          disabled={clearDisabled}
-          onClick={onClear}
-        >
-          <Trash2 className="size-3.5" />
-          Limpiar Filtros
-        </Button>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            className="hover:border-red-200 hover:bg-red-50 hover:text-red-800"
-            onClick={onClose}
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            className="gap-1.5 hover:bg-emerald-700"
-            disabled={applyDisabled}
-            onClick={onApply}
-          >
-            <Check className="size-3.5" />
-            Aplicar Filtros
-          </Button>
-        </div>
-      </div>
+      {!compact && actions}
     </Dialog>
   )
 }

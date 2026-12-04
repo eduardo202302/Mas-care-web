@@ -223,6 +223,7 @@ export default function BoardPage() {
     card: BoardCard
     afterMove: boolean
     initialState?: FollowUpState
+    initialTab?: 'status' | 'tasks'
   } | null>(null)
   const [editingCycle, setEditingCycle] = useState<BoardCard | null>(null)
   const [closing, setClosing] = useState<BoardCard | null>(null)
@@ -682,6 +683,9 @@ export default function BoardPage() {
             onSetStage={(card, stage) => void setStageFromTable(card, stage)}
             onOpenCard={(card) => navigate(`/pacientes/${card.patient.id}`)}
             onOpenFollowUp={(card) => setNoticeCard({ card, afterMove: false })}
+            onOpenTasks={(card) =>
+              setNoticeCard({ card, afterMove: false, initialTab: 'tasks' })
+            }
           />
         ) : board.isLoading || !branchReady || !pipeline ? null : board.data &&
           board.data.totals.open + board.data.totals.closed === 0 ? (
@@ -729,6 +733,7 @@ export default function BoardPage() {
         <BoardNoticeDialog
           card={noticeCard.card}
           initialState={noticeCard.initialState}
+          initialTab={noticeCard.initialTab}
           onClose={() => {
             setNoticeCard(null)
             void queryClient.invalidateQueries({ queryKey: ['cycles'] })

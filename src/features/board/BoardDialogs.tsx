@@ -64,10 +64,12 @@ export function BoardNoticeDialog({
   card,
   onClose,
   initialState,
+  initialTab,
 }: {
   card: BoardCard
   onClose: () => void
   initialState?: FollowUpState
+  initialTab?: 'status' | 'tasks'
 }) {
   const queryClient = useQueryClient()
   const patient = useQuery({
@@ -102,6 +104,7 @@ export function BoardNoticeDialog({
     <NoticeDialog
       target={target}
       initialState={initialState}
+      initialTab={initialTab}
       onClose={onClose}
       onLogged={() => {
         void queryClient.invalidateQueries({ queryKey: ['board'] })

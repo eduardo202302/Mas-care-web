@@ -1,15 +1,12 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, Eye, ListChecks, Pencil, Plus } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
+import { Eye, ListChecks, Pencil } from 'lucide-react'
 import { cn } from '@/lib/cn'
-import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import {
   isTaskActive,
   taskDueLabel,
   taskStatusLabel,
-  taskTypeLabels,
+  taskTypeLabel,
   type Task,
 } from '@/lib/operations'
 import { useCycleTasks } from './useCycleTasks'
@@ -23,53 +20,29 @@ export function CycleTasksPanel({
   cycleId,
   patientId,
   treatmentId,
+  treatmentLabel,
+  patientName,
+  creating,
+  onCloseCreate,
 }: {
   cycleId: string | undefined
   patientId: string
   treatmentId: string
+  treatmentLabel?: string
+  patientName?: string
+  creating: boolean
+  onCloseCreate: () => void
 }) {
-  const queryClient = useQueryClient()
   const canWrite = useCan('tasks:write')
   const tasks = useCycleTasks(cycleId)
-  const [creating, setCreating] = useState(false)
   const [viewing, setViewing] = useState<{ task: Task; edit: boolean } | null>(
     null,
   )
-
-  const complete = useMutation({
-    mutationFn: (task: Task) =>
-      api(`/api/v1/tasks/${encodeURIComponent(task.id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: 'done' }),
-      }),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-        queryClient.invalidateQueries({
-          queryKey: ['patients', patientId, 'activities'],
-        }),
-      ])
-    },
-  })
 
   const items = tasks.data?.data ?? []
 
   return (
     <div className="grid gap-3">
-      {canWrite && cycleId && (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => setCreating(true)}
-          >
-            <Plus className="size-4" />
-            Crear Tarea
-          </Button>
-        </div>
-      )}
-
       {!cycleId ? (
         <p className="text-muted text-sm">
           Este tratamiento no tiene reposiciones: no se pueden crear tareas
@@ -90,8 +63,6 @@ export function CycleTasksPanel({
         <ul className="grid gap-2">
           {items.map((task) => {
             const active = isTaskActive(task.status)
-            const busy =
-              complete.isPending && complete.variables?.id === task.id
             return (
               <li
                 key={task.id}
@@ -107,24 +78,12 @@ export function CycleTasksPanel({
                     {task.title}
                   </p>
                   <p className="text-muted text-xs">
-                    {taskStatusLabel(task.status)} · {taskTypeLabels[task.type]}
+                    {taskStatusLabel(task.status)} · {taskTypeLabel(task)}
                     {task.dueAt ? ` · Vence: ${taskDueLabel(task)}` : ''}
                     {task.assignee ? ` · ${task.assignee.name}` : ''}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  {canWrite && active && (
-                    <button
-                      type="button"
-                      className={cn(iconButton, 'text-emerald-700')}
-                      onClick={() => complete.mutate(task)}
-                      disabled={busy}
-                      aria-label={`Completar tarea ${task.title}`}
-                      title="Completar"
-                    >
-                      <CircleCheck className="size-4" />
-                    </button>
-                  )}
                   {canWrite && active && (
                     <button
                       type="button"
@@ -152,18 +111,14 @@ export function CycleTasksPanel({
         </ul>
       )}
 
-      {complete.isError && (
-        <p role="alert" className="text-sm text-red-700">
-          No pudimos completar la tarea. {complete.error.message}
-        </p>
-      )}
-
-      {creating && (
+      {creating && canWrite && (
         <TaskFormDialog
           patientId={patientId}
           treatmentId={treatmentId}
           cycleId={cycleId}
-          onClose={() => setCreating(false)}
+          treatmentLabel={treatmentLabel}
+          patientName={patientName}
+          onClose={onCloseCreate}
         />
       )}
       {viewing && (

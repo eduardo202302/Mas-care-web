@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "src/features/patients/PatientDetailPage.tsx": {
-    "mtime": 1796310435.8321316,
-    "seen": 1796310493.4575226,
-    "ast_hash": "d562c08abfc8022b7061d2e06089007b",
+    "mtime": 1796324358.1400151,
+    "seen": 1796324448.9725697,
+    "ast_hash": "5baf0be4f05eaff1167ececf593d58c6",
     "semantic_hash": ""
   },
   "src/features/patients/PatientForm.test.tsx": {
@@ -294,15 +294,15 @@
     "semantic_hash": ""
   },
   "src/features/tasks/TaskFormDialog.tsx": {
-    "mtime": 1796311120.4588172,
-    "seen": 1796311270.885569,
-    "ast_hash": "11294ddee21dc5e1caeedb4997998870",
+    "mtime": 1796324976.9572182,
+    "seen": 1796325061.6847982,
+    "ast_hash": "4e7b4cf926d86d428912714656715841",
     "semantic_hash": ""
   },
   "src/features/tasks/TasksPage.tsx": {
-    "mtime": 1796310640.5921185,
-    "seen": 1796311270.8855743,
-    "ast_hash": "1d110bf8267be2dad0115a54c6be8c36",
+    "mtime": 1796324373.9551299,
+    "seen": 1796324448.9925635,
+    "ast_hash": "59961b621fce9aa3513f65aef90f3ab0",
     "semantic_hash": ""
   },
   "src/features/treatments/TreatmentActionDialog.tsx": {
@@ -372,9 +372,9 @@
     "semantic_hash": ""
   },
   "src/lib/operations.ts": {
-    "mtime": 1796310416.9104743,
-    "seen": 1796310493.5038693,
-    "ast_hash": "736a1230e4dd0359712690a7ee01021c",
+    "mtime": 1796324352.1844802,
+    "seen": 1796324449.0121205,
+    "ast_hash": "f95b91e0225e4ff2e441fbb10d0ea9c6",
     "semantic_hash": ""
   },
   "src/lib/permissions.ts": {
@@ -1092,9 +1092,9 @@
     "semantic_hash": ""
   },
   "src/features/treatments/TreatmentDetailPage.tsx": {
-    "mtime": 1796314506.4638247,
-    "seen": 1796314774.8837662,
-    "ast_hash": "388d53e02160dd2b0bc730c730f6cdaa",
+    "mtime": 1796324375.9857323,
+    "seen": 1796324449.0032506,
+    "ast_hash": "04d50a9c986e8d226d95cc54fef5f165",
     "semantic_hash": ""
   },
   "src/features/whatsapp/WhatsAppAccountCard.tsx": {
@@ -2064,9 +2064,9 @@
     "semantic_hash": ""
   },
   "src/features/tasks/TaskDetailDialog.tsx": {
-    "mtime": 1796310427.6993525,
-    "seen": 1796310493.485321,
-    "ast_hash": "7856af4e7171a2573fe5f8a545797c9c",
+    "mtime": 1796324417.55596,
+    "seen": 1796324448.9925525,
+    "ast_hash": "28b19f4d4d3106ed84c0366bc547e0e5",
     "semantic_hash": ""
   },
   "src/features/treatments/CreateTreatmentDialog.tsx": {
@@ -2226,9 +2226,9 @@
     "semantic_hash": ""
   },
   "src/features/client-registration/MyCreatedCyclesTable.tsx": {
-    "mtime": 1796318372.6489968,
-    "seen": 1796318400.86379,
-    "ast_hash": "a8709c3e7a4ccb72e22a99db7c65b9ce",
+    "mtime": 1796318480.7131307,
+    "seen": 1796318516.1421688,
+    "ast_hash": "7bd953f7860c5bbb732be79a7e41b8cc",
     "semantic_hash": ""
   },
   "src/lib/elapsed.ts": {
@@ -2256,15 +2256,21 @@
     "semantic_hash": ""
   },
   "src/features/tasks/CycleTasksPanel.tsx": {
-    "mtime": 1796311207.1462984,
-    "seen": 1796311270.8852534,
-    "ast_hash": "b1e57a2c53efb43bfe2736e536e16602",
+    "mtime": 1796324372.1817796,
+    "seen": 1796324448.9925435,
+    "ast_hash": "02b1eb42848e75e879fdf7c3f49cc62d",
     "semantic_hash": ""
   },
   "src/features/tasks/useCycleTasks.ts": {
     "mtime": 1796311203.65204,
     "seen": 1796311270.8858764,
     "ast_hash": "3e9246fd8262554588ad5167c5475861",
+    "semantic_hash": ""
+  },
+  "src/features/tasks/TaskTypesDialog.tsx": {
+    "mtime": 1796324691.6473799,
+    "seen": 1796324861.850129,
+    "ast_hash": "0d517f665a5a55b80c7d9a8773fdfd76",
     "semantic_hash": ""
   }
 }

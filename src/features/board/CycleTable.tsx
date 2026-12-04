@@ -64,6 +64,7 @@ export function CycleTable({
   onSetStage,
   onOpenCard,
   onOpenFollowUp,
+  onOpenTasks,
 }: {
   filters: BoardFilters
   /** Filtros por columna del Filtro Avanzado; se aplican sobre la página cargada. */
@@ -73,6 +74,7 @@ export function CycleTable({
   onSetStage: (card: BoardCard, stage: PipelineStage) => void
   onOpenCard?: (card: BoardCard) => void
   onOpenFollowUp?: (card: BoardCard) => void
+  onOpenTasks?: (card: BoardCard) => void
 }) {
   const [tableFilters, setTableFilters] =
     useState<TableFilters>(emptyTableFilters)
@@ -212,16 +214,31 @@ export function CycleTable({
       (card as { treatment_status?: string }).treatment_status === 'paused'
     const derived = paused ? 'Pausado' : derivedStatusLabel(card.derived_status)
     switch (key) {
-      case 'patient':
+      case 'patient': {
+        const taskCount = (card as { task_count?: number }).task_count ?? 0
         return (
-          <button
-            type="button"
-            className="text-petroleo text-left font-semibold hover:underline"
-            onClick={() => onOpenCard?.(card)}
-          >
-            {card.patient.nombre}
-          </button>
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <button
+              type="button"
+              className="text-petroleo text-left font-semibold hover:underline"
+              onClick={() => onOpenCard?.(card)}
+            >
+              {card.patient.nombre}
+            </button>
+            {taskCount > 0 && (
+              <button
+                type="button"
+                className="bg-tealmax inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white hover:opacity-80"
+                title={`${taskCount} ${taskCount === 1 ? 'tarea activa' : 'tareas activas'}`}
+                aria-label={`Ver ${taskCount} ${taskCount === 1 ? 'tarea activa' : 'tareas activas'} de ${card.patient.nombre}`}
+                onClick={() => onOpenTasks?.(card)}
+              >
+                {taskCount}
+              </button>
+            )}
+          </span>
         )
+      }
       case 'medication':
         return (
           <>

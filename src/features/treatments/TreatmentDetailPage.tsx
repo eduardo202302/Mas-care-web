@@ -65,7 +65,7 @@ import {
   type Treatment,
   updateTreatmentFromForm,
 } from '@/lib/treatments'
-import { taskDueLabel, taskTypeLabels, type TaskList } from '@/lib/operations'
+import { taskDueLabel, taskTypeLabel, type TaskList } from '@/lib/operations'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
 import {
   PauseDialog,
@@ -789,7 +789,7 @@ export default function TreatmentDetailPage() {
                 >
                   <p className="text-ink text-sm font-semibold">{task.title}</p>
                   <p className="text-muted mt-0.5 text-xs">
-                    {taskTypeLabels[task.type]} · {taskDueLabel(task)}
+                    {taskTypeLabel(task)} · {taskDueLabel(task)}
                   </p>
                 </li>
               ))}

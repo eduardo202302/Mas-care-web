@@ -22,16 +22,15 @@ import {
   taskReminderOptions,
   taskStatuses,
   taskStatusLabel,
-  taskTypeDefaultTitle,
-  taskTypeLabels,
-  taskTypes,
+  taskTypeLabel,
   type Task,
+  type TaskCustomType,
   type TaskEvent,
   type TaskPriority,
   type TaskStatus,
-  type TaskType,
 } from '@/lib/operations'
 import { taskControl, todayStartInput, toLocalInput } from './task-form-utils'
+import { TASK_TYPES_KEY } from './TaskTypesDialog'
 
 type PatientList =
   paths['/api/v1/patients']['get']['responses'][200]['content']['application/json']
@@ -40,7 +39,7 @@ type UserList =
 
 type Draft = {
   status: TaskStatus
-  type: TaskType | ''
+  customTypeId: string
   title: string
   description: string
   dueAt: string
@@ -52,11 +51,10 @@ type Draft = {
 
 type FollowTab = 'comments' | 'history'
 
-
 function draftOf(task: Task): Draft {
   return {
     status: task.status,
-    type: task.type ?? '',
+    customTypeId: task.customTypeId ?? '',
     title: task.title,
     description: task.description ?? '',
     dueAt: toLocalInput(task.dueAt),
@@ -100,7 +98,9 @@ function EditField({
         className={`text-ink text-sm font-medium ${required ? "after:ml-0.5 after:text-red-600 after:content-['*']" : ''}`}
       >
         {label}
-        {optional && <span className="text-muted font-normal"> (Opcional)</span>}
+        {optional && (
+          <span className="text-muted font-normal"> (Opcional)</span>
+        )}
       </span>
       {children}
     </label>
@@ -147,6 +147,12 @@ export function TaskDetailDialog({
     queryFn: () => api<UserList>('/api/v1/users?limit=100'),
     enabled: editing,
   })
+  const customTypes = useQuery({
+    queryKey: TASK_TYPES_KEY,
+    queryFn: () =>
+      api<{ data: TaskCustomType[] }>('/api/v1/tasks/custom-types'),
+    enabled: editing,
+  })
 
   const base = draftOf(task)
   const unchanged =
@@ -166,7 +172,9 @@ export function TaskDetailDialog({
         method: 'PATCH',
         body: JSON.stringify({
           ...(values.status !== task.status ? { status: values.status } : {}),
-          type: values.type,
+          ...(values.customTypeId !== base.customTypeId
+            ? { type: 'other', custom_type_id: values.customTypeId || null }
+            : {}),
           title: values.title.trim(),
           description: values.description.trim() || null,
           // Solo se envía si cambió: el backend rechaza fechas anteriores a hoy.
@@ -221,23 +229,10 @@ export function TaskDetailDialog({
     setDraft((current) => (current ? { ...current, ...patch } : current))
   }
 
-  function changeType(next: TaskType) {
-    if (!draft) return
-    const previousDefault = draft.type
-      ? taskTypeDefaultTitle[draft.type]
-      : undefined
-    const keepTitle = draft.title.trim() && draft.title !== previousDefault
-    update({
-      type: next,
-      ...(keepTitle ? {} : { title: taskTypeDefaultTitle[next] }),
-    })
-  }
-
   function submit() {
     if (
       !draft ||
       !draft.title.trim() ||
-      !draft.type ||
       !draft.priority ||
       !draft.dueAt.includes('T') ||
       save.isPending
@@ -319,21 +314,20 @@ export function TaskDetailDialog({
                   ))}
                 </Select>
               </EditField>
-              <EditField label="Tipo" required>
+              <EditField label="Tipo">
                 <Select
-                  value={draft.type}
+                  value={draft.customTypeId}
                   onChange={(event) =>
-                    changeType(event.target.value as TaskType)
+                    update({ customTypeId: event.target.value })
                   }
                   className={taskControl}
-                  required
                 >
-                  <option value="" disabled>
-                    Selecciona un tipo
-                  </option>
-                  {taskTypes.map((value) => (
-                    <option key={value} value={value}>
-                      {taskTypeLabels[value]}
+                  {!task.customTypeId && (
+                    <option value="">{taskTypeLabel(task)}</option>
+                  )}
+                  {(customTypes.data?.data ?? []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
                     </option>
                   ))}
                 </Select>
@@ -372,9 +366,7 @@ export function TaskDetailDialog({
               <EditField label="Recordatorio">
                 <Select
                   value={draft.reminder}
-                  onChange={(event) =>
-                    update({ reminder: event.target.value })
-                  }
+                  onChange={(event) => update({ reminder: event.target.value })}
                   className={taskControl}
                 >
                   {taskReminderOptions.map((option) => (
@@ -424,16 +416,12 @@ export function TaskDetailDialog({
                     )}
                   {(users.data?.data ?? []).map((user) => (
                     <option key={user.id} value={user.id}>
-                      {user.name} · {user.email}
+                      {user.name} - {user.numericId}
                     </option>
                   ))}
                 </Select>
               </EditField>
-              <EditField
-                label="Descripción"
-                optional
-                className="sm:col-span-3"
-              >
+              <EditField label="Descripción" optional className="sm:col-span-3">
                 <TextAreaField
                   className="min-h-8 py-1.5 text-xs"
                   value={draft.description}
@@ -449,15 +437,46 @@ export function TaskDetailDialog({
             <>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                 <Field label="Estado" value={taskStatusLabel(task.status)} />
-                <Field label="Tipo" value={taskTypeLabels[task.type]} />
+                <Field label="Tipo" value={taskTypeLabel(task)} />
                 <Field
                   label="Prioridad"
                   value={taskPriorityLabels[task.priority]}
                 />
                 <Field label="Vence" value={taskDueLabel(task)} />
+                {task.treatment && (
+                  <Field
+                    label="Tratamiento"
+                    value={
+                      [
+                        task.treatment.medication?.brandName ||
+                          task.treatment.medication?.genericName ||
+                          task.treatment.medication?.activeIngredient,
+                        task.treatment.numericId,
+                      ]
+                        .filter((part) => part != null && part !== '')
+                        .join(' - ') || 'Sin nombre'
+                    }
+                  />
+                )}
+                {task.cycleId && (
+                  <Field
+                    label="Reposición"
+                    value={
+                      task.cycle?.numericId != null
+                        ? `Reposición - ${task.cycle.numericId}`
+                        : 'Reposición'
+                    }
+                  />
+                )}
                 <Field
                   label="Paciente"
-                  value={task.patient?.fullName ?? 'Sin paciente'}
+                  value={
+                    task.patient
+                      ? task.patient.numericId != null
+                        ? `${task.patient.fullName} - ${task.patient.numericId}`
+                        : task.patient.fullName
+                      : 'Sin paciente'
+                  }
                 />
                 <Field
                   label="Asignada a"

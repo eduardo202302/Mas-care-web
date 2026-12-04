@@ -6,18 +6,47 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { CircleCheck, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react'
+import {
+  Building2,
+  CalendarClock,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUpDown,
+  CircleCheck,
+  ListChecks,
+  Pencil,
+  Plus,
+  Tag,
+  Trash2,
+  User,
+  UserCheck,
+} from 'lucide-react'
 import { BranchFilter } from '@/components/BranchFilter'
 import { BranchTag } from '@/components/BranchTag'
 import { EmptyState } from '@/components/EmptyState'
 import { Pagination } from '@/components/Pagination'
+import { TableToolbarActions } from '@/components/TableToolbarActions'
+import {
+  ActiveFilterChips,
+  AdvancedFilterButton,
+  AdvancedFilterDialog,
+  FilterBarRow,
+  FilterField,
+  FilterSelect,
+  filterControlClass,
+  type ActiveFilterChip,
+} from '@/components/ui/AdvancedFilter'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { SearchField } from '@/components/ui/SearchField'
+import { Select } from '@/components/ui/Select'
 import { useActiveBranch } from '@/lib/active-branch'
 import { cn } from '@/lib/cn'
+import { elapsedSince } from '@/lib/elapsed'
 import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
+import { applyColumnSort, useColumnSort } from '@/lib/table-sort'
 import {
   formatDateTime12h,
   isTaskOverdue,
@@ -26,7 +55,7 @@ import {
   taskStatusLabel,
   taskTabLabels,
   taskTabs,
-  taskTypeLabels,
+  taskTypeLabel,
   type Task,
   type TaskList,
   type TaskTab,
@@ -47,6 +76,30 @@ const columns = [
   'Vence',
   'F. Creación',
 ]
+
+type TaskFilters = {
+  branch: string
+  assignee: string
+  type: string
+  creator: string
+  due: '' | 'overdue' | 'ontime'
+}
+
+const emptyFilters: TaskFilters = {
+  branch: '',
+  assignee: '',
+  type: '',
+  creator: '',
+  due: '',
+}
+
+const dueFilterLabels = { overdue: 'Vencidas', ontime: 'En plazo' } as const
+
+const normalize = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
 
 const tabPill = (selected: boolean) =>
   cn(
@@ -72,6 +125,10 @@ export default function TasksPage() {
     edit: boolean
   } | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [applied, setApplied] = useState<TaskFilters>(emptyFilters)
+  const [filterDraft, setFilterDraft] = useState<TaskFilters | null>(null)
+  const [sort, toggleSort] = useColumnSort({ index: 1, dir: 'asc' })
 
   useEffect(() => {
     setPage(1)
@@ -125,8 +182,86 @@ export default function TasksPage() {
     },
   })
 
-  const items = tasks.data?.data ?? []
+  const loaded = tasks.data?.data ?? []
+  const query = normalize(search.trim())
+  const filtered = loaded.filter(
+    (task) =>
+      (!query ||
+        [
+          task.numericId,
+          task.title,
+          task.patient?.fullName,
+          task.assignee?.name,
+        ].some((value) => value && normalize(String(value)).includes(query))) &&
+      (!applied.branch || task.branch?.name === applied.branch) &&
+      (!applied.assignee || task.assignee?.name === applied.assignee) &&
+      (!applied.type || taskTypeLabel(task) === applied.type) &&
+      (!applied.creator ||
+        (task.createdBy?.name ?? 'Sistema') === applied.creator) &&
+      (!applied.due || (applied.due === 'overdue') === isTaskOverdue(task)),
+  )
+  const items = applyColumnSort(filtered, sort, (task, index) => {
+    switch (index) {
+      case 1:
+        return task.numericId
+      case 2:
+        return task.branch?.name
+      case 3:
+        return taskStatusLabel(task.status)
+      case 4:
+        return task.assignee?.name
+      case 5:
+        return task.patient?.fullName
+      case 6:
+        return task.title
+      case 7:
+        return taskTypeLabel(task)
+      case 8:
+        return task.createdBy?.name ?? 'Sistema'
+      case 9:
+        return task.dueAt
+          ? new Date(task.dueAt).getTime()
+          : Number.MAX_SAFE_INTEGER
+      default:
+        return new Date(task.createdAt).getTime()
+    }
+  })
+  const now = new Date()
   const actionError = cancel.error?.message
+
+  const chips: ActiveFilterChip[] = []
+  if (applied.branch)
+    chips.push({ key: 'branch', label: 'Sucursal', value: applied.branch })
+  if (applied.assignee)
+    chips.push({
+      key: 'assignee',
+      label: 'Asignado a',
+      value: applied.assignee,
+    })
+  if (applied.type)
+    chips.push({ key: 'type', label: 'Tipo', value: applied.type })
+  if (applied.creator)
+    chips.push({ key: 'creator', label: 'Creado por', value: applied.creator })
+  if (applied.due)
+    chips.push({
+      key: 'due',
+      label: 'Vencimiento',
+      value: dueFilterLabels[applied.due],
+    })
+  const filterCount = chips.length
+  const filtering = filterCount > 0 || query !== ''
+  const exportRows = items.map((task) => [
+    String(task.numericId),
+    task.branch?.name ?? '',
+    taskStatusLabel(task.status),
+    task.assignee?.name ?? 'Sin asignar',
+    task.patient?.fullName ?? '',
+    task.title,
+    taskTypeLabel(task),
+    task.createdBy?.name ?? 'Sistema',
+    task.dueAt ? taskDueLabel(task) : 'Sin fecha',
+    formatDateTime12h(task.createdAt),
+  ])
 
   return (
     <div className="animate-in -mt-4 flex h-full min-h-0 flex-col">
@@ -165,6 +300,118 @@ export default function TasksPage() {
         </p>
       )}
 
+      <FilterBarRow aria-label="Filtros" className="mb-3 shrink-0">
+        <SearchField
+          wrapperClassName="w-full sm:w-[34rem]"
+          aria-label="Buscar tareas"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="ID, tarea, paciente o asignado"
+        />
+        <AdvancedFilterButton
+          open={filterDraft !== null}
+          count={filterCount}
+          onClick={() => setFilterDraft(applied)}
+        />
+        <TableToolbarActions
+          title="Tareas"
+          headers={columns.slice(1)}
+          rows={exportRows}
+          filename="tareas"
+          branchScoped
+        />
+      </FilterBarRow>
+      <ActiveFilterChips
+        chips={chips}
+        onRemove={(key) =>
+          setApplied((current) => ({
+            ...current,
+            [key]: emptyFilters[key as keyof TaskFilters],
+          }))
+        }
+      />
+      {filterDraft && (
+        <AdvancedFilterDialog
+          open
+          compact
+          description="Combina estos criterios para acotar la lista de tareas."
+          onClose={() => setFilterDraft(null)}
+          onClear={() => {
+            setFilterDraft(emptyFilters)
+            setApplied(emptyFilters)
+          }}
+          clearDisabled={
+            !filterCount &&
+            JSON.stringify(filterDraft) === JSON.stringify(emptyFilters)
+          }
+          onApply={() => {
+            setApplied(filterDraft)
+            setFilterDraft(null)
+          }}
+        >
+          <FilterField label="Sucursal" icon={<Building2 className="size-4" />}>
+            <FilterSelect
+              label="Sucursal"
+              value={filterDraft.branch}
+              options={loaded.map((task) => task.branch?.name)}
+              allLabel="Todas"
+              onChange={(branch) => setFilterDraft({ ...filterDraft, branch })}
+            />
+          </FilterField>
+          <FilterField
+            label="Asignado a"
+            icon={<UserCheck className="size-4" />}
+          >
+            <FilterSelect
+              label="Asignado a"
+              value={filterDraft.assignee}
+              options={loaded.map((task) => task.assignee?.name)}
+              onChange={(assignee) =>
+                setFilterDraft({ ...filterDraft, assignee })
+              }
+            />
+          </FilterField>
+          <FilterField label="Tipo" icon={<Tag className="size-4" />}>
+            <FilterSelect
+              label="Tipo"
+              value={filterDraft.type}
+              options={loaded.map((task) => taskTypeLabel(task))}
+              onChange={(type) => setFilterDraft({ ...filterDraft, type })}
+            />
+          </FilterField>
+          <FilterField label="Creado por" icon={<User className="size-4" />}>
+            <FilterSelect
+              label="Creado por"
+              value={filterDraft.creator}
+              options={loaded.map((task) => task.createdBy?.name ?? 'Sistema')}
+              onChange={(creator) =>
+                setFilterDraft({ ...filterDraft, creator })
+              }
+            />
+          </FilterField>
+          <FilterField
+            label="Vencimiento"
+            icon={<CalendarClock className="size-4" />}
+          >
+            <Select
+              aria-label="Vencimiento"
+              value={filterDraft.due}
+              onChange={(event) =>
+                setFilterDraft({
+                  ...filterDraft,
+                  due: event.target.value as TaskFilters['due'],
+                })
+              }
+              className={`${filterControlClass} pl-11`}
+            >
+              <option value="">Todas</option>
+              <option value="overdue">Vencidas</option>
+              <option value="ontime">En plazo</option>
+            </Select>
+          </FilterField>
+        </AdvancedFilterDialog>
+      )}
+
       <div
         role="group"
         aria-label="Filtrar por estado"
@@ -200,10 +447,18 @@ export default function TasksPage() {
         ) : items.length === 0 ? (
           <div className="min-h-0 flex-1 p-5">
             <EmptyState
-              title={`No hay tareas ${taskTabLabels[tab].toLowerCase()}`}
-              description="Crea una tarea o cambia de estado para ver las demás tareas del equipo."
+              title={
+                filtering && loaded.length > 0
+                  ? 'Ninguna tarea coincide con los filtros'
+                  : `No hay tareas ${taskTabLabels[tab].toLowerCase()}`
+              }
+              description={
+                filtering && loaded.length > 0
+                  ? 'Cambia la búsqueda o limpia los filtros para ver más tareas.'
+                  : 'Crea una tarea o cambia de estado para ver las demás tareas del equipo.'
+              }
               action={
-                canWrite ? (
+                canWrite && !(filtering && loaded.length > 0) ? (
                   <Button variant="primary" onClick={() => setFormOpen(true)}>
                     <Plus className="size-4" />
                     Crear Tarea
@@ -217,12 +472,38 @@ export default function TasksPage() {
             <table className="w-full min-w-[1280px] border-collapse text-left text-sm">
               <thead className="bg-surface text-muted sticky top-0 z-10 text-[11px] tracking-wide uppercase">
                 <tr>
-                  {columns.map((column) => (
+                  {columns.map((column, index) => (
                     <th
                       key={column}
+                      aria-sort={
+                        sort?.index === index
+                          ? sort.dir === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : undefined
+                      }
                       className="bg-surface px-4 py-3 font-semibold"
                     >
-                      {column}
+                      {index === 0 ? (
+                        column
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(index)}
+                          className="hover:text-petroleo inline-flex items-center gap-1 text-left uppercase"
+                        >
+                          {column}
+                          {sort?.index === index ? (
+                            sort.dir === 'asc' ? (
+                              <ChevronUp className="size-3.5 shrink-0" />
+                            ) : (
+                              <ChevronDown className="size-3.5 shrink-0" />
+                            )
+                          ) : (
+                            <ChevronsUpDown className="size-3.5 shrink-0" />
+                          )}
+                        </button>
+                      )}
                     </th>
                   ))}
                 </tr>
@@ -302,13 +583,38 @@ export default function TasksPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 align-top">
+                        {task.cycleId && (
+                          <p className="text-tealmax text-[11px] font-semibold uppercase">
+                            {task.cycle?.numericId != null
+                              ? `Reposición - ${task.cycle.numericId}`
+                              : 'Reposición'}
+                          </p>
+                        )}
+                        {task.treatment && (
+                          <p className="text-ink text-sm font-semibold">
+                            {[
+                              task.treatment.medication?.brandName ||
+                                task.treatment.medication?.genericName ||
+                                task.treatment.medication?.activeIngredient,
+                              task.treatment.numericId,
+                            ]
+                              .filter((part) => part != null && part !== '')
+                              .join(' - ')}
+                          </p>
+                        )}
                         {task.patient ? (
                           <Link
                             to={`/pacientes/${encodeURIComponent(task.patient.id)}`}
-                            className="text-petroleo font-semibold hover:underline"
+                            className={
+                              task.treatment
+                                ? 'text-muted text-xs hover:underline'
+                                : 'text-petroleo font-semibold hover:underline'
+                            }
                             onDoubleClick={(event) => event.stopPropagation()}
                           >
-                            {task.patient.fullName}
+                            {task.patient.numericId != null
+                              ? `${task.patient.fullName} - ${task.patient.numericId}`
+                              : task.patient.fullName}
                           </Link>
                         ) : null}
                       </td>
@@ -322,24 +628,37 @@ export default function TasksPage() {
                       </td>
                       <td className="px-4 py-3 align-top">
                         <span className="border-border text-muted rounded-full border bg-slate-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">
-                          {taskTypeLabels[task.type]}
+                          {taskTypeLabel(task)}
                         </span>
                       </td>
                       <td className="px-4 py-3 align-top">
                         {task.createdBy?.name ?? 'Sistema'}
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <span
-                          className={cn(
-                            'whitespace-nowrap',
-                            overdue && 'font-semibold text-amber-800',
-                          )}
-                        >
-                          {task.dueAt ? taskDueLabel(task) : 'Sin fecha'}
-                        </span>
+                        {task.dueAt ? (
+                          <div
+                            className={cn(
+                              'font-semibold whitespace-nowrap',
+                              overdue ? 'text-red-700' : 'text-emerald-700',
+                            )}
+                          >
+                            {taskDueLabel(task)
+                              .split(', ')
+                              .map((part) => (
+                                <p key={part}>{part}</p>
+                              ))}
+                          </div>
+                        ) : (
+                          <span className="text-muted">Sin fecha</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 align-top whitespace-nowrap">
-                        {formatDateTime12h(task.createdAt)}
+                        <p>{formatDateTime12h(task.createdAt)}</p>
+                        {isTaskActive(task.status) && (
+                          <p className="text-sm font-semibold text-emerald-700 tabular-nums">
+                            {elapsedSince(task.createdAt, now).label}
+                          </p>
+                        )}
                       </td>
                     </tr>
                   )

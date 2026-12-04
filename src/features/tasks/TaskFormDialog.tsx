@@ -1,7 +1,7 @@
 import { Select } from '@/components/ui/Select'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardList, UserCheck } from 'lucide-react'
+import { ClipboardList, Plus, UserCheck } from 'lucide-react'
 import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { DateTime12Field } from '@/components/ui/DateTime12Field'
@@ -15,14 +15,12 @@ import {
   taskPriorityLabels,
   taskPriorities,
   taskReminderOptions,
-  taskTypeDefaultTitle,
-  taskTypeLabels,
-  taskTypes,
+  type TaskCustomType,
   type TaskPriority,
-  type TaskType,
 } from '@/lib/operations'
 import { useUiStore } from '@/stores/ui-store'
 import { taskControl as control, todayStartInput } from './task-form-utils'
+import { TASK_TYPES_KEY, TaskTypesDialog } from './TaskTypesDialog'
 
 type PatientList =
   paths['/api/v1/patients']['get']['responses'][200]['content']['application/json']
@@ -40,12 +38,16 @@ export function TaskFormDialog({
   treatmentOptions = [],
   cycleId,
   branchId: presetBranchId,
+  treatmentLabel,
+  patientName,
   onClose,
   onCreated,
 }: {
   patientId?: string
   treatmentId?: string
   cycleId?: string
+  treatmentLabel?: string
+  patientName?: string
   treatmentOptions?: TaskTreatmentOption[]
   branchId?: string | null
   onClose: () => void
@@ -53,7 +55,8 @@ export function TaskFormDialog({
 }) {
   const queryClient = useQueryClient()
   const activeBranchId = useUiStore((state) => state.activeBranchId)
-  const [type, setType] = useState<TaskType | ''>('')
+  const [customTypeId, setCustomTypeId] = useState('')
+  const [typesOpen, setTypesOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [dueAt, setDueAt] = useState('')
@@ -77,9 +80,16 @@ export function TaskFormDialog({
     queryFn: () => api<UserList>('/api/v1/users?limit=100'),
   })
 
+  const customTypes = useQuery({
+    queryKey: TASK_TYPES_KEY,
+    queryFn: () =>
+      api<{ data: TaskCustomType[] }>('/api/v1/tasks/custom-types'),
+  })
+
   function createBody() {
     return {
-      type: type as TaskType,
+      type: 'other' as const,
+      custom_type_id: customTypeId,
       title: title.trim(),
       ...(description.trim() ? { description: description.trim() } : {}),
       due_at: new Date(dueAt).toISOString(),
@@ -118,244 +128,266 @@ export function TaskFormDialog({
     (patient) => patient.id === patientId,
   )
 
-  function changeType(next: TaskType) {
-    const previousDefault = type ? taskTypeDefaultTitle[type] : undefined
-    setType(next)
-    if (!title.trim() || title === previousDefault) {
-      setTitle(taskTypeDefaultTitle[next])
-    }
-  }
-
   return (
-    <Dialog
-      {...createDialogHeader(true)}
-      title="Crear Tarea"
-      icon={<ClipboardList className="size-5" />}
-      compactHeader
-      bodyClassName="pt-3"
-      onClose={onClose}
-    >
-      <form
-        className="grid gap-5"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (
-            !title.trim() ||
-            !type ||
-            !priority ||
-            !dueAt.includes('T') ||
-            create.isPending
-          )
-            return
-          create.mutate()
-        }}
+    <>
+      <Dialog
+        {...(treatmentLabel
+          ? {
+              titleStyle: { color: '#000', fontSize: '0.9rem' },
+              titleAside: treatmentLabel,
+              description: patientName,
+              descriptionClassName:
+                'font-display text-lg font-semibold text-emerald-800',
+            }
+          : createDialogHeader(true))}
+        title="Crear Tarea"
+        icon={<ClipboardList className="size-5" />}
+        compactHeader
+        bodyClassName="pt-3"
+        onClose={onClose}
       >
-        <ModalSection
-          icon={<ClipboardList className="size-4" />}
-          title="Detalles de la Tarea"
+        <form
+          className="grid gap-5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (
+              !title.trim() ||
+              !customTypeId ||
+              !priority ||
+              !dueAt.includes('T') ||
+              create.isPending
+            )
+              return
+            create.mutate()
+          }}
         >
-          <TextField
-            label="Título"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            maxLength={200}
-            required
-            placeholder="Llamar para confirmar retiro"
-          />
+          <ModalSection
+            icon={<ClipboardList className="size-4" />}
+            title="Detalles de la Tarea"
+          >
+            <TextField
+              label="Título"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              maxLength={200}
+              required
+              placeholder="Llamar para confirmar retiro"
+            />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5">
-              <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
-                Tipo
-              </span>
-              <Select
-                value={type}
-                onChange={(event) => changeType(event.target.value as TaskType)}
-                className={control}
-                required
-              >
-                <option value="" disabled>
-                  Selecciona un tipo
-                </option>
-                {taskTypes.map((value) => (
-                  <option key={value} value={value}>
-                    {taskTypeLabels[value]}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid content-start gap-1.5">
+                <div className="flex h-5 items-center gap-1.5">
+                  <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
+                    Tipo
+                  </span>
+                  <Button
+                    type="button"
+                    variant="circle"
+                    aria-label="Administrar tipos de tarea"
+                    title="Administrar tipos de tarea"
+                    onClick={() => setTypesOpen(true)}
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                </div>
+                <Select
+                  aria-label="Tipo"
+                  value={customTypeId}
+                  onChange={(event) => setCustomTypeId(event.target.value)}
+                  className={control}
+                  required
+                >
+                  <option value="" disabled>
+                    Selecciona un tipo
                   </option>
-                ))}
-              </Select>
-            </label>
-            <label className="grid gap-1.5">
-              <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
-                Prioridad
-              </span>
-              <Select
-                value={priority}
-                onChange={(event) =>
-                  setPriority(event.target.value as TaskPriority)
-                }
-                className={control}
-                required
-              >
-                <option value="" disabled>
-                  Selecciona una prioridad
-                </option>
-                {taskPriorities.map((value) => (
-                  <option key={value} value={value}>
-                    {taskPriorityLabels[value]}
+                  {(customTypes.data?.data ?? []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <label className="grid gap-1.5">
+                <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
+                  Prioridad
+                </span>
+                <Select
+                  value={priority}
+                  onChange={(event) =>
+                    setPriority(event.target.value as TaskPriority)
+                  }
+                  className={control}
+                  required
+                >
+                  <option value="" disabled>
+                    Selecciona una prioridad
                   </option>
-                ))}
-              </Select>
-            </label>
-            <div className="grid content-start gap-1.5 sm:col-span-2">
-              <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
-                Vence
-              </span>
-              <DateTime12Field
-                label="Vence"
-                value={dueAt}
-                min={todayStartInput()}
-                required
-                onChange={setDueAt}
+                  {taskPriorities.map((value) => (
+                    <option key={value} value={value}>
+                      {taskPriorityLabels[value]}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <div className="grid content-start gap-1.5 sm:col-span-2">
+                <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
+                  Fecha y Hora de Vencimiento
+                </span>
+                <DateTime12Field
+                  label="Fecha y Hora de Vencimiento"
+                  value={dueAt}
+                  min={todayStartInput()}
+                  required
+                  onChange={setDueAt}
+                />
+              </div>
+              <label className="grid content-start gap-1.5 sm:col-span-2">
+                <span className="text-ink text-sm font-medium">
+                  Recordatorio
+                </span>
+                <Select
+                  value={reminderMinutesBefore}
+                  onChange={(event) =>
+                    setReminderMinutesBefore(event.target.value)
+                  }
+                  className={control}
+                >
+                  {taskReminderOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            </div>
+
+            <div className="grid gap-1.5">
+              <label
+                htmlFor="task-description"
+                className="text-ink text-sm font-medium"
+              >
+                Descripción{' '}
+                <span className="text-muted font-normal">(Opcional)</span>
+              </label>
+              <TextAreaField
+                id="task-description"
+                className="min-h-8 py-1.5 text-xs"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                maxLength={5000}
+                placeholder="Detalles para quien atienda la tarea"
               />
             </div>
-            <label className="grid content-start gap-1.5 sm:col-span-2">
-              <span className="text-ink text-sm font-medium">Recordatorio</span>
-              <Select
-                value={reminderMinutesBefore}
-                onChange={(event) =>
-                  setReminderMinutesBefore(event.target.value)
-                }
-                className={control}
-              >
-                {taskReminderOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          </div>
+          </ModalSection>
 
-          <div className="grid gap-1.5">
-            <label
-              htmlFor="task-description"
-              className="text-ink text-sm font-medium"
-            >
-              Descripción{' '}
-              <span className="text-muted font-normal">(Opcional)</span>
-            </label>
-            <TextAreaField
-              id="task-description"
-              className="min-h-8 py-1.5 text-xs"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={5000}
-              placeholder="Detalles para quien atienda la tarea"
-            />
-          </div>
-        </ModalSection>
+          <ModalSection
+            icon={<UserCheck className="size-4" />}
+            title="Asignación"
+          >
+            {!presetPatientId && (
+              <label className="grid gap-1.5">
+                <span className="text-ink text-sm font-medium">
+                  Paciente{' '}
+                  <span className="text-muted font-normal">(Opcional)</span>
+                </span>
+                <Select
+                  value={patientId}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setPatientId(next)
+                    setTreatmentId('')
+                    const patient = patients.data?.data.find(
+                      (item) => item.id === next,
+                    )
+                    if (patient?.primaryBranchId) {
+                      setBranchId(patient.primaryBranchId)
+                    }
+                  }}
+                  className={control}
+                >
+                  <option value="">Sin paciente</option>
+                  {(patients.data?.data ?? []).map((patient) => (
+                    <option key={patient.id} value={patient.id}>
+                      {patient.fullName}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
 
-        <ModalSection
-          icon={<UserCheck className="size-4" />}
-          title="Asignación"
-        >
-          {!presetPatientId && (
+            {treatmentOptions.length > 0 && (patientId || presetPatientId) && (
+              <label className="grid gap-1.5">
+                <span className="text-ink text-sm font-medium">
+                  Tratamiento{' '}
+                  <span className="text-muted font-normal">(Opcional)</span>
+                </span>
+                <Select
+                  value={treatmentId}
+                  onChange={(event) => setTreatmentId(event.target.value)}
+                  className={control}
+                >
+                  <option value="">Sin tratamiento</option>
+                  {treatmentOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+
             <label className="grid gap-1.5">
               <span className="text-ink text-sm font-medium">
-                Paciente{' '}
+                Asignar a{' '}
                 <span className="text-muted font-normal">(Opcional)</span>
               </span>
               <Select
-                value={patientId}
-                onChange={(event) => {
-                  const next = event.target.value
-                  setPatientId(next)
-                  setTreatmentId('')
-                  const patient = patients.data?.data.find(
-                    (item) => item.id === next,
-                  )
-                  if (patient?.primaryBranchId) {
-                    setBranchId(patient.primaryBranchId)
-                  }
-                }}
+                value={assignedTo}
+                onChange={(event) => setAssignedTo(event.target.value)}
                 className={control}
               >
-                <option value="">Sin paciente</option>
-                {(patients.data?.data ?? []).map((patient) => (
-                  <option key={patient.id} value={patient.id}>
-                    {patient.fullName}
+                <option value="">Sin asignar</option>
+                {(users.data?.data ?? []).map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.name} - {user.numericId}
                   </option>
                 ))}
               </Select>
             </label>
-          )}
 
-          {treatmentOptions.length > 0 && (patientId || presetPatientId) && (
-            <label className="grid gap-1.5">
-              <span className="text-ink text-sm font-medium">
-                Tratamiento{' '}
-                <span className="text-muted font-normal">(Opcional)</span>
-              </span>
-              <Select
-                value={treatmentId}
-                onChange={(event) => setTreatmentId(event.target.value)}
-                className={control}
-              >
-                <option value="">Sin tratamiento</option>
-                {treatmentOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
+            {selectedPatient?.primaryBranchId && !branchId && (
+              <p className="text-muted text-xs">
+                Se usará la sucursal principal del paciente.
+              </p>
+            )}
+          </ModalSection>
 
-          <label className="grid gap-1.5">
-            <span className="text-ink text-sm font-medium">
-              Asignar a{' '}
-              <span className="text-muted font-normal">(Opcional)</span>
-            </span>
-            <Select
-              value={assignedTo}
-              onChange={(event) => setAssignedTo(event.target.value)}
-              className={control}
-            >
-              <option value="">Sin asignar</option>
-              {(users.data?.data ?? []).map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.name} · {user.email}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          {selectedPatient?.primaryBranchId && !branchId && (
-            <p className="text-muted text-xs">
-              Se usará la sucursal principal del paciente.
+          {create.isError && (
+            <p role="alert" className="text-sm text-red-700">
+              No pudimos crear la tarea. {create.error.message}
             </p>
           )}
-        </ModalSection>
 
-        {create.isError && (
-          <p role="alert" className="text-sm text-red-700">
-            No pudimos crear la tarea. {create.error.message}
-          </p>
-        )}
-
-        <FormActions>
-          <Button type="button" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={create.isPending}
-          >
-            {create.isPending ? 'Creando…' : 'Crear Tarea'}
-          </Button>
-        </FormActions>
-      </form>
-    </Dialog>
+          <FormActions>
+            <Button type="button" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" disabled={create.isPending}>
+              {create.isPending ? 'Creando…' : 'Crear Tarea'}
+            </Button>
+          </FormActions>
+        </form>
+      </Dialog>
+      {typesOpen && (
+        <TaskTypesDialog
+          types={customTypes.data?.data ?? []}
+          onCreated={setCustomTypeId}
+          onDeleted={(id) => {
+            if (customTypeId === id) setCustomTypeId('')
+          }}
+          onClose={() => setTypesOpen(false)}
+        />
+      )}
+    </>
   )
 }

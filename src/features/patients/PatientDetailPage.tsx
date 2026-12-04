@@ -79,7 +79,7 @@ import {
 } from '@/lib/treatments'
 import {
   taskDueLabel,
-  taskTypeLabels,
+  taskTypeLabel,
   type NoticeTarget,
   type Task,
   type TaskList,
@@ -736,7 +736,7 @@ export default function PatientDetailPage() {
       headers: ['Tarea', 'Tipo', 'Vencimiento'],
       rows: openTasks.map((task) => [
         task.title,
-        taskTypeLabels[task.type],
+        taskTypeLabel(task),
         taskDueLabel(task),
       ]),
     },
@@ -1186,7 +1186,7 @@ export default function PatientDetailPage() {
                         {task.title}
                       </p>
                       <p className="text-muted mt-0.5 text-xs">
-                        {taskTypeLabels[task.type]} · {taskDueLabel(task)}
+                        {taskTypeLabel(task)} · {taskDueLabel(task)}
                       </p>
                       {canWriteTasks && (
                         <div className="mt-2 flex flex-wrap gap-1">
