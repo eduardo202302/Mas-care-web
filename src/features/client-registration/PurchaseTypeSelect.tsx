@@ -19,16 +19,16 @@ const options: {
     icon: <ShoppingCart className="size-6 text-emerald-600" />,
   },
   {
-    value: 'external',
-    label: 'Compra externa',
-    hint: 'Compra en otra farmacia',
-    icon: <Store className="size-6 text-sky-600" />,
-  },
-  {
     value: 'previous',
     label: 'Compra anterior',
     hint: 'Ya había comprado en nuestra farmacia',
     icon: <History className="size-6 text-orange-500" />,
+  },
+  {
+    value: 'external',
+    label: 'Compra externa',
+    hint: 'Compra en otra farmacia',
+    icon: <Store className="size-6 text-sky-600" />,
   },
 ]
 

@@ -12,12 +12,14 @@ import {
   Link as LinkIcon,
   MapPin,
   RefreshCw,
+  Settings,
   Trash2,
   Upload,
 } from 'lucide-react'
 import { AddressMapPicker } from '@/components/AddressMapPicker'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
+import { InfoHint } from '@/components/ui/MoreBubble'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { useStatusDraftChanged } from '@/components/ui/StatusDraft'
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
@@ -48,11 +50,16 @@ type Props = {
   submitting?: boolean
 }
 
-type CompanyTab = 'datos' | 'horario'
+type CompanyTab = 'datos' | 'horario' | 'configuracion'
 
 const tabs: TabItem<CompanyTab>[] = [
   { value: 'datos', label: 'Datos', icon: <Building2 className="size-4" /> },
   { value: 'horario', label: 'Horario', icon: <Clock className="size-4" /> },
+  {
+    value: 'configuracion',
+    label: 'Configuración',
+    icon: <Settings className="size-4" />,
+  },
 ]
 
 const fieldClass =
@@ -124,11 +131,13 @@ export function CompanyForm({
       description: '',
       linkedinUrl: '',
       googleMapsApiKey: '',
+      appliesCedula: true,
       businessHours: emptySchedule(),
     },
   })
   const [activeTab, setActiveTab] = useState<CompanyTab>('datos')
   const businessHours = watch('businessHours')
+  const appliesCedula = watch('appliesCedula')
 
   const logoInput = useRef<HTMLInputElement>(null)
   const [logoError, setLogoError] = useState<string | null>(null)
@@ -598,6 +607,50 @@ export function CompanyForm({
               })
             }
           />
+        </ModalSection>
+      )}
+
+      {activeTab === 'configuracion' && (
+        <ModalSection
+          icon={<Settings className="size-4" />}
+          title="Configuración de Pacientes"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <p
+                id="applies-cedula-label"
+                className="text-ink text-sm font-medium"
+              >
+                Aplica cédula
+              </p>
+              <InfoHint
+                text={
+                  'Activado: a los pacientes de 18 años o más se les pide la cédula o el pasaporte.\n' +
+                  'Desactivado: la cédula no es obligatoria.'
+                }
+              />
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={appliesCedula}
+              aria-labelledby="applies-cedula-label"
+              onClick={() =>
+                setValue('appliesCedula', !appliesCedula, {
+                  shouldDirty: true,
+                })
+              }
+              className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                appliesCedula ? 'bg-emerald-600' : 'bg-red-500'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${
+                  appliesCedula ? 'translate-x-5' : ''
+                }`}
+              />
+            </button>
+          </div>
         </ModalSection>
       )}
 

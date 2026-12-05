@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Building2, Check, ChevronDown, Store } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { useMe } from '@/lib/permissions'
+import { compareValues } from '@/lib/table-sort'
 import { useUiStore } from '@/stores/ui-store'
 
 const ALL = 'all'
@@ -41,7 +42,9 @@ export function BranchFilter({ className }: { className?: string }) {
 
   const options = [
     ...(canSeeAll ? [{ id: ALL, name: 'Todas las sucursales' }] : []),
-    ...branches.map(({ id, name }) => ({ id, name })),
+    ...branches
+      .map(({ id, name }) => ({ id, name }))
+      .sort((a, b) => compareValues(a.name, b.name)),
   ]
 
   return (

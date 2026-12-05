@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
+import { StageBadge, renderStageOption } from '@/components/StageBadge'
 import { useOriginState } from '@/lib/navigation-origin'
 import { Search } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
@@ -128,6 +129,7 @@ export function CycleHistoryTable() {
             setParams({ h_stage: event.target.value || null, h_page: null })
           }
           aria-label="Estado"
+          renderOption={renderStageOption}
           className={cn(fieldClass, 'w-48')}
         >
           <option value="">Todos los estados</option>
@@ -179,7 +181,7 @@ export function CycleHistoryTable() {
                   'Responsable',
                   'Paciente',
                   'Medicamento',
-                  'Fecha de Venta',
+                  'Fecha Prox. Venta',
                   'Cantidad',
                   'Estado',
                   'Fecha de Entrega',
@@ -225,7 +227,14 @@ export function CycleHistoryTable() {
                     {Number(item.expected_quantity)}
                   </td>
                   <td className="px-4 py-3">
-                    {item.stage_name?.replace('Cliente', 'Paciente') ?? '—'}
+                    {item.stage_name ? (
+                      <StageBadge
+                        name={item.stage_name}
+                        label={item.stage_name.replace('Cliente', 'Paciente')}
+                      />
+                    ) : (
+                      '—'
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {item.closed_at ? formatDateTime12h(item.closed_at) : '—'}

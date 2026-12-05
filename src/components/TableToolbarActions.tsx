@@ -30,6 +30,7 @@ export function TableToolbarActions({
   branchScoped = false,
   exportEntity,
   exportFilters,
+  compact = false,
 }: {
   title: string
   headers: string[]
@@ -38,6 +39,8 @@ export function TableToolbarActions({
   branchScoped?: boolean
   exportEntity?: ExportEntity
   exportFilters?: ExportFilters
+  /** Solo iconos (imprimir en verde, descargar en blanco), para barras angostas. */
+  compact?: boolean
 }) {
   const canExport = useCan('export:csv')
   const activeOrganization = authClient.useActiveOrganization()
@@ -59,10 +62,21 @@ export function TableToolbarActions({
   const user = authClient.useSession().data?.user
 
   return (
-    <div className="ml-auto flex flex-wrap items-center gap-2">
+    <div
+      className={
+        compact
+          ? 'flex items-center gap-1'
+          : 'ml-auto flex flex-wrap items-center gap-2'
+      }
+    >
       <Button
         type="button"
-        className="bg-white hover:bg-[#c3e9cf]"
+        className={
+          compact
+            ? 'size-9 bg-white px-0 hover:bg-[#c3e9cf]'
+            : 'bg-white hover:bg-[#c3e9cf]'
+        }
+        title={compact ? `Imprimir ${title}` : undefined}
         disabled={!rows.length}
         aria-label={`Imprimir ${title}`}
         onClick={() =>
@@ -77,7 +91,7 @@ export function TableToolbarActions({
         }
       >
         <Printer className="size-4" />
-        Imprimir
+        {!compact && 'Imprimir'}
       </Button>
       {exportEntity ? (
         <ExportButton
@@ -85,12 +99,19 @@ export function TableToolbarActions({
           filters={exportFilters}
           defaultFormat="xlsx"
           label="Exportar a Excel"
+          iconOnly={compact}
         />
       ) : (
         canExport && (
           <Button
             type="button"
-            className="bg-white hover:bg-[#c3e9cf]"
+            className={
+              compact
+                ? 'size-9 bg-white px-0 hover:bg-[#c3e9cf]'
+                : 'bg-white hover:bg-[#c3e9cf]'
+            }
+            title={compact ? 'Exportar a Excel' : undefined}
+            aria-label={compact ? 'Exportar a Excel' : undefined}
             disabled={!rows.length}
             onClick={() =>
               downloadTableXlsx({
@@ -104,7 +125,7 @@ export function TableToolbarActions({
             }
           >
             <Download className="size-4" />
-            Exportar a Excel
+            {!compact && 'Exportar a Excel'}
           </Button>
         )
       )}

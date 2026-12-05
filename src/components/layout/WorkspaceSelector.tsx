@@ -7,6 +7,7 @@ import { useUiStore } from '@/stores/ui-store'
 import { authClient } from '@/lib/auth-client'
 import { useMe } from '@/lib/permissions'
 import { cn } from '@/lib/cn'
+import { compareValues } from '@/lib/table-sort'
 
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -202,7 +203,8 @@ export function WorkspaceSelector({
   const term = normalize(search.trim())
   const matches = (option: Option) =>
     !term || normalize(option.label).includes(term)
-  const organizationOptions: Option[] = organizations
+  const organizationOptions: Option[] = [...organizations]
+    .sort((a, b) => compareValues(a.name, b.name))
     .map((organization) => ({
       value: `organization:${organization.id}`,
       label: organization.name,
@@ -221,7 +223,9 @@ export function WorkspaceSelector({
                 },
               ]
             : []),
-          ...branches.map((branch) => ({
+          ...[...branches]
+            .sort((a, b) => compareValues(a.name, b.name))
+            .map((branch) => ({
             value: `branch:${branch.id}`,
             label: branch.name,
             kind: 'branch' as const,

@@ -8,6 +8,9 @@ import type { CompanyFormValues } from '@/schemas/company'
 import type { components } from '@/lib/api-types'
 import { emptySchedule } from '@/schemas/schedule'
 
+// El formulario es pesado: con toda la suite en paralelo supera el límite por defecto.
+vi.setConfig({ testTimeout: 20_000 })
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -20,6 +23,7 @@ function meResponse(): components['schemas']['Me'] {
       id: 'org-1',
       name: 'Farmacia Demo',
       googleMapsApiKey: null,
+      appliesCedula: true,
     },
     allBranches: true,
     roleId: null,
@@ -118,11 +122,45 @@ describe('CompanyForm', () => {
         description: '',
         linkedinUrl: '',
         googleMapsApiKey: '',
+        appliesCedula: true,
         businessHours: {
           ...emptySchedule(),
           mon: { open: true, from: '08:00', to: '17:00' },
         },
       }),
+    )
+  })
+
+  it('en Configuración se puede desactivar «Aplica cédula» y se envía en el guardado', async () => {
+    const onSave = vi.fn(async (values: CompanyFormValues) => {
+      void values
+    })
+    renderForm(onSave)
+    const user = userEvent.setup()
+
+    await user.type(screen.getByLabelText('Nombre'), 'Farmacia Los Valles')
+    await user.type(
+      screen.getByLabelText('Correo electrónico'),
+      'contacto@farmacia.com',
+    )
+    await user.type(screen.getByLabelText('Dominio'), 'https://farmacia.com/')
+    await user.click(screen.getByRole('tab', { name: 'Horario' }))
+    await chooseOption(
+      user,
+      screen.getByLabelText('Lunes: entrada (hora)'),
+      '8',
+    )
+    await user.click(screen.getByRole('tab', { name: 'Configuración' }))
+    const aplicaCedula = screen.getByRole('switch', { name: 'Aplica cédula' })
+    expect(aplicaCedula).toHaveAttribute('aria-checked', 'true')
+    await user.click(aplicaCedula)
+    expect(aplicaCedula).toHaveAttribute('aria-checked', 'false')
+    await user.click(screen.getByRole('button', { name: 'Crear Compañía' }))
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ appliesCedula: false }),
+      ),
     )
   })
 

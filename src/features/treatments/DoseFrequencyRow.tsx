@@ -254,6 +254,7 @@ export function DoseFrequencyRow({
         <Select
           id="dose-frequency-select"
           showAll
+          keepOrder
           value={code}
           onChange={(event) =>
             onChange(

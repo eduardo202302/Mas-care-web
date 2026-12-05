@@ -27,6 +27,7 @@ import { formatExequatur } from '@/lib/exequatur'
 import { api, ApiError } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
+import { compareValues } from '@/lib/table-sort'
 import type { components, paths } from '@/lib/api-types'
 import type { DoctorFormValues } from '@/schemas/doctor'
 import { DoctorForm } from './DoctorForm'
@@ -239,16 +240,16 @@ export default function DoctorDetailPage() {
   const linkedSpecialtyIds = new Set(
     record.specialties.map((link) => link.specialty.id),
   )
-  const availableSpecialties = (specialties.data?.data ?? []).filter(
-    (specialty) => !linkedSpecialtyIds.has(specialty.id),
-  )
+  const availableSpecialties = (specialties.data?.data ?? [])
+    .filter((specialty) => !linkedSpecialtyIds.has(specialty.id))
+    .sort((a, b) => compareValues(a.name, b.name))
   const activeCenters = record.medicalCenters.filter((link) => link.isActive)
   const linkedCenterIds = new Set(
     activeCenters.map((link) => link.medicalCenterId),
   )
-  const availableCenters = (centers.data?.data ?? []).filter(
-    (center) => !linkedCenterIds.has(center.id),
-  )
+  const availableCenters = (centers.data?.data ?? [])
+    .filter((center) => !linkedCenterIds.has(center.id))
+    .sort((a, b) => compareValues(a.name, b.name))
   const patientLinks = patients.data?.data ?? []
 
   return (

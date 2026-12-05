@@ -116,14 +116,14 @@ test('crear tratamiento, pausar con motivo y ajustar cobertura', async ({
 
   await item.getByRole('button', { name: 'Ajustar cobertura' }).click()
   const adjustDialog = page.getByRole('dialog', {
-    name: 'Ajustar fin de cobertura',
+    name: 'Ajustar última dosis',
   })
-  await adjustDialog.getByLabel('Nuevo fin de cobertura').fill(localDate(45))
+  await adjustDialog.getByLabel('Nueva última dosis').fill(localDate(45))
   await adjustDialog
     .getByLabel(/Motivo/)
     .fill('Entrega extraordinaria de cobertura')
   await adjustDialog
-    .getByRole('button', { name: 'Ajustar cobertura' })
+    .getByRole('button', { name: 'Ajustar última dosis' })
     .click()
   await expect(adjustDialog).toBeHidden()
 

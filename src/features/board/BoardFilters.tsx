@@ -1,4 +1,5 @@
 import { Select } from '@/components/ui/Select'
+import { renderStageOption } from '@/components/StageBadge'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -98,7 +99,10 @@ export function BoardFilters({
   rightActions,
   columnFilters,
   onColumnFiltersChange,
+  tableLayout = false,
 }: {
+  /** Diseño de la pestaña Tabla: embudo solo con icono y «Asignados a Mí» como interruptor. */
+  tableLayout?: boolean
   filters: Filters
   onChange: (next: Filters) => void
   branchOptions: { id: string; name: string }[]
@@ -296,14 +300,53 @@ export function BoardFilters({
     <section aria-label="Filtros del tablero" className="mb-4">
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
-          wrapperClassName="min-w-[220px] flex-1"
+          wrapperClassName={
+            tableLayout
+              ? 'min-w-[220px] max-w-md flex-1'
+              : 'min-w-[220px] flex-1'
+          }
           aria-label="Buscar paciente"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Buscar paciente…"
           className={`${controlClass} pl-9`}
         />
-        {meId && (
+        {tableLayout && (
+          <Button
+            type="button"
+            variant={hasFilters ? 'primary' : 'secondary'}
+            aria-haspopup="dialog"
+            aria-expanded={panelOpen}
+            aria-label={`Filtro Avanzado${filterCount > 0 ? ` (${filterCount})` : ''}`}
+            title="Filtro Avanzado"
+            className="relative size-10 px-0"
+            onClick={openPanel}
+          >
+            <Filter className="size-4" />
+            {filterCount > 0 && (
+              <span className="bg-petroleo absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full text-[10px] font-semibold text-white">
+                {filterCount}
+              </span>
+            )}
+          </Button>
+        )}
+        {tableLayout && <span className="ml-auto" />}
+        {tableLayout && meId && (
+          <Button
+            type="button"
+            variant={mine ? 'primary' : 'secondary'}
+            aria-pressed={mine}
+            onClick={() =>
+              canViewAll &&
+              (mine
+                ? removeFilter('responsible_user_id')
+                : set('responsible_user_id', meId))
+            }
+          >
+            Asignados a Mí
+          </Button>
+        )}
+        {!tableLayout && meId && (
           <div role="tablist" aria-label="Alcance" className="flex gap-1">
             {canViewAll && (
               <button
@@ -335,18 +378,20 @@ export function BoardFilters({
             </button>
           </div>
         )}
-        <Button
-          type="button"
-          variant={hasFilters ? 'primary' : 'secondary'}
-          aria-haspopup="dialog"
-          aria-expanded={panelOpen}
-          className="h-10 gap-1.5"
-          onClick={openPanel}
-        >
-          <SlidersHorizontal className="size-3.5" />
-          Filtro Avanzado
-          {filterCount > 0 ? ` (${filterCount})` : ''}
-        </Button>
+        {!tableLayout && (
+          <Button
+            type="button"
+            variant={hasFilters ? 'primary' : 'secondary'}
+            aria-haspopup="dialog"
+            aria-expanded={panelOpen}
+            className="h-10 gap-1.5"
+            onClick={openPanel}
+          >
+            <SlidersHorizontal className="size-3.5" />
+            Filtro Avanzado
+            {filterCount > 0 ? ` (${filterCount})` : ''}
+          </Button>
+        )}
         {rightActions}
       </div>
       {filterCount > 0 && (
@@ -492,6 +537,7 @@ export function BoardFilters({
                 <ColumnField label="Estado" icon={<Flag />}>
                   <Select
                     aria-label="Estado"
+                    renderOption={renderStageOption}
                     value={columnDraft.stage || columnDraft.status}
                     onChange={(event) => {
                       const value = event.target.value

@@ -7,11 +7,13 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type SelectHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { compareValues } from '@/lib/table-sort'
 
 /** Cuántas opciones muestra la lista; el resto aparece al escribir para filtrar. */
 const MAX_VISIBLE = 7
@@ -54,7 +56,43 @@ function normalize(text: string) {
     .toLowerCase()
 }
 
-function readOptions(select: HTMLSelectElement): Option[] {
+const withoutStar = (label: string) =>
+  label.startsWith('★ ') ? label.slice(2) : label
+
+/** Orden alfabético; "Todos"/"Sin…" (valor vacío o `all`) y, con `starFirst`, las ★ quedan arriba; los grupos conservan su orden. */
+function sortOptions(options: Option[], starFirst: boolean): Option[] {
+  const groupOrder = new Map<string, number>()
+  for (const option of options) {
+    const key = option.group ?? ''
+    if (!groupOrder.has(key)) groupOrder.set(key, groupOrder.size)
+  }
+  const rank = (option: Option) =>
+    option.value === '' || option.value === 'all'
+      ? 0
+      : starFirst && option.label.startsWith('★ ')
+        ? 1
+        : 2
+  return [...options].sort(
+    (a, b) =>
+      groupOrder.get(a.group ?? '')! - groupOrder.get(b.group ?? '')! ||
+      rank(a) - rank(b) ||
+      compareValues(
+        starFirst ? a.label : withoutStar(a.label),
+        starFirst ? b.label : withoutStar(b.label),
+      ),
+  )
+}
+
+function readOptions(
+  select: HTMLSelectElement,
+  keepOrder: boolean,
+  starFirst: boolean,
+): Option[] {
+  const options = readNativeOptions(select)
+  return keepOrder ? options : sortOptions(options, starFirst)
+}
+
+function readNativeOptions(select: HTMLSelectElement): Option[] {
   return Array.from(select.options)
     .filter((option) => !option.hidden)
     .map((option) => {
@@ -81,6 +119,12 @@ type Props = SelectHTMLAttributes<HTMLSelectElement> & {
   hideArrow?: boolean
   /** Muestra una "x" para limpiar la selección cuando hay un valor elegido. */
   clearable?: boolean
+  /** Conserva el orden de las opciones (horas, minutos, frecuencias…) en vez de ordenarlas alfabéticamente. */
+  keepOrder?: boolean
+  /** Las opciones marcadas con ★ suben al principio; con `false` siguen el orden alfabético. */
+  starFirst?: boolean
+  /** Dibuja cada opción de la lista a su manera (p. ej. con un icono); el campo cerrado sigue mostrando el texto. */
+  renderOption?: (option: { value: string; label: string }) => ReactNode
 }
 
 /**
@@ -103,6 +147,9 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
     showAll = false,
     hideArrow = false,
     clearable = false,
+    keepOrder = false,
+    starFirst = true,
+    renderOption,
     children,
     ...nativeProps
   },
@@ -172,7 +219,9 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
   }, [])
 
   const options =
-    open && nativeRef.current ? readOptions(nativeRef.current) : []
+    open && nativeRef.current
+      ? readOptions(nativeRef.current, keepOrder, starFirst)
+      : []
   const term = normalize(query.trim())
   const filtered = term
     ? options.filter((option) => normalize(option.label).includes(term))
@@ -222,7 +271,7 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
     if (disabled || open) return
     const native = nativeRef.current
     if (native) {
-      const index = readOptions(native)
+      const index = readOptions(native, keepOrder, starFirst)
         .slice(0, showAll ? undefined : MAX_VISIBLE)
         .findIndex((option) => option.value === native.value)
       setActive(Math.max(index, 0))
@@ -433,7 +482,9 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
                     )}
                   >
                     <span className="min-w-0 break-words">
-                      {option.label.startsWith('★ ') ? (
+                      {renderOption && option.value !== '' ? (
+                        renderOption(option)
+                      ) : option.label.startsWith('★ ') ? (
                         <>
                           <span className="text-emerald-600">★</span>
                           {option.label.slice(1)}

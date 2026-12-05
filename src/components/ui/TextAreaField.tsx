@@ -69,10 +69,11 @@ export const TextAreaField = forwardRef<HTMLTextAreaElement, Props>(
       element.focus()
     }
 
-    // Ajusta el alto inicial cuando el campo arranca con contenido ya guardado.
+    // Ajusta el alto en cada pintado: cubre el contenido inicial y los valores que
+    // el formulario cambia por código (mapa, setValue), que no disparan `onChange`.
     useEffect(() => {
       resize()
-    }, [resize])
+    })
 
     return (
       <div className="grid gap-1.5">

@@ -20,6 +20,40 @@ const PAGE_SIZE = 10
 const authorName = (activity: object) =>
   (activity as { author?: { name?: string } | null }).author?.name
 
+/** Línea de tiempo de una lista de actividades ya cargada. */
+export function ActivityTimeline({ rows }: { rows: ActivityList['data'] }) {
+  return (
+    <ol className="border-border relative ml-2 grid gap-5 border-l pl-5">
+      {rows.map((activity) => {
+        const detail = activityDetail(activity)
+        return (
+          <li key={activity.id} className="relative">
+            <span className="bg-tealmax absolute top-1 -left-[26px] size-2.5 rounded-full ring-4 ring-white" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-petroleo text-sm font-semibold">
+                {activityTitleFor(activity)}
+              </p>
+              <time className="text-muted text-xs">
+                {formatDateTime12h(activity.occurredAt)}
+              </time>
+            </div>
+            {detail && (
+              <p className="text-ink mt-1 text-sm leading-6 whitespace-pre-wrap">
+                {detail}
+              </p>
+            )}
+            {authorName(activity) && (
+              <p className="text-muted mt-1 text-[11px]">
+                Registrado por {authorName(activity)}
+              </p>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 /**
  * Línea de tiempo del historial con paginación de 10 eventos. Se usa igual en
  * la ficha del paciente (todo su historial) y en la del tratamiento (filtrado
@@ -28,24 +62,31 @@ const authorName = (activity: object) =>
 export function ActivityHistory({
   patientId,
   treatmentId,
+  type,
   emptyTitle,
   emptyDescription,
 }: {
   patientId: string
   /** Filtra el historial a un tratamiento concreto. */
   treatmentId?: string
+  /** Solo las actividades de este tipo (todas las notas, todos los correos…). */
+  type?: 'note' | 'call' | 'email' | 'meeting'
   emptyTitle: string
   emptyDescription: string
 }) {
   const [page, setPage] = useState(1)
 
   const activities = useInfiniteQuery({
-    queryKey: treatmentId
-      ? ['patients', patientId, 'activities', { treatmentId, rows: PAGE_SIZE }]
-      : ['patients', patientId, 'activities', { rows: PAGE_SIZE }],
+    queryKey: [
+      'patients',
+      patientId,
+      'activities',
+      { treatmentId, type, rows: PAGE_SIZE },
+    ],
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE) })
       if (treatmentId) params.set('treatment_id', treatmentId)
+      if (type) params.set('type', type)
       if (pageParam) params.set('cursor', pageParam)
       return api<ActivityList>(
         `/api/v1/patients/${encodeURIComponent(patientId)}/activities?${params.toString()}`,
@@ -96,34 +137,7 @@ export function ActivityHistory({
 
   return (
     <div>
-      <ol className="border-border relative ml-2 grid gap-5 border-l pl-5">
-        {rows.map((activity) => {
-          const detail = activityDetail(activity)
-          return (
-            <li key={activity.id} className="relative">
-              <span className="bg-tealmax absolute top-1 -left-[26px] size-2.5 rounded-full ring-4 ring-white" />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-petroleo text-sm font-semibold">
-                  {activityTitleFor(activity)}
-                </p>
-                <time className="text-muted text-xs">
-                  {formatDateTime12h(activity.occurredAt)}
-                </time>
-              </div>
-              {detail && (
-                <p className="text-ink mt-1 text-sm leading-6 whitespace-pre-wrap">
-                  {detail}
-                </p>
-              )}
-              {authorName(activity) && (
-                <p className="text-muted mt-1 text-[11px]">
-                  Registrado por {authorName(activity)}
-                </p>
-              )}
-            </li>
-          )
-        })}
-      </ol>
+      <ActivityTimeline rows={rows} />
       {showPager && (
         <div className="border-border mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <span className="text-muted text-sm">

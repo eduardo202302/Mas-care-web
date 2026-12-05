@@ -70,7 +70,9 @@ import { InfoHint } from '@/components/ui/MoreBubble'
 import { MedicationQuickCreateDialog } from '@/features/medications/MedicationQuickCreateDialog'
 import { NewDoctorButton } from '@/features/doctors/NewDoctorButton'
 import { foldText } from '@/lib/text'
+import { compareValues } from '@/lib/table-sort'
 import { cn } from '@/lib/cn'
+import { TreatmentConsentBadge } from '@/features/patients/consentStatus'
 
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -470,8 +472,11 @@ export function TreatmentForm({
   }, [medicationId, chosenUnitsPerPackage])
   const filteredMedications = useMemo(() => {
     const term = foldText(search.trim())
-    if (!term) return medications.slice(0, 8)
-    return medications
+    const sorted = [...medications].sort((a, b) =>
+      compareValues(medicationName(a), medicationName(b)),
+    )
+    if (!term) return sorted.slice(0, 8)
+    return sorted
       .filter((medication) =>
         [
           medication.brandName,
@@ -764,6 +769,14 @@ export function TreatmentForm({
         icon={<Pill className="size-4" />}
         title="Medicamento"
         defaultCollapsed={false}
+        headerEnd={
+          treatment ? (
+            <TreatmentConsentBadge
+              patientId={linkedPatientId}
+              treatmentId={treatment.id}
+            />
+          ) : undefined
+        }
         action={
           canCreateMedication && (
             <Button

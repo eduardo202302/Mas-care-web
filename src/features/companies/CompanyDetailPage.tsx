@@ -658,6 +658,7 @@ export default function CompanyDetailPage() {
                 description: record.description ?? '',
                 linkedinUrl: record.linkedinUrl ?? '',
                 googleMapsApiKey: record.googleMapsApiKey ?? '',
+                appliesCedula: record.appliesCedula ?? true,
                 businessHours: parseSchedule(
                   (record as { businessHours?: unknown }).businessHours,
                 ),

@@ -47,11 +47,11 @@ const copy: Record<
     submit: 'Finalizar Tratamiento',
   },
   adjust: {
-    section: 'Nueva Cobertura',
-    title: 'Ajustar Fin de Cobertura',
+    section: 'Nueva Última Dosis',
+    title: 'Ajustar Última Dosis',
     description:
-      'Define la nueva fecha de cobertura y el motivo del ajuste. Ambos quedarán registrados.',
-    submit: 'Ajustar Cobertura',
+      'Define la nueva fecha de última dosis y el motivo del ajuste. Ambos quedarán registrados.',
+    submit: 'Ajustar Última Dosis',
   },
   renew: {
     section: 'Nueva Receta',
@@ -93,7 +93,7 @@ export function TreatmentActionDialog({
       return
     }
     if (action === 'adjust' && !newEndOn) {
-      setError('Indica la nueva fecha de fin de cobertura.')
+      setError('Indica la nueva fecha de última dosis.')
       return
     }
     if (action === 'renew' && !newExpiry) {
@@ -154,7 +154,7 @@ export function TreatmentActionDialog({
         >
           {action === 'adjust' && (
             <TextField
-              label="Nuevo fin de cobertura"
+              label="Nueva última dosis"
               type="date"
               required
               value={newEndOn}

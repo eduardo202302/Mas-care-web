@@ -95,7 +95,7 @@ export default function DashboardPage() {
   return (
     <div className="animate-in">
       <PageHeader
-        title="Panel Del Día"
+        title="Panel del Día"
         subtitle="Prioriza los avisos, entregas y recetas que necesitan atención hoy."
         meta={today}
         actions={

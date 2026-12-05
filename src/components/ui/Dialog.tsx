@@ -411,7 +411,7 @@ export function Dialog({
         </section>
         {confirmingExit && (
           <ConfirmDialog
-            title="Salir Del Formulario"
+            title="Salir del Formulario"
             description="¿Está seguro de que desea salir del formulario? Tiene cambios pendientes por guardar que se perderán si continúa."
             confirmLabel="Salir"
             confirmPrimary

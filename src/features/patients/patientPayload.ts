@@ -1,24 +1,70 @@
 import type { components, paths } from '@/lib/api-types'
-import type { PatientFormValues } from '@/schemas/patient'
+import type { PatientAddressValues, PatientFormValues } from '@/schemas/patient'
 
 export type PatientCreateResult =
   paths['/api/v1/patients']['post']['responses'][201]['content']['application/json']
 
-/** Separa los campos de dirección del formulario del resto y arma `addressDetails`. */
-export function splitPatientAddress(values: PatientFormValues) {
-  const { address, state, city, sector, zone, latitude, longitude, ...rest } =
-    values
+type AddressFields = Partial<PatientAddressValues>
+
+/** Arma el objeto de dirección que viaja a la API a partir de los campos del formulario. */
+export function toAddressDetails({
+  address,
+  state,
+  city,
+  sector,
+  zone,
+  latitude,
+  longitude,
+}: AddressFields) {
   return {
-    rest: { ...rest, preferredChannel: rest.preferredChannel || null },
-    addressDetails: {
-      ...(address ? { address } : {}),
-      ...(state ? { region: state } : {}),
-      ...(city ? { city } : {}),
-      ...(sector ? { sector } : {}),
-      ...(zone ? { zone } : {}),
-      ...(latitude ? { latitude: Number(latitude) } : {}),
-      ...(longitude ? { longitude: Number(longitude) } : {}),
+    ...(address ? { address } : {}),
+    ...(state ? { region: state } : {}),
+    ...(city ? { city } : {}),
+    ...(sector ? { sector } : {}),
+    ...(zone ? { zone } : {}),
+    ...(latitude ? { latitude: Number(latitude) } : {}),
+    ...(longitude ? { longitude: Number(longitude) } : {}),
+  }
+}
+
+/** ¿La dirección tiene algún dato? Las vacías no se guardan como adicionales. */
+export const hasAddressData = (value: AddressFields) =>
+  Object.values(value).some((item) => Boolean(item?.trim()))
+
+/**
+ * Separa los campos de dirección del formulario del resto: los campos planos son la
+ * dirección principal (`addressDetails`) y `rest` ya trae `additionalAddresses` con
+ * la forma de la API.
+ */
+export function splitPatientAddress(values: PatientFormValues) {
+  const {
+    address,
+    state,
+    city,
+    sector,
+    zone,
+    latitude,
+    longitude,
+    additionalAddresses,
+    ...rest
+  } = values
+  return {
+    rest: {
+      ...rest,
+      preferredChannel: rest.preferredChannel || null,
+      additionalAddresses: (additionalAddresses ?? [])
+        .filter(hasAddressData)
+        .map(toAddressDetails),
     },
+    addressDetails: toAddressDetails({
+      address,
+      state,
+      city,
+      sector,
+      zone,
+      latitude,
+      longitude,
+    }),
   }
 }
 

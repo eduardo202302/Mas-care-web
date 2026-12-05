@@ -10,6 +10,12 @@ import {
   UserRoundCheck,
 } from 'lucide-react'
 import { Select } from '@/components/ui/Select'
+import {
+  StageBadge,
+  StageIcon,
+  renderStageOption,
+  stageTone,
+} from '@/components/StageBadge'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { FormActions } from '@/components/ui/FormActions'
@@ -21,6 +27,7 @@ import { TextField } from '@/components/ui/TextField'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { useToast } from '@/components/ui/Toast'
 import { ApiError, api } from '@/lib/http'
+import { cn } from '@/lib/cn'
 import { useCan } from '@/lib/permissions'
 import { isOpenCycle, type BoardCard } from '@/lib/board'
 import {
@@ -270,11 +277,13 @@ export function NoticeDialog({
           <Select
             value={values.channel ?? ''}
             onChange={(event) => setValue('channel', event.target.value)}
+            starFirst={false}
             className={selectClass}
           >
             <option value="">Selecciona el canal</option>
             {FOLLOW_UP_CHANNELS.map((option) => (
               <option key={option.value} value={option.value}>
+                {option.value === target.preferredChannel ? '★ ' : ''}
                 {option.label}
               </option>
             ))}
@@ -412,7 +421,7 @@ export function NoticeDialog({
       titleAsideClassName="text-emerald-800"
       description={
         treatment.data
-          ? `${target.medicationName} - ${treatment.data.numericId}`
+          ? `${target.medicationName} - Trat. ${treatment.data.numericId}`
           : target.medicationName
       }
       descriptionClassName="font-display text-lg font-semibold text-emerald-800"
@@ -459,7 +468,7 @@ export function NoticeDialog({
           treatmentId={target.treatmentId}
           treatmentLabel={
             treatment.data
-              ? `${target.medicationName} - ${treatment.data.numericId}`
+              ? `${target.medicationName} - Trat. ${treatment.data.numericId}`
               : target.medicationName
           }
           patientName={target.patientName}
@@ -470,7 +479,7 @@ export function NoticeDialog({
         <form noValidate onSubmit={submit} className="grid gap-4">
           <ModalSection
             icon={<ListChecks className="size-4" />}
-            title="Estado Del Tratamiento"
+            title="Estado del Tratamiento"
             defaultCollapsed={false}
           >
             {followUp.isLoading || cycles.isLoading ? (
@@ -491,42 +500,65 @@ export function NoticeDialog({
                     <span className="text-ink text-sm font-medium">
                       Estado Actual
                     </span>
-                    <span className="bg-tealmax/10 text-ink inline-flex h-10 w-fit items-center rounded-lg px-3 text-sm font-semibold">
-                      {FOLLOW_UP_LABELS[data.current_state]}
-                    </span>
+                    <StageBadge
+                      name={FOLLOW_UP_LABELS[data.current_state]}
+                      className="h-10 w-fit rounded-lg px-3 text-sm"
+                    />
                   </div>
                   <label className="grid content-start gap-1.5">
                     <span className="text-ink text-sm font-medium">
                       Nuevo Estado
                     </span>
-                    <Select
-                      value={chosen}
-                      disabled={allowed.length === 0 || save.isPending}
-                      onChange={(event) => {
-                        const next = event.target.value as FollowUpState | ''
-                        setToState(next)
-                        if (next)
-                          setValues((current) => ({
-                            ...current,
-                            ...followUpDefaults(
-                              next,
-                              new Date(),
-                              data?.pickup_hours,
-                            ),
-                          }))
-                        setShowErrors(false)
-                      }}
-                      className={selectClass}
-                    >
-                      <option value="">
-                        {allowed.length ? 'Selecciona un estado…' : '—'}
-                      </option>
-                      {allowed.map((state) => (
-                        <option key={state} value={state}>
-                          {FOLLOW_UP_LABELS[state]}
+                    <span className="relative block">
+                      {chosen && (
+                        <StageIcon
+                          name={FOLLOW_UP_LABELS[chosen]}
+                          className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2"
+                        />
+                      )}
+                      <Select
+                        value={chosen}
+                        renderOption={renderStageOption}
+                        style={
+                          chosen
+                            ? {
+                                backgroundColor: stageTone(
+                                  FOLLOW_UP_LABELS[chosen],
+                                ).bg,
+                                color: stageTone(FOLLOW_UP_LABELS[chosen]).fg,
+                              }
+                            : undefined
+                        }
+                        disabled={allowed.length === 0 || save.isPending}
+                        onChange={(event) => {
+                          const next = event.target.value as FollowUpState | ''
+                          setToState(next)
+                          if (next)
+                            setValues((current) => ({
+                              ...current,
+                              ...followUpDefaults(
+                                next,
+                                new Date(),
+                                data?.pickup_hours,
+                              ),
+                            }))
+                          setShowErrors(false)
+                        }}
+                        className={cn(
+                          selectClass,
+                          chosen && 'pl-9 font-semibold',
+                        )}
+                      >
+                        <option value="">
+                          {allowed.length ? 'Selecciona un estado…' : '—'}
                         </option>
-                      ))}
-                    </Select>
+                        {allowed.map((state) => (
+                          <option key={state} value={state}>
+                            {FOLLOW_UP_LABELS[state]}
+                          </option>
+                        ))}
+                      </Select>
+                    </span>
                   </label>
                 </div>
                 {notAllowed && initialState && !data.closed && (
@@ -562,7 +594,7 @@ export function NoticeDialog({
           {data && (
             <ModalSection
               icon={<History className="size-4" />}
-              title="Historial De Estados"
+              title="Historial de Estados"
               defaultCollapsed={false}
             >
               <ol className="grid gap-3">
@@ -574,7 +606,7 @@ export function NoticeDialog({
                       className="border-border grid gap-0.5 border-l-2 pl-3 text-sm"
                     >
                       <p className="text-ink font-medium">
-                        {FOLLOW_UP_LABELS[event.to_state]}
+                        <StageBadge name={FOLLOW_UP_LABELS[event.to_state]} />
                         <span className="text-muted ml-2 text-xs font-normal">
                           {formatDateTime12h(event.occurred_at)}
                           {event.user?.name ? ` · ${event.user.name}` : ''}

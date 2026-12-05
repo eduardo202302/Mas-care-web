@@ -6,6 +6,7 @@ import { ModalSection } from '@/components/ui/ModalSection'
 import { cn } from '@/lib/cn'
 import { api } from '@/lib/http'
 import { foldText } from '@/lib/text'
+import { compareValues } from '@/lib/table-sort'
 
 type BranchUser = {
   id: string
@@ -55,9 +56,11 @@ export function ResponsiblePicker({
   )
   const selected = inBranch.find((user) => user.id === value)
   const term = foldText(search.trim())
-  const items = term
-    ? inBranch.filter((user) => foldText(user.name).includes(term))
-    : inBranch
+  const items = (
+    term
+      ? inBranch.filter((user) => foldText(user.name).includes(term))
+      : [...inBranch]
+  ).sort((a, b) => compareValues(a.name, b.name))
 
   const suggestionKey = suggestedUserIds.join('|')
   useEffect(() => {

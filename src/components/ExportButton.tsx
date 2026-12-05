@@ -26,11 +26,14 @@ export function ExportButton({
   filters = {},
   defaultFormat = 'csv',
   label = 'Exportar',
+  iconOnly = false,
 }: {
   entity: ExportEntity
   filters?: ExportFilters
   defaultFormat?: Format
   label?: string
+  /** Solo el icono de descarga; el texto queda como nombre accesible. */
+  iconOnly?: boolean
 }) {
   const canExport = useCan('export:csv')
   const [open, setOpen] = useState(false)
@@ -98,11 +101,17 @@ export function ExportButton({
     <>
       <Button
         type="button"
-        className="bg-white hover:bg-[#c3e9cf]"
+        className={
+          iconOnly
+            ? 'size-9 bg-white px-0 hover:bg-[#c3e9cf]'
+            : 'bg-white hover:bg-[#c3e9cf]'
+        }
+        aria-label={iconOnly ? label : undefined}
+        title={iconOnly ? label : undefined}
         onClick={() => setOpen(true)}
       >
         <Download className="size-4" />
-        {label}
+        {!iconOnly && label}
       </Button>
       {open && (
         <Dialog

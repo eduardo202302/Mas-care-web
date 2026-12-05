@@ -168,7 +168,11 @@ describe('CycleTable', () => {
   it('hides the checkboxes and the batch bar without batch permissions', async () => {
     const calls = setup(['treatments:read'], false)
     await screen.findByText('Paciente a')
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(
+      screen
+        .queryAllByRole('checkbox')
+        .filter((box) => box.closest('label')?.textContent !== 'Múltiple'),
+    ).toHaveLength(0)
     expect(
       screen.queryByRole('toolbar', { name: 'Acciones por lote' }),
     ).not.toBeInTheDocument()

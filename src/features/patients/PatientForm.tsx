@@ -20,6 +20,8 @@ import {
   UserRound,
 } from 'lucide-react'
 import { AddressMapPicker } from '@/components/AddressMapPicker'
+import { PatientAddresses } from './PatientAddresses'
+import { hasAddressData } from './patientPayload'
 import { cn } from '@/lib/cn'
 import { CustomFields } from '@/components/CustomFields'
 import {
@@ -34,17 +36,18 @@ import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
 import { ApiError, api } from '@/lib/http'
-import { useCan } from '@/lib/permissions'
+import { useCan, useMe } from '@/lib/permissions'
 import type { components } from '@/lib/api-types'
 import { DOCUMENT_INPUT_MAX_LENGTH, maskDocumentInput } from '@/lib/document'
 import { PHONE_INPUT_MAX_LENGTH, maskPhoneInput } from '@/lib/phone'
 import {
-  patientCreateSchema,
-  patientEditSchema,
+  patientCreateSchemaFor,
+  patientEditSchemaFor,
   formatAgeLabel,
   isAdultBirthDate,
   patientSchema,
   todayISO,
+  type PatientAddressValues,
   type PatientFormValues,
 } from '@/schemas/patient'
 import { registerPurchase } from '@/features/client-registration/usePurchaseRegistration'
@@ -61,7 +64,11 @@ import {
   type PendingDoctor,
   type PendingTreatment,
 } from './PendingRelationPanels'
-import { RelationHeaderActions, RelationTabHeader } from './RelationParts'
+import {
+  PrincipalBadge,
+  RelationHeaderActions,
+  RelationTabHeader,
+} from './RelationParts'
 
 function addressText(
   details: components['schemas']['Patient']['addressDetails'],
@@ -207,6 +214,8 @@ export function PatientForm({
       ),
     enabled: Boolean(patientId),
   })
+  // «Aplica cédula» de la compañía: sin él, la cédula nunca es obligatoria.
+  const appliesCedula = useMe().data?.organization?.appliesCedula ?? true
   const linkedDoctors = useQuery({
     queryKey: ['patients', patientId, 'doctors'],
     queryFn: () =>
@@ -227,8 +236,8 @@ export function PatientForm({
   } = useForm<PatientFormValues>({
     resolver: zodResolver(
       (patient
-        ? patientEditSchema
-        : patientCreateSchema) as typeof patientSchema,
+        ? patientEditSchemaFor(appliesCedula)
+        : patientCreateSchemaFor(appliesCedula)) as typeof patientSchema,
     ),
     defaultValues: patient
       ? {
@@ -271,6 +280,50 @@ export function PatientForm({
           responsibleUserId: '',
         },
   })
+
+  // Direcciones adicionales: los campos del formulario son siempre la principal.
+  const [extraAddresses, setExtraAddresses] = useState<PatientAddressValues[]>(
+    () =>
+      (patient?.additionalAddresses ?? []).map((details) => ({
+        address: addressText(details, 'address'),
+        state: addressText(details, 'region'),
+        city: addressText(details, 'city'),
+        sector: addressText(details, 'sector'),
+        latitude: addressText(details, 'latitude'),
+        longitude: addressText(details, 'longitude'),
+        zone: addressText(details, 'zone'),
+      })),
+  )
+  const [initialExtraAddresses] = useState(extraAddresses)
+  const extraAddressesChanged =
+    JSON.stringify(extraAddresses) !== JSON.stringify(initialExtraAddresses)
+
+  function makePrimaryAddress(index: number) {
+    const chosen = extraAddresses[index]
+    if (!chosen) return
+    const current: PatientAddressValues = {
+      address: getValues('address') ?? '',
+      state: getValues('state') ?? '',
+      city: getValues('city') ?? '',
+      sector: getValues('sector') ?? '',
+      zone: getValues('zone') ?? '',
+      latitude: getValues('latitude') ?? '',
+      longitude: getValues('longitude') ?? '',
+    }
+    const options = { shouldDirty: true }
+    setValue('address', chosen.address, options)
+    setValue('state', chosen.state, options)
+    setValue('city', chosen.city, options)
+    setValue('sector', chosen.sector, options)
+    setValue('zone', chosen.zone, options)
+    setValue('latitude', chosen.latitude, options)
+    setValue('longitude', chosen.longitude, options)
+    setExtraAddresses((list) =>
+      hasAddressData(current)
+        ? list.map((item, i) => (i === index ? current : item))
+        : list.filter((_, i) => i !== index),
+    )
+  }
 
   const [customValues, setCustomValues] = useState<Record<string, unknown>>(
     (patient as { customValues?: Record<string, unknown> } | undefined)
@@ -409,6 +462,7 @@ export function PatientForm({
     !isDirty &&
     !statusChanged &&
     !relationsChanged &&
+    !extraAddressesChanged &&
     normalizeCustom(customValues) === normalizeCustom(initialCustomValues)
 
   async function submit(values: PatientFormValues) {
@@ -428,13 +482,18 @@ export function PatientForm({
     }
     let patientId: string
     try {
+      const payload = {
+        ...values,
+        customValues: check.values,
+        additionalAddresses: extraAddresses,
+      }
       if (patient) {
-        await onSave({ ...values, customValues: check.values })
+        await onSave(payload)
         patientId = patient.id
       } else if (createdPatientId) {
         patientId = createdPatientId
       } else {
-        const result = await onSave({ ...values, customValues: check.values })
+        const result = await onSave(payload)
         if (typeof result !== 'string')
           throw new Error('No pudimos obtener el ID del paciente creado.')
         patientId = result
@@ -564,7 +623,7 @@ export function PatientForm({
                   />
                   <TextField
                     label="Cédula o Pasaporte"
-                    required={isAdultBirthDate(birthDate)}
+                    required={appliesCedula && isAdultBirthDate(birthDate)}
                     placeholder="000-0000000-0 o AB0000000"
                     maxLength={DOCUMENT_INPUT_MAX_LENGTH}
                     {...register('documentId', {
@@ -806,6 +865,7 @@ export function PatientForm({
               <ModalSection
                 icon={<MapPin className="size-4" />}
                 title="Dirección"
+                count={moreThanOne(1 + extraAddresses.length)}
                 collapsible
                 defaultCollapsed={false}
                 actionRight
@@ -842,6 +902,11 @@ export function PatientForm({
                 }
               >
                 <div className="grid gap-2 sm:grid-cols-2">
+                  {extraAddresses.length > 0 && (
+                    <div className="sm:col-span-2">
+                      <PrincipalBadge className="" />
+                    </div>
+                  )}
                   <div className="sm:col-span-2">
                     <TextAreaField
                       label="Dirección"
@@ -871,6 +936,11 @@ export function PatientForm({
                     error={errors.zone?.message}
                   />
                 </div>
+                <PatientAddresses
+                  items={extraAddresses}
+                  onChange={setExtraAddresses}
+                  onMakePrimary={makePrimaryAddress}
+                />
               </ModalSection>
             </div>
           </div>

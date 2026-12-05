@@ -41,7 +41,7 @@ const activityLabels: Record<string, string> = {
   treatment_paused: 'Tratamiento pausado',
   treatment_finished: 'Tratamiento finalizado',
   treatment_resumed: 'Tratamiento reanudado',
-  coverage_adjusted: 'Fin de cobertura ajustado',
+  coverage_adjusted: 'Última dosis ajustada',
   prescription_renewed: 'Receta renovada',
   cycle_moved: 'Ciclo movido',
   automation: 'Automatización',
@@ -1036,7 +1036,7 @@ export function remainingText(days: number) {
   return daysRemainingLabel(days).toLowerCase()
 }
 
-/** Día en que toca avisar la reposición (fin de cobertura menos los días de aviso), como marca de tiempo UTC; null si no hay fin de cobertura. */
+/** Día en que toca avisar la reposición (última dosis menos los días de aviso), como marca de tiempo UTC; null si no hay última dosis. */
 export function noticeDateMs(
   treatment: Treatment,
   defaultDays?: number,

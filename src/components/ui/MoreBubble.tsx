@@ -143,7 +143,13 @@ export function MoreBubble({
 }
 
 /** Icono «i» junto a una etiqueta: al pasar el mouse o enfocarlo muestra la nota en una nube. */
-export function InfoHint({ text }: { text: string }) {
+export function InfoHint({
+  text,
+  plain = false,
+}: {
+  text: string
+  plain?: boolean
+}) {
   const ref = useRef<HTMLButtonElement>(null)
   const [position, setPosition] = useState<{ x: number; y: number } | null>(
     null,
@@ -169,7 +175,11 @@ export function InfoHint({ text }: { text: string }) {
           if (position) hide()
           else show()
         }}
-        className="inline-flex shrink-0 items-center justify-center rounded-full bg-gray-200 p-0.5 align-middle text-gray-600 hover:bg-gray-300 hover:text-gray-800"
+        className={
+          plain
+            ? 'inline-flex shrink-0 items-center justify-center rounded-full p-0.5 align-middle text-red-600 hover:text-red-700'
+            : 'inline-flex shrink-0 items-center justify-center rounded-full bg-gray-200 p-0.5 align-middle text-gray-600 hover:bg-gray-300 hover:text-gray-800'
+        }
       >
         <Info className="size-3.5" />
       </button>

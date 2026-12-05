@@ -551,6 +551,7 @@ export default function CompaniesPage() {
                       description: editing.description ?? '',
                       linkedinUrl: editing.linkedinUrl ?? '',
                       googleMapsApiKey: editing.googleMapsApiKey ?? '',
+                      appliesCedula: editing.appliesCedula ?? true,
                       businessHours: parseSchedule(
                         (editing as { businessHours?: unknown }).businessHours,
                       ),

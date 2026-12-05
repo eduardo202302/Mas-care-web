@@ -34,6 +34,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { api } from '@/lib/http'
 import { useCan } from '@/lib/permissions'
 import { foldText } from '@/lib/text'
+import { compareValues } from '@/lib/table-sort'
 
 type OutboxStatus =
   'pending' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'dry_run'
@@ -596,7 +597,9 @@ function AssignDialog({
             role="listbox"
             aria-label="Resultados"
           >
-            {patients.data!.data.map((patient) => (
+            {[...patients.data!.data]
+              .sort((a, b) => compareValues(a.fullName, b.fullName))
+              .map((patient) => (
               <li key={patient.id}>
                 <button
                   type="button"

@@ -29,7 +29,7 @@ export type SortPart = { field: string; dir: 'asc' | 'desc' }
 export const sortFields: { value: string; label: string }[] = [
   { value: 'derived_status', label: 'Estado Vigencia' },
   { value: 'expected_on', label: 'Fecha prevista' },
-  { value: 'coverage_end_on', label: 'Fin de cobertura' },
+  { value: 'coverage_end_on', label: 'Última dosis' },
   { value: 'created_at', label: 'Fecha de creación' },
   { value: 'status', label: 'Estado' },
   { value: 'patient', label: 'Paciente' },
@@ -40,7 +40,7 @@ export const dateFilterKeys = [
   ['created_from', 'created_to', 'Creación'],
   ['activity_from', 'activity_to', 'Actividad'],
   ['expected_from', 'expected_to', 'Fecha prevista'],
-  ['coverage_from', 'coverage_to', 'Fin de cobertura'],
+  ['coverage_from', 'coverage_to', 'Última dosis'],
 ] as const
 
 export function tableFiltersToSearch(
@@ -79,7 +79,7 @@ export const cycleColumns: ColumnDef[] = [
   { key: 'responsible', label: 'Responsable' },
   { key: 'patient', label: 'Paciente' },
   { key: 'medication', label: 'Medicamento' },
-  { key: 'expected_on', label: 'Fecha de Venta' },
+  { key: 'expected_on', label: 'Fecha Prox. Venta' },
   { key: 'delivered_on', label: 'Fecha de entrega' },
   { key: 'derived', label: 'Estado Vigencia' },
   { key: 'last_delivery', label: 'Última Reposición' },

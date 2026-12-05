@@ -23,6 +23,7 @@ import { SaleDateDialog } from './SaleDateDialog'
 import type { PickerPatient } from '@/features/treatments/PatientPicker'
 import { useCan } from '@/lib/permissions'
 import { useActiveBranch } from '@/lib/active-branch'
+import { TreatmentConsentBadge } from '@/features/patients/consentStatus'
 import {
   coveragePreview,
   coverageReachesEndDate,
@@ -840,7 +841,7 @@ export function NewCycleDialog({
 
             <ModalSection
               icon={<Pill className="size-4" />}
-              title="Datos Del Tratamiento"
+              title="Datos del Tratamiento"
               defaultCollapsed={false}
             >
               {selected ? (
@@ -860,11 +861,22 @@ export function NewCycleDialog({
                         )
                       : '—'}
                   </Fact>
-                  <Fact label="Fin De Cobertura">
+                  <Fact label="Última Dosis">
                     {selected.coverage_end_on
                       ? formatDate(selected.coverage_end_on)
                       : 'Sin fecha'}
                   </Fact>
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-muted text-[11px] font-semibold tracking-wide uppercase">
+                      Consentimiento
+                    </dt>
+                    <dd>
+                      <TreatmentConsentBadge
+                        patientId={patientId}
+                        treatmentId={selected.id}
+                      />
+                    </dd>
+                  </div>
                 </dl>
               ) : (
                 <p className="text-muted text-sm">

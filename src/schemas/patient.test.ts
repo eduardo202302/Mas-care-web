@@ -4,6 +4,8 @@ import {
   formatAgeLabel,
   isAdultBirthDate,
   patientCreateSchema,
+  patientCreateSchemaFor,
+  patientEditSchemaFor,
   todayISO,
 } from './patient'
 
@@ -59,6 +61,22 @@ describe('patientCreateSchema', () => {
       documentId: '',
     })
     expect(result.success).toBe(true)
+  })
+
+  it('con «Aplica cédula» desactivado no exige documento ni a un mayor de edad', () => {
+    const adult = { ...base, birthDate: yearsAgo(30), documentId: '' }
+    expect(patientCreateSchemaFor(false).safeParse(adult).success).toBe(true)
+    expect(patientEditSchemaFor(false).safeParse(adult).success).toBe(true)
+  })
+
+  it('con «Aplica cédula» activado sigue exigiéndolo a un mayor de edad al editar', () => {
+    const result = patientEditSchemaFor(true).safeParse({
+      ...base,
+      birthDate: yearsAgo(30),
+      documentId: '',
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map((i) => i.path[0])).toContain('documentId')
   })
 })
 

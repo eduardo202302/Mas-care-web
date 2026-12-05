@@ -1,8 +1,17 @@
 import { Select } from '@/components/ui/Select'
+import { InfoHint } from '@/components/ui/MoreBubble'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ChevronDown, ChevronUp, ChevronsUpDown, Motorbike } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
+import { TableToolbarActions } from '@/components/TableToolbarActions'
 import { BranchTag } from '@/components/BranchTag'
+import {
+  StageBadge,
+  renderStageOption,
+  stageTone,
+} from '@/components/StageBadge'
 import { StatusChip } from '@/components/StatusChip'
 import { EmptyState } from '@/components/EmptyState'
 import { Pagination } from '@/components/Pagination'
@@ -27,7 +36,7 @@ import {
   type TableFilters,
 } from '@/lib/cycle-table'
 import { derivedStatusLabel, formatDate } from '@/lib/treatments'
-import { elapsedSince, formatMonthDay } from '@/lib/elapsed'
+import { elapsedSince } from '@/lib/elapsed'
 import { formatDateTime12h } from '@/lib/operations'
 import { cn } from '@/lib/cn'
 import { compareValues } from '@/lib/table-sort'
@@ -65,7 +74,13 @@ export function CycleTable({
   onOpenCard,
   onOpenFollowUp,
   onOpenTasks,
+  toolbarSlot,
+  searchSlot,
 }: {
+  /** Contenedor de la barra de pestañas donde se dibujan Imprimir y Exportar. */
+  toolbarSlot?: HTMLElement | null
+  /** Contenedor de la barra de búsqueda donde se dibuja el atajo «Mensajero». */
+  searchSlot?: HTMLElement | null
   filters: BoardFilters
   /** Filtros por columna del Filtro Avanzado; se aplican sobre la página cargada. */
   columnFilters?: CycleColumnFilters
@@ -256,49 +271,55 @@ export function CycleTable({
               (card as { stage_id?: string | null }).stage_id,
             )
           : undefined
-        return open && canMove && stage ? (
-          <label className="relative inline-flex items-center">
-            <span className="sr-only">
-              Cambiar estado del ciclo de {card.patient.nombre}
-            </span>
-            <Select
-              value={stage.id}
-              onChange={(event) => {
-                const next = openStageOptions.find(
-                  (option) => option.id === event.target.value,
-                )
-                if (next) onSetStage(card, next)
-              }}
-              style={{ borderLeft: `4px solid ${stage.color}` }}
-              className="border-border focus:border-tealmax h-8 appearance-none rounded-lg border bg-white pr-7 pl-2 text-xs font-medium outline-none"
-            >
-              {openStageOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </Select>
-            <ChevronDown className="text-muted pointer-events-none absolute right-2 size-3.5" />
-          </label>
-        ) : (
-          <span
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold',
-              open
-                ? 'border-sky-200 bg-sky-50 text-sky-900'
-                : card.status === 'delivered'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                  : 'border-amber-200 bg-amber-50 text-amber-950',
-            )}
-          >
-            {open && stage ? (
-              <span
+        if (open && canMove && stage) {
+          const tone = stageTone(stage.name, stage.color)
+          return (
+            <label className="relative inline-flex items-center">
+              <span className="sr-only">
+                Cambiar estado del ciclo de {card.patient.nombre}
+              </span>
+              <tone.Icon
                 aria-hidden="true"
-                className="size-2 rounded-full"
-                style={{ backgroundColor: stage.color }}
+                className="pointer-events-none absolute left-2 z-10 size-3.5"
+                style={{ color: tone.fg }}
               />
-            ) : null}
-            {open && stage ? stage.name : cycleStatusLabels[card.status]}
+              <Select
+                value={stage.id}
+                onChange={(event) => {
+                  const next = openStageOptions.find(
+                    (option) => option.id === event.target.value,
+                  )
+                  if (next) onSetStage(card, next)
+                }}
+                style={{ backgroundColor: tone.bg, color: tone.fg }}
+                renderOption={renderStageOption}
+                className="focus:border-tealmax h-8 appearance-none rounded-lg border border-transparent pr-7 pl-7 text-xs font-semibold outline-none"
+              >
+                {openStageOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}
+                  </option>
+                ))}
+              </Select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2 size-3.5"
+                style={{ color: tone.fg }}
+              />
+            </label>
+          )
+        }
+        if (open && stage)
+          return <StageBadge name={stage.name} color={stage.color} />
+        if (card.status === 'delivered')
+          return (
+            <StageBadge
+              name="Entregado Cliente"
+              label={cycleStatusLabels[card.status]}
+            />
+          )
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950">
+            {cycleStatusLabels[card.status]}
           </span>
         )
       }
@@ -356,12 +377,12 @@ export function CycleTable({
         return <span>{card.created_by?.nombre ?? 'Sistema'}</span>
       case 'last_delivery':
         return card.last_delivery_on ? (
-          <span
-            className="whitespace-nowrap tabular-nums"
-            title={formatMonthDay(card.last_delivery_on)}
-          >
-            {elapsedSince(`${card.last_delivery_on}T00:00:00`, now).label}
-          </span>
+          <div className="whitespace-nowrap tabular-nums">
+            <p>{formatDate(card.last_delivery_on)}</p>
+            <p className="text-sm font-semibold text-emerald-700">
+              {elapsedSince(`${card.last_delivery_on}T00:00:00`, now).label}
+            </p>
+          </div>
         ) : (
           <span className="text-muted">—</span>
         )
@@ -418,21 +439,108 @@ export function CycleTable({
   const showDeliveredOn =
     activeStageIds.length > 0 &&
     activeStageIds.every((id) => closedStageIds.has(id))
+  // El estado solo aporta al ver todas las etapas; con una etapa elegida sería la misma en cada fila.
+  const showStatus = activeStageIds.length === 0
   const visibleColumnKeys = defaultColumnKeys.filter(
-    (key) => key !== 'delivered_on' || showDeliveredOn,
+    (key) =>
+      (key !== 'delivered_on' || showDeliveredOn) &&
+      (key !== 'status' || showStatus),
   )
-  const toggleStage = (stageId: string | null) => {
-    const next =
-      stageId === null
-        ? []
-        : activeStageIds.includes(stageId)
-          ? activeStageIds.filter((id) => id !== stageId)
-          : [...activeStageIds, stageId]
+  // Sin marcar, cada estado se ve por separado; marcado, los estados elegidos se suman.
+  const [multiStage, setMultiStage] = useState(false)
+  const setStageIds = (ids: string[]) =>
     setFiltersAndResetPage({
       ...tableFilters,
-      stage_id: next.length ? next.join(',') : undefined,
+      stage_id: ids.length ? ids.join(',') : undefined,
     })
+  const toggleStage = (stageId: string | null) => {
+    if (stageId === null) return setStageIds([])
+    if (!multiStage)
+      return setStageIds(
+        activeStageIds.length === 1 && activeStageIds[0] === stageId
+          ? []
+          : [stageId],
+      )
+    setStageIds(
+      activeStageIds.includes(stageId)
+        ? activeStageIds.filter((id) => id !== stageId)
+        : [...activeStageIds, stageId],
+    )
   }
+  const changeMultiStage = (checked: boolean) => {
+    setMultiStage(checked)
+    if (!checked && activeStageIds.length > 1)
+      setStageIds(activeStageIds.slice(0, 1))
+  }
+  const courierStage = stageOptions.find(
+    (stage) => stage.name.trim().toLowerCase() === 'entregado a mensajero',
+  )
+  const courierActive =
+    Boolean(courierStage) &&
+    activeStageIds.length === 1 &&
+    activeStageIds[0] === courierStage?.id
+
+  const textCell = (key: string, card: BoardCard): string => {
+    const open = isOpenCycle(card)
+    switch (key) {
+      case 'numeric_id':
+        return String(card.numeric_id)
+      case 'branch':
+        return card.branch.nombre
+      case 'status': {
+        const stage = pipeline
+          ? effectiveStage(
+              pipeline,
+              card.status,
+              (card as { stage_id?: string | null }).stage_id,
+            )
+          : undefined
+        return open && stage ? stage.name : cycleStatusLabels[card.status]
+      }
+      case 'responsible':
+        return card.responsible?.nombre ?? ''
+      case 'patient':
+        return card.patient.nombre
+      case 'medication':
+        return `${card.medication.nombre} ${card.medication.presentacion ?? ''}`.trim()
+      case 'expected_on':
+        return formatDate(card.expected_on)
+      case 'delivered_on':
+        return card.status === 'delivered' && card.closed_at
+          ? formatDate(localDateOnly(card.closed_at))
+          : ''
+      case 'derived': {
+        const paused =
+          (card as { treatment_status?: string }).treatment_status === 'paused'
+        return paused
+          ? 'Pausado'
+          : (derivedStatusLabel(card.derived_status) ?? '')
+      }
+      case 'last_delivery':
+        return card.last_delivery_on
+          ? `${formatDate(card.last_delivery_on)} · ${elapsedSince(`${card.last_delivery_on}T00:00:00`, now).label}`
+          : ''
+      case 'created_at':
+        return card.created_at ? formatDateTime12h(card.created_at) : ''
+      case 'created_by':
+        return card.created_by?.nombre ?? 'Sistema'
+      default: {
+        const property = properties.find((item) => `custom:${item.key}` === key)
+        if (!property) return ''
+        const values =
+          (card as { treatment_custom_values?: Record<string, unknown> })
+            .treatment_custom_values ?? {}
+        return formatCustomValue(property, values[property.key]) || ''
+      }
+    }
+  }
+  const printHeaders = visibleColumnKeys.map(
+    (key) => allColumns.find((column) => column.key === key)?.label ?? key,
+  )
+  const printRows = displayCards.map((card) =>
+    visibleColumnKeys.map((key) => textCell(key, card)),
+  )
+
   const stagePill = (selectedOption: boolean) =>
     cn(
       'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition',
@@ -443,11 +551,49 @@ export function CycleTable({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {toolbarSlot &&
+        createPortal(
+          <TableToolbarActions
+            compact
+            branchScoped
+            title="Tablero de Reposiciones"
+            headers={printHeaders}
+            rows={printRows}
+            filename="tablero-de-reposiciones"
+            exportEntity="cycles"
+            exportFilters={{ branchId: filters.branch_id }}
+          />,
+          toolbarSlot,
+        )}
+      {searchSlot &&
+        courierStage &&
+        createPortal(
+          <Button
+            type="button"
+            variant="primary"
+            aria-pressed={courierActive}
+            className={cn('gap-2', courierActive && 'ring-petroleo ring-2')}
+            onClick={() => setStageIds(courierActive ? [] : [courierStage.id])}
+          >
+            <Motorbike className="size-5" />
+            Mensajero
+          </Button>,
+          searchSlot,
+        )}
       <div
         role="group"
         aria-label="Filtrar por estado"
         className="app-scroll mb-3 flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto"
       >
+        <label className="text-ink mr-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
+          <input
+            type="checkbox"
+            checked={multiStage}
+            onChange={(event) => changeMultiStage(event.target.checked)}
+            className="accent-tealmax size-4 cursor-pointer"
+          />
+          Múltiple
+        </label>
         <button
           type="button"
           aria-pressed={activeStageIds.length === 0}
@@ -461,27 +607,40 @@ export function CycleTable({
             </span>
           )}
         </button>
-        {stageOptions.map((stage) => (
-          <button
-            key={stage.id}
-            type="button"
-            aria-pressed={activeStageIds.includes(stage.id)}
-            onClick={() => toggleStage(stage.id)}
-            className={stagePill(activeStageIds.includes(stage.id))}
-          >
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-full"
-              style={{ backgroundColor: stage.color }}
-            />
-            {stage.name}
-            {(stageCounts[stage.id] ?? 0) > 0 && (
-              <span className="font-normal tabular-nums opacity-80">
-                {stageCounts[stage.id]}
-              </span>
-            )}
-          </button>
-        ))}
+        {stageOptions.map((stage) => {
+          const tone = stageTone(stage.name, stage.color)
+          const selected = activeStageIds.includes(stage.id)
+          return (
+            <button
+              key={stage.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => toggleStage(stage.id)}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition hover:brightness-95"
+              style={
+                selected
+                  ? {
+                      backgroundColor: tone.fg,
+                      borderColor: tone.fg,
+                      color: '#fff',
+                    }
+                  : {
+                      backgroundColor: tone.bg,
+                      borderColor: 'transparent',
+                      color: tone.fg,
+                    }
+              }
+            >
+              <tone.Icon aria-hidden="true" className="size-3.5 shrink-0" />
+              {stage.name}
+              {(stageCounts[stage.id] ?? 0) > 0 && (
+                <span className="font-normal tabular-nums opacity-80">
+                  {stageCounts[stage.id]}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
       <section
@@ -511,23 +670,31 @@ export function CycleTable({
                         key={key}
                         className="bg-surface px-4 py-3 font-semibold"
                       >
-                        <button
-                          type="button"
-                          onClick={() => toggleColumnSort(key)}
-                          className="hover:text-petroleo inline-flex items-center gap-1"
-                        >
-                          {
-                            allColumns.find((column) => column.key === key)
-                              ?.label
-                          }
-                          {active === 'asc' ? (
-                            <ChevronUp className="size-3.5" />
-                          ) : active === 'desc' ? (
-                            <ChevronDown className="size-3.5" />
-                          ) : (
-                            <ChevronsUpDown className="size-3.5" />
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleColumnSort(key)}
+                            className="hover:text-petroleo inline-flex items-center gap-1"
+                          >
+                            {
+                              allColumns.find((column) => column.key === key)
+                                ?.label
+                            }
+                            {active === 'asc' ? (
+                              <ChevronUp className="size-3.5" />
+                            ) : active === 'desc' ? (
+                              <ChevronDown className="size-3.5" />
+                            ) : (
+                              <ChevronsUpDown className="size-3.5" />
+                            )}
+                          </button>
+                          {key === 'numeric_id' && (
+                            <InfoHint
+                              plain
+                              text="Haz clic en el ID para abrir el seguimiento al paciente: contactarlo, registrar el estado del aviso y gestionar tareas."
+                            />
                           )}
-                        </button>
+                        </div>
                       </th>
                     )
                   })}

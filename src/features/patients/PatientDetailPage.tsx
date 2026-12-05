@@ -1,4 +1,3 @@
-import { Select } from '@/components/ui/Select'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -12,7 +11,6 @@ import {
   CalendarDays,
   Check,
   ClipboardList,
-  FileText,
   CalendarCheck,
   Heart,
   HeartPulse,
@@ -20,7 +18,6 @@ import {
   MapPin,
   MessageCircle,
   PackageCheck,
-  Phone,
   PhoneCall,
   Pill,
   Printer,
@@ -113,6 +110,17 @@ import { PatientPrintView, type PrintSection } from './PatientPrintView'
 import { PatientCaregiversPanel } from './PatientCaregiversPanel'
 import { PatientConditionsPanel } from './PatientConditionsPanel'
 import { PatientInfoPackPanel } from './PatientInfoPackPanel'
+import { PrincipalBadge } from './RelationParts'
+import {
+  PatientConsentDialog,
+  PatientConsentSummary,
+} from './PatientConsentDialog'
+import {
+  ActivityKindMenu,
+  PatientActivityTab,
+  activityKindInfo,
+  type ActivityKind,
+} from './PatientActivityTab'
 import { splitPatientAddress } from './patientPayload'
 import { ActivityHistory } from '@/components/ActivityHistory'
 
@@ -168,34 +176,6 @@ function Panel({
   )
 }
 
-function QuickAction({
-  icon: Icon,
-  label,
-  tone,
-  onClick,
-}: {
-  icon: LucideIcon
-  label: string
-  tone: string
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex flex-col items-center gap-1"
-    >
-      <span
-        data-tone={tone}
-        className="grid size-8 place-items-center rounded-full border transition hover:brightness-95"
-      >
-        <Icon className="size-3.5" />
-      </span>
-      {label}
-    </button>
-  )
-}
-
 export default function PatientDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
@@ -219,11 +199,14 @@ export default function PatientDetailPage() {
   const canTransfer = useCan('patient:transfer')
   const canViewMessages = useCan('outbox:view')
   const [activeTab, setActiveTab] = useState<
-    'history' | 'treatments' | 'infopack' | 'transfers'
+    'history' | 'treatments' | 'infopack' | 'transfers' | 'activity'
   >('treatments')
+  // Tipo de registro elegido en el desplegable de «Datos Paciente»: abre su propia pestaña.
+  const [activityTab, setActivityTab] = useState<ActivityKind | null>(null)
   // Al abrir otro paciente sin salir de la página, también se parte de Tratamientos.
   useEffect(() => {
     setActiveTab('treatments')
+    setActivityTab(null)
     setSelectedTreatmentId(null)
   }, [id])
   const [transferOpen, setTransferOpen] = useState(false)
@@ -243,10 +226,6 @@ export default function PatientDetailPage() {
   const [conversationOpen, setConversationOpen] = useState(false)
   const patientDefs = useCustomProperties('patient').data?.data ?? []
   const [consentOpen, setConsentOpen] = useState(false)
-  const [consentGranted, setConsentGranted] = useState(true)
-  const [consentChannel, setConsentChannel] =
-    useState<components['schemas']['ConsentInput']['channel']>('whatsapp')
-  const [consentEvidence, setConsentEvidence] = useState('')
   const [treatmentFormOpen, setTreatmentFormOpen] = useState(false)
   const [editingTreatment, setEditingTreatment] = useState<Treatment | null>(
     null,
@@ -425,18 +404,6 @@ export default function PatientDetailPage() {
       })
       setActivityType(null)
       setActivityBody('')
-    },
-  })
-  const recordConsent = useMutation({
-    mutationFn: (input: components['schemas']['ConsentInput']) =>
-      api<components['schemas']['PatientConsent']>(
-        `/api/v1/patients/${encodeURIComponent(id)}/consent`,
-        { method: 'POST', body: JSON.stringify(input) },
-      ),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['patients', id] })
-      setConsentOpen(false)
-      setConsentEvidence('')
     },
   })
   const archive = useMutation({
@@ -658,9 +625,16 @@ export default function PatientDetailPage() {
         },
         { label: 'Correo', value: record.email },
         {
-          label: 'Dirección',
+          label:
+            (record.additionalAddresses ?? []).length > 0
+              ? 'Dirección (principal)'
+              : 'Dirección',
           value: addressText(record.addressDetails, 'address') || undefined,
         },
+        ...(record.additionalAddresses ?? []).map((details, index) => ({
+          label: `Dirección ${index + 2}`,
+          value: addressText(details, 'address') || undefined,
+        })),
         {
           label: 'Consentimiento de recordatorios',
           value: record.reminderConsent
@@ -681,7 +655,7 @@ export default function PatientDetailPage() {
     {
       name: 'Cobertura',
       items: treatmentRows.map((treatment, index) => ({
-        label: `Fin de cobertura (${index + 1})`,
+        label: `Última dosis (${index + 1})`,
         value: treatment.coverageEndOn?.slice(0, 10),
       })),
     },
@@ -712,7 +686,7 @@ export default function PatientDetailPage() {
         'Estado',
         'Pauta',
         'Inicio',
-        'Fin de cobertura',
+        'Última dosis',
         'Última entrega',
       ],
       rows: treatmentRows.map((treatment) => {
@@ -801,53 +775,21 @@ export default function PatientDetailPage() {
         )}
       </div>
       <div className="app-scroll min-h-0 flex-1 overflow-y-auto xl:overflow-hidden">
-        <div className="pd-columns grid items-start gap-4 xl:h-full xl:grid-cols-[minmax(250px,0.9fr)_minmax(360px,1.35fr)_minmax(230px,0.8fr)] xl:grid-rows-[minmax(0,1fr)]">
+        <div className="pd-columns grid items-start gap-4 xl:h-full xl:grid-cols-[minmax(240px,0.75fr)_minmax(420px,1.2fr)_minmax(230px,0.75fr)] xl:grid-rows-[minmax(0,1fr)]">
           <div className="pd-column app-scroll grid content-start gap-4 xl:max-h-full xl:min-h-0 xl:overflow-y-auto">
-            <Panel icon={UserRound} title="Datos del paciente">
-              {(canAddActivity || canWriteTasks) && (
-                <div className="pd-quick">
-                  {canAddActivity && (
-                    <QuickAction
-                      icon={FileText}
-                      label="Nota"
-                      tone="note"
-                      onClick={() => setActivityType('note')}
-                    />
-                  )}
-                  {canAddActivity && (
-                    <QuickAction
-                      icon={Mail}
-                      label="Correo"
-                      tone="mail"
-                      onClick={() => setActivityType('email')}
-                    />
-                  )}
-                  {canAddActivity && (
-                    <QuickAction
-                      icon={Phone}
-                      label="Llamada"
-                      tone="call"
-                      onClick={() => setActivityType('call')}
-                    />
-                  )}
-                  {canWriteTasks && (
-                    <QuickAction
-                      icon={ClipboardList}
-                      label="Tarea"
-                      tone="task"
-                      onClick={() => setTaskOpen(true)}
-                    />
-                  )}
-                  {canAddActivity && (
-                    <QuickAction
-                      icon={Users}
-                      label="Reunión"
-                      tone="meeting"
-                      onClick={() => setActivityType('meeting')}
-                    />
-                  )}
-                </div>
-              )}
+            <Panel icon={UserRound} title="Datos Paciente">
+              <ActivityKindMenu
+                kinds={
+                  canReadTasks
+                    ? ['note', 'email', 'call', 'task', 'meeting']
+                    : ['note', 'email', 'call', 'meeting']
+                }
+                value={activityTab}
+                onSelect={(kind) => {
+                  setActivityTab(kind)
+                  setActiveTab('activity')
+                }}
+              />
               <dl className="pd-fields">
                 <div className="pd-field">
                   <MessageCircle />
@@ -894,22 +836,40 @@ export default function PatientDetailPage() {
                   <MapPin />
                   <div>
                     <dt className="text-muted">Dirección</dt>
-                    <dd className="mt-0.5">
-                      {[
-                        addressText(record.addressDetails, 'address'),
-                        addressText(record.addressDetails, 'city'),
-                        addressText(record.addressDetails, 'region'),
-                        addressText(record.addressDetails, 'sector'),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || 'Sin registrar'}
+                    <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span>
+                        {[
+                          addressText(record.addressDetails, 'address'),
+                          addressText(record.addressDetails, 'city'),
+                          addressText(record.addressDetails, 'region'),
+                          addressText(record.addressDetails, 'sector'),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || 'Sin registrar'}
+                      </span>
+                      {(record.additionalAddresses ?? []).length > 0 && (
+                        <PrincipalBadge className="" />
+                      )}
                     </dd>
+                    {(record.additionalAddresses ?? []).map(
+                      (details, index) => (
+                        <dd key={index} className="text-muted mt-0.5">
+                          {[
+                            addressText(details, 'address'),
+                            addressText(details, 'city'),
+                            addressText(details, 'region'),
+                            addressText(details, 'sector'),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </dd>
+                      ),
+                    )}
                   </div>
                 </div>
               </dl>
             </Panel>
             <CustomValuesView entity="patient" values={patientValues} />
-            <PatientTelegramPanel patientId={record.id} canEdit={canUpdate} />
             <PatientAutomationPanel
               patientId={record.id}
               paused={Boolean(
@@ -938,21 +898,16 @@ export default function PatientDetailPage() {
                 )
               }
             >
-              <p className="text-sm">
-                {record.reminderConsent
-                  ? 'Consentimiento otorgado'
-                  : 'Sin consentimiento vigente'}
-              </p>
-              {record.reminderConsentAt && (
-                <p className="text-muted mt-1 text-xs">
-                  Registrado{' '}
-                  {new Date(record.reminderConsentAt).toLocaleDateString('es')}
-                </p>
-              )}
+              <PatientConsentSummary
+                patientId={record.id}
+                reminderConsent={record.reminderConsent}
+                reminderConsentAt={record.reminderConsentAt}
+              />
             </Panel>
+            <PatientTelegramPanel patientId={record.id} canEdit={canUpdate} />
           </div>
           <section className="pd-main app-scroll min-h-[480px] xl:max-h-full xl:min-h-0 xl:overflow-y-auto">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="pd-tabs">
                 <button
                   className={`pd-tab ${activeTab === 'history' ? 'pd-tab--active' : ''}`}
@@ -980,8 +935,32 @@ export default function PatientDetailPage() {
                 >
                   Traspasos
                 </button>
+                {activityTab && (
+                  <button
+                    className={`pd-tab ${activeTab === 'activity' ? 'pd-tab--active' : ''}`}
+                    onClick={() => setActiveTab('activity')}
+                  >
+                    {activityKindInfo(activityTab).plural}
+                  </button>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
+                {activeTab === 'activity' &&
+                  activityTab &&
+                  (activityTab === 'task' ? canWriteTasks : canAddActivity) && (
+                    <Button
+                      variant="primary"
+                      className="pd-btn-primary"
+                      onClick={() =>
+                        activityTab === 'task'
+                          ? setTaskOpen(true)
+                          : setActivityType(activityTab)
+                      }
+                    >
+                      <Plus className="size-4" />
+                      Agregar {activityKindInfo(activityTab).singular}
+                    </Button>
+                  )}
                 {activeTab === 'treatments' && canWriteTreatment && (
                   <Button
                     variant="primary"
@@ -998,7 +977,7 @@ export default function PatientDetailPage() {
               </div>
             </div>
             {activeTab === 'history' ? (
-              <div className="mt-6">
+              <div className="mt-2">
                 <ActivityHistory
                   patientId={record.id}
                   emptyTitle="El historial está vacío"
@@ -1006,7 +985,7 @@ export default function PatientDetailPage() {
                 />
               </div>
             ) : activeTab === 'treatments' ? (
-              <div className="mt-6">
+              <div className="mt-2">
                 {treatments.isError ? (
                   <p
                     role="alert"
@@ -1051,7 +1030,7 @@ export default function PatientDetailPage() {
                 )}
               </div>
             ) : activeTab === 'infopack' ? (
-              <div className="mt-6">
+              <div className="mt-2">
                 <PatientInfoPackPanel
                   patientId={record.id}
                   patient={record}
@@ -1061,8 +1040,16 @@ export default function PatientDetailPage() {
                   schedules={treatmentSchedules.data}
                 />
               </div>
+            ) : activeTab === 'activity' && activityTab ? (
+              <div className="mt-2">
+                <PatientActivityTab
+                  patientId={record.id}
+                  kind={activityTab}
+                  canReadTasks={canReadTasks}
+                />
+              </div>
             ) : (
-              <div className="mt-6">
+              <div className="mt-2">
                 <PatientTransfersPanel patientId={record.id} />
               </div>
             )}
@@ -1321,6 +1308,7 @@ export default function PatientDetailPage() {
             )
           }
           compactHeader
+          dense
           bodyClassName="pt-3"
           onClose={() => setActivityType(null)}
         >
@@ -1412,90 +1400,19 @@ export default function PatientDetailPage() {
         </Dialog>
       )}
       {consentOpen && canRecordConsent && (
-        <Dialog
-          title="Registrar Consentimiento"
-          description="Guarda la decisión y el canal autorizado por el paciente."
-          icon={<ShieldCheck className="size-5" />}
-          compactHeader
-          bodyClassName="pt-3"
+        <PatientConsentDialog
+          patientId={record.id}
+          preferredChannel={record.preferredChannel}
+          treatments={treatmentRows
+            .filter((treatment) => treatment.status === 'active')
+            .map((treatment) => ({
+              id: treatment.id,
+              label: medicationName(
+                medicationsById.get(treatment.medicationId),
+              ),
+            }))}
           onClose={() => setConsentOpen(false)}
-        >
-          <form
-            className="grid gap-5"
-            onSubmit={(event) => {
-              event.preventDefault()
-              recordConsent.mutate({
-                granted: consentGranted,
-                channel: consentChannel,
-                evidence: consentEvidence || null,
-              })
-            }}
-          >
-            <ModalSection
-              icon={<ShieldCheck className="size-4" />}
-              title="Consentimiento"
-            >
-              <label className="text-ink flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={consentGranted}
-                  onChange={(event) => setConsentGranted(event.target.checked)}
-                />
-                El paciente otorga consentimiento
-              </label>
-            </ModalSection>
-            <ModalSection
-              icon={<ShieldCheck className="size-4" />}
-              title="Canal Y Evidencia"
-            >
-              <div className="grid gap-1.5">
-                <label
-                  htmlFor="consent-channel"
-                  className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']"
-                >
-                  Canal
-                </label>
-                <Select
-                  id="consent-channel"
-                  value={consentChannel}
-                  onChange={(event) =>
-                    setConsentChannel(
-                      event.target.value as typeof consentChannel,
-                    )
-                  }
-                  className="border-border text-ink focus:border-tealmax focus:ring-tealmax/15 h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2"
-                >
-                  <option value="whatsapp">WhatsApp</option>
-                  <option value="call">Llamada</option>
-                  <option value="sms">SMS</option>
-                </Select>
-              </div>
-              <TextField
-                label="Evidencia (Opcional)"
-                value={consentEvidence}
-                onChange={(event) => setConsentEvidence(event.target.value)}
-                placeholder="Referencia o detalle del consentimiento"
-              />
-            </ModalSection>
-            {recordConsent.isError && (
-              <p role="alert" className="text-sm text-red-700">
-                {recordConsent.error.message}
-              </p>
-            )}
-            <FormActions>
-              <Button type="button" onClick={() => setConsentOpen(false)}>
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={recordConsent.isPending}
-              >
-                Registrar Consentimiento
-              </Button>
-            </FormActions>
-          </form>
-        </Dialog>
+        />
       )}
       {treatmentFormOpen && (
         <Dialog

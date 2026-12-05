@@ -219,7 +219,7 @@ export function RoleForm({
           <>
             <ModalSection
               icon={<ShieldCheck className="size-4" />}
-              title="Datos Del Rol"
+              title="Datos del Rol"
             >
               {system ? (
                 <p className="bg-surface text-muted rounded-lg px-3 py-2 text-sm">

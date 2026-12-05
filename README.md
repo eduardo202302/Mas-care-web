@@ -49,7 +49,7 @@ El menú lo define la API (`/api/v1/menu`) según el rol; las rutas que el rol n
 **Vista Tabla** (Tablero y Pacientes)
 
 - Columnas configurables: mostrar, ocultar y reordenar, guardado por usuario en el servidor.
-- Filtros de creación, actividad, fecha prevista y fin de cobertura; orden de hasta tres niveles.
+- Filtros de creación, actividad, fecha prevista y última dosis; orden de hasta tres niveles.
 - Solo Tablero: filtros por sucursal, medicamento, responsable, paciente y tratamiento combinables con Y/O; vistas guardadas con nombre; acciones por lote con casillas (asignar responsable, cambiar etapa, crear tareas y archivar) siempre con diálogo de confirmación.
 - Filtro por una propiedad personalizada en ambas tablas.
 

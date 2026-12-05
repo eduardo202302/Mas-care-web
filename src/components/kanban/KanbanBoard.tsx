@@ -43,6 +43,10 @@ export type KanbanColumn<T> = {
   action?: ReactNode
   /** Accent colour from the pipeline stage. */
   color?: string
+  /** Soft background of the column header. */
+  tint?: string
+  /** Icon shown before the column title. */
+  icon?: ReactNode
   /** Closed columns stay visible but reject drops. Defaults to true. */
   droppable?: boolean
   emptyText?: string
@@ -274,12 +278,21 @@ function KanbanColumnView<T>({
     >
       <header
         className="border-border border-b px-3 py-3"
-        style={
-          column.color ? { borderTop: `3px solid ${column.color}` } : undefined
-        }
+        style={{
+          ...(column.color
+            ? { borderTop: `3px solid ${column.color}` }
+            : undefined),
+          ...(column.tint ? { backgroundColor: column.tint } : undefined),
+        }}
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-petroleo text-sm font-bold">{column.title}</h2>
+          <h2
+            className="text-petroleo flex min-w-0 items-center gap-1.5 text-sm font-bold"
+            style={column.color ? { color: column.color } : undefined}
+          >
+            {column.icon}
+            {column.title}
+          </h2>
           {column.action}
           <span className="border-border rounded-full border bg-white px-2 py-0.5 text-xs font-semibold text-slate-700">
             {column.count ?? column.cards.length}

@@ -1985,6 +1985,9 @@ export interface paths {
                     limit?: number;
                     cursor?: string;
                     treatment_id?: string;
+                    type?: "note" | "call" | "email" | "meeting";
+                    page?: number;
+                    rows?: number;
                 };
                 header?: never;
                 path: {
@@ -2002,6 +2005,9 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["Activity"][];
+                            total: number;
+                            page: number;
+                            rows: number;
                             nextCursor: string | null;
                         };
                     };
@@ -9867,6 +9873,7 @@ export interface components {
                 id: string;
                 name: string;
                 googleMapsApiKey: string | null;
+                appliesCedula: boolean;
             };
             allBranches: boolean;
             roleId: string | null;
@@ -9925,6 +9932,7 @@ export interface components {
             description: string | null;
             linkedinUrl: string | null;
             googleMapsApiKey: string | null;
+            appliesCedula: boolean;
             createdAt: string;
             updatedAt: string;
         };
@@ -9967,6 +9975,7 @@ export interface components {
             description: string | null;
             linkedinUrl: string | null;
             googleMapsApiKey: string | null;
+            appliesCedula: boolean;
             createdAt: string;
             updatedAt: string;
             memberCount: number;
@@ -10118,6 +10127,7 @@ export interface components {
             description?: string | "";
             linkedinUrl?: string | "";
             googleMapsApiKey?: string | "";
+            appliesCedula?: boolean;
         };
         CompanyPatch: {
             name?: string;
@@ -10148,6 +10158,7 @@ export interface components {
             description?: string | "";
             linkedinUrl?: string | "";
             googleMapsApiKey?: string | "";
+            appliesCedula?: boolean;
         };
         CompanyListQuery: {
             q?: string;
@@ -10241,6 +10252,9 @@ export interface components {
             addressDetails: {
                 [key: string]: unknown;
             } | null;
+            additionalAddresses: {
+                [key: string]: unknown;
+            }[];
             /** @enum {string} */
             preferredChannel: "whatsapp" | "call" | "sms" | "telegram" | "email" | null;
             reminderConsent: boolean;
@@ -10270,6 +10284,15 @@ export interface components {
                 latitude?: number | null;
                 longitude?: number | null;
             } | null;
+            /** Direcciones adicionales; `addressDetails` es siempre la principal. */
+            additionalAddresses?: {
+                address?: string;
+                region?: string;
+                city?: string;
+                sector?: string;
+                latitude?: number | null;
+                longitude?: number | null;
+            }[];
             /** @enum {string} */
             preferredChannel?: "whatsapp" | "call" | "sms" | "telegram" | "email" | null;
             careNotes?: string | null;
@@ -10303,6 +10326,15 @@ export interface components {
                 latitude?: number | null;
                 longitude?: number | null;
             } | null;
+            /** Direcciones adicionales; `addressDetails` es siempre la principal. */
+            additionalAddresses?: {
+                address?: string;
+                region?: string;
+                city?: string;
+                sector?: string;
+                latitude?: number | null;
+                longitude?: number | null;
+            }[];
             /** @enum {string} */
             preferredChannel?: "whatsapp" | "call" | "sms" | "telegram" | "email" | null;
             careNotes?: string | null;
@@ -10394,8 +10426,14 @@ export interface components {
         ConsentInput: {
             granted: boolean;
             /** @enum {string} */
-            channel: "whatsapp" | "call" | "sms" | "telegram";
+            channel: "whatsapp" | "call" | "sms" | "telegram" | "email";
             evidence?: string | null;
+            /** Tratamiento activo del paciente al que aplica; sin él aplica al paciente en general. */
+            treatmentId?: string | null;
+            /** Format: date. Fin del consentimiento (último día vigente). */
+            validUntil?: string | null;
+            /** @enum {string} */
+            paymentMethod?: "cash" | "card" | "transfer" | null;
         };
         PatientConsent: {
             id: string;
@@ -10403,10 +10441,39 @@ export interface components {
             patientId: string;
             granted: boolean;
             /** @enum {string} */
-            channel: "whatsapp" | "call" | "sms";
+            channel: "whatsapp" | "call" | "sms" | "telegram" | "email";
             evidence: string | null;
+            treatmentId: string | null;
+            validUntil: string | null;
+            /** @enum {string} */
+            paymentMethod: "cash" | "card" | "transfer" | null;
+            evidenceFileName: string | null;
+            evidenceFileType: string | null;
+            evidenceFileSize: number | null;
+            hasEvidenceFile: boolean;
             recordedBy: string;
             recordedAt: string;
+        };
+        PatientConsentListItem: {
+            id: string;
+            organizationId: string;
+            patientId: string;
+            granted: boolean;
+            /** @enum {string} */
+            channel: "whatsapp" | "call" | "sms" | "telegram" | "email";
+            evidence: string | null;
+            treatmentId: string | null;
+            validUntil: string | null;
+            /** @enum {string} */
+            paymentMethod: "cash" | "card" | "transfer" | null;
+            evidenceFileName: string | null;
+            evidenceFileType: string | null;
+            evidenceFileSize: number | null;
+            hasEvidenceFile: boolean;
+            recordedBy: string;
+            recordedAt: string;
+            recordedByName: string;
+            treatmentName: string | null;
         };
         Activity: {
             id: string;
@@ -10439,6 +10506,11 @@ export interface components {
             limit: number;
             cursor?: string;
             treatment_id?: string;
+            /** @enum {string} */
+            type?: "note" | "call" | "email" | "meeting";
+            /** @default 1 */
+            page: number;
+            rows?: number;
         };
         Medication: {
             id: string;

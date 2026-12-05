@@ -305,7 +305,7 @@ export function PatientCaregiversPanel({
           >
             <ModalSection
               icon={<Users className="size-4" />}
-              title="Datos Del Cuidador"
+              title="Datos del Cuidador"
             >
               <div className="grid items-start gap-3 sm:grid-cols-3">
                 <div className="grid gap-1.5">

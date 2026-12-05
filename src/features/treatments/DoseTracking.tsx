@@ -382,7 +382,7 @@ export function DoseScheduleCard({
       )
     },
     onSuccess: async () => {
-      // La dosis también cambia el fin de cobertura y lo que muestran las tarjetas de tratamiento, el tablero y el panel.
+      // La dosis también cambia la última dosis y lo que muestran las tarjetas de tratamiento, el tablero y el panel.
       await Promise.all(
         ['treatments', 'cycles', 'board', 'dashboard', 'patients'].map((key) =>
           queryClient.invalidateQueries({ queryKey: [key] }),

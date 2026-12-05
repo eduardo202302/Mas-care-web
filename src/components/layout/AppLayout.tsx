@@ -248,8 +248,13 @@ export function AppLayout() {
         </header>
         <main
           className={cn(
-            'app-scroll mx-auto min-h-0 w-full flex-1 overflow-y-auto px-5 py-8 md:px-8 lg:px-10',
+            'app-scroll mx-auto min-h-0 w-full flex-1 overflow-y-auto py-8',
+            // La ficha del paciente tiene tres columnas: aprovecha casi todo el ancho.
+            pathname.startsWith('/pacientes/')
+              ? 'px-3 md:px-4 lg:px-5'
+              : 'px-5 md:px-8 lg:px-10',
             pathname === '/pacientes' ||
+              pathname.startsWith('/pacientes/') ||
               pathname.startsWith('/tratamientos') ||
               pathname.startsWith('/tablero') ||
               pathname.startsWith('/tareas') ||

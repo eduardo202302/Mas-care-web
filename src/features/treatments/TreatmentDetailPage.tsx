@@ -92,6 +92,7 @@ import { DoseScheduleCard } from './DoseTracking'
 import { InventoryPanel } from './InventoryPanel'
 import { ActivityHistory } from '@/components/ActivityHistory'
 import { PatientDoctorsPanel } from '@/features/patients/PatientDoctorsPanel'
+import { TreatmentConsentBadge } from '@/features/patients/consentStatus'
 
 type ActivityKind = 'note' | 'call' | 'email' | 'meeting'
 type DoctorPickerList = {
@@ -430,7 +431,7 @@ export default function TreatmentDetailPage() {
     {
       name: 'Cobertura',
       items: [
-        { label: 'Fin de cobertura', value: formatDate(record.coverageEndOn) },
+        { label: 'Última dosis', value: formatDate(record.coverageEndOn) },
         { label: 'Última entrega', value: formatDate(record.lastDeliveryOn) },
       ],
     },
@@ -543,12 +544,21 @@ export default function TreatmentDetailPage() {
                 )}
               </dd>
             </div>
-            <div className="col-span-2">
+            <div>
               <dt className="text-muted">Avisos Automáticos</dt>
               <dd className="mt-0.5 font-medium">
                 {(record as { automationPaused?: boolean }).automationPaused
                   ? 'Pausados'
                   : 'Activos'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Consentimiento</dt>
+              <dd className="mt-0.5">
+                <TreatmentConsentBadge
+                  patientId={patientId}
+                  treatmentId={record.id}
+                />
               </dd>
             </div>
           </dl>

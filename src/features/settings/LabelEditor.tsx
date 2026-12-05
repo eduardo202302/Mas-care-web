@@ -538,6 +538,7 @@ export function LabelEditor({
             value={zoomChoice}
             onChange={(event) => setZoomChoice(event.target.value)}
             aria-label="Zoom"
+            keepOrder
             className="text-ink ml-auto h-10 rounded-xl border-0 bg-white px-3 text-base shadow-sm outline-none"
           >
             <option value={ZOOM_AUTO}>Ajuste Automático</option>
@@ -679,7 +680,7 @@ export function LabelEditor({
                       }
                       className="border-border size-4 rounded"
                     />
-                    Mostrar Nombre Del Campo
+                    Mostrar Nombre del Campo
                   </label>
                 </>
               )}

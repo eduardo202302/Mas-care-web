@@ -58,8 +58,8 @@ export function DashboardTreatmentRow({
           </p>
           <p className="text-muted text-[11px]">
             {row.coverage_end_on
-              ? `Cobertura hasta ${formatDate(row.coverage_end_on)}`
-              : 'Sin fecha de cobertura'}
+              ? `Última dosis: ${formatDate(row.coverage_end_on)}`
+              : 'Sin fecha de última dosis'}
           </p>
         </div>
       </div>

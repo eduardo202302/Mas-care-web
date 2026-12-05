@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { ModalSection } from '@/components/ui/ModalSection'
 import { api } from '@/lib/http'
 import { formatPhone } from '@/lib/phone'
+import { compareValues } from '@/lib/table-sort'
 import { formatAgeLabel } from '@/schemas/patient'
 import { cn } from '@/lib/cn'
 import { toTitleCase } from '@/lib/titleCase'
@@ -86,7 +87,9 @@ export function PatientPicker({
     },
     enabled: !value,
   })
-  const items = patients.data?.data ?? []
+  const items = [...(patients.data?.data ?? [])].sort((a, b) =>
+    compareValues(a.fullName, b.fullName),
+  )
   // Un paciente recién creado llega sin su condición principal (se asocia después):
   // se completa desde su ficha.
   const needsCondition =

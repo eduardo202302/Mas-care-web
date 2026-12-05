@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ExportButton } from '@/components/ExportButton'
 import {
   useMutation,
   useQueries,
@@ -58,6 +57,7 @@ import {
   moveCycle,
 } from './board-api'
 import { BoardFilters as BoardFilterBar } from './BoardFilters'
+import { StageIcon, stageTone } from '@/components/StageBadge'
 import { BoardNoticeDialog, StockOutDialog } from './BoardDialogs'
 import { CycleCard } from './CycleCard'
 import { CycleTable } from './CycleTable'
@@ -100,6 +100,8 @@ export default function BoardPage() {
     emptyCycleColumnFilters,
   )
   const [newCycleFor, setNewCycleFor] = useState<'top' | null>(null)
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null)
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null)
   const canCreateCycle = useCan('treatments:write')
   const boardView = useUiStore((state) => state.boardView)
   const setBoardView = useUiStore((state) => state.setBoardView)
@@ -505,7 +507,11 @@ export default function BoardPage() {
       return {
         key: columnKeyOfStage(stage, stages, hasCreated),
         title: stage.name,
-        color: stage.color,
+        color: stageTone(stage.name, stage.color).fg,
+        tint: stageTone(stage.name, stage.color).bg,
+        icon: (
+          <StageIcon name={stage.name} color={stage.color} className="size-4" />
+        ),
         count,
         dueLabel: column
           ? alone
@@ -608,6 +614,26 @@ export default function BoardPage() {
             Histórico
           </button>
         </div>
+        {!isHistory && view === 'table' && (
+          <div className="border-border bg-modulos/60 mb-1 flex items-center gap-1 rounded-xl border p-1">
+            <div ref={setToolbarSlot} className="flex items-center" />
+            <Button
+              type="button"
+              className="size-9 bg-white px-0 hover:bg-[#c3e9cf]"
+              aria-label="Actualizar tablero"
+              title="Actualizar tablero"
+              onClick={() => {
+                void board.refetch()
+                void queryClient.invalidateQueries({ queryKey: ['cycles'] })
+              }}
+              disabled={board.isFetching}
+            >
+              <RefreshCw
+                className={`size-4 ${board.isFetching ? 'animate-spin' : ''}`}
+              />
+            </Button>
+          </div>
+        )}
       </nav>
 
       {!isHistory && (
@@ -622,14 +648,9 @@ export default function BoardPage() {
           onColumnFiltersChange={
             view === 'table' ? setColumnFilters : undefined
           }
+          tableLayout={view === 'table'}
           rightActions={
             <div className="flex items-center gap-2">
-              {view === 'table' && (
-                <ExportButton
-                  entity="cycles"
-                  filters={{ branchId: effectiveFilters.branch_id }}
-                />
-              )}
               {canCreateCycle && (
                 <Button
                   type="button"
@@ -640,20 +661,24 @@ export default function BoardPage() {
                   Crear Reposición
                 </Button>
               )}
-              <Button
-                type="button"
-                className="size-10 px-0"
-                aria-label="Actualizar tablero"
-                onClick={() => {
-                  void board.refetch()
-                  void queryClient.invalidateQueries({ queryKey: ['cycles'] })
-                }}
-                disabled={board.isFetching}
-              >
-                <RefreshCw
-                  className={`size-4 ${board.isFetching ? 'animate-spin' : ''}`}
-                />
-              </Button>
+              {view === 'table' ? (
+                <div ref={setSearchSlot} className="flex items-center" />
+              ) : (
+                <Button
+                  type="button"
+                  className="size-10 px-0"
+                  aria-label="Actualizar tablero"
+                  onClick={() => {
+                    void board.refetch()
+                    void queryClient.invalidateQueries({ queryKey: ['cycles'] })
+                  }}
+                  disabled={board.isFetching}
+                >
+                  <RefreshCw
+                    className={`size-4 ${board.isFetching ? 'animate-spin' : ''}`}
+                  />
+                </Button>
+              )}
             </div>
           }
         />
@@ -679,6 +704,8 @@ export default function BoardPage() {
           <CycleTable
             filters={effectiveFilters}
             columnFilters={columnFilters}
+            toolbarSlot={toolbarSlot}
+            searchSlot={searchSlot}
             canMove={canMove}
             onSetStage={(card, stage) => void setStageFromTable(card, stage)}
             onOpenCard={(card) => navigate(`/pacientes/${card.patient.id}`)}

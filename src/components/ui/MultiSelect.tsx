@@ -4,12 +4,14 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { compareValues } from '@/lib/table-sort'
 import { useDialogDirty } from './Dialog'
 
 export type MultiSelectOption = { id: string; name: string }
@@ -37,7 +39,7 @@ export function MultiSelect({
   label,
   placeholder,
   emptyText,
-  options,
+  options: unsortedOptions,
   value,
   onChange,
   className,
@@ -60,6 +62,10 @@ export function MultiSelect({
   const listId = useId()
   const markDirty = useDialogDirty()
 
+  const options = useMemo(
+    () => [...unsortedOptions].sort((a, b) => compareValues(a.name, b.name)),
+    [unsortedOptions],
+  )
   const term = normalize(query.trim())
   const filtered = term
     ? options.filter((option) => normalize(option.name).includes(term))

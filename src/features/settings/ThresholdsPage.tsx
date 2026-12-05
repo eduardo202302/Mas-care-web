@@ -108,7 +108,7 @@ export default function ThresholdsPage() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <TextField
                 label="Días para «Vence Pronto»"
-                hint="Vence pronto: se muestra cuando faltan estos días o menos para el fin de cobertura."
+                hint="Vence pronto: se muestra cuando faltan estos días o menos para la última dosis."
                 type="number"
                 min="0"
                 max="365"
@@ -146,7 +146,7 @@ export default function ThresholdsPage() {
               />
               <TextField
                 label="Días de Aviso de Reposición"
-                hint="Aviso de reposición: días antes del fin de cobertura en que se avisa al paciente."
+                hint="Aviso de reposición: días antes de la última dosis en que se avisa al paciente."
                 type="number"
                 min="0"
                 max="365"

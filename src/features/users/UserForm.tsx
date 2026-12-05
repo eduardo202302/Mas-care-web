@@ -204,7 +204,7 @@ export function UserForm({
     <form noValidate className="grid gap-5" onSubmit={handleSubmit(submit)}>
       <ModalSection
         icon={<UserRound className="size-4" />}
-        title="Datos Del Usuario"
+        title="Datos del Usuario"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <TextField

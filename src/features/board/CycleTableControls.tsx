@@ -1,4 +1,5 @@
 import { Select } from '@/components/ui/Select'
+import { renderStageOption } from '@/components/StageBadge'
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Columns3, GripVertical, X } from 'lucide-react'
@@ -225,6 +226,7 @@ export function TableFilterPanel({
           <span className="text-muted">Etapa</span>
           <Select
             aria-label="Filtrar por etapa"
+            renderOption={renderStageOption}
             className={control}
             value={table.stage_id ?? ''}
             onChange={(e) =>
@@ -644,6 +646,7 @@ export function BatchBar({
             {action === 'change_stage' && (
               <Select
                 aria-label="Etapa destino"
+                renderOption={renderStageOption}
                 className={control}
                 value={stage}
                 onChange={(e) => setStage(e.target.value)}

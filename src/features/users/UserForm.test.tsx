@@ -56,7 +56,7 @@ describe('UserForm', () => {
     const options = screen
       .getAllByRole('option')
       .map((option) => option.textContent)
-    expect(options).toEqual(['Selecciona un rol', 'Master', 'Cajero'])
+    expect(options).toEqual(['Selecciona un rol', 'Cajero', 'Master'])
     expect(screen.queryByLabelText('Rol personalizado')).not.toBeInTheDocument()
   })
 

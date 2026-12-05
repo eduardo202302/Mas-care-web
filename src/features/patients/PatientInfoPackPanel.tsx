@@ -339,11 +339,11 @@ export function PatientInfoPackPanel({
                 )}
               />
               <Fact
-                label="Cobertura"
+                label="Última Dosis"
                 value={
                   activeTreatment.coverageEndOn
                     ? formatDate(activeTreatment.coverageEndOn)
-                    : 'Sin cobertura'
+                    : 'Sin última dosis'
                 }
               />
               <Fact
@@ -383,7 +383,7 @@ export function PatientInfoPackPanel({
       {patient && (
         <InfoCard
           icon={<UserRound className="size-4" />}
-          title="Datos Del Paciente"
+          title="Datos del Paciente"
           className="lg:col-span-2"
         >
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">

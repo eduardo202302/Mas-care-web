@@ -326,7 +326,7 @@ export function DoctorForm({
       >
         <ModalSection
           icon={<User className="size-4" />}
-          title="Datos Del Médico"
+          title="Datos del Médico"
           collapsible
           defaultCollapsed={false}
         >

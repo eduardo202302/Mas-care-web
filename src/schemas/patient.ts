@@ -71,6 +71,29 @@ const birthDateField = z.string().refine(birthDateRule, {
   message: 'La fecha de nacimiento no puede ser futura ni anterior a 1900.',
 })
 
+/** Una dirección adicional del paciente (la principal vive en los campos planos del formulario). */
+export const patientAddressSchema = z.object({
+  address: z.string().max(500),
+  state: z.string().max(120),
+  city: z.string().max(120),
+  sector: z.string().max(120),
+  zone: z.string().max(120),
+  latitude: z.string().max(20),
+  longitude: z.string().max(20),
+})
+
+export type PatientAddressValues = z.infer<typeof patientAddressSchema>
+
+export const emptyPatientAddress = (): PatientAddressValues => ({
+  address: '',
+  state: '',
+  city: '',
+  sector: '',
+  zone: '',
+  latitude: '',
+  longitude: '',
+})
+
 export const patientSchema = z.object({
   fullName: z.string().trim().min(2, 'Campo requerido.').max(160),
   primaryBranchId: z.string().min(1, 'Selecciona una sucursal.'),
@@ -89,6 +112,7 @@ export const patientSchema = z.object({
   latitude: optionalDecimal(-90, 90),
   longitude: optionalDecimal(-180, 180),
   zone: z.string().max(120).optional(),
+  additionalAddresses: z.array(patientAddressSchema).max(10).optional(),
   preferredChannel: z.enum([
     '',
     'whatsapp',
@@ -106,27 +130,37 @@ export type PatientFormValues = z.infer<typeof patientSchema>
 
 const REQUIRED = 'Campo requerido.'
 
-function requireDocumentForAdults(
-  value: { birthDate?: string; documentId?: string },
-  ctx: z.RefinementCtx,
-) {
-  if (isAdultBirthDate(value.birthDate) && !value.documentId?.trim())
-    ctx.addIssue({
-      code: 'custom',
-      path: ['documentId'],
-      message: REQUIRED,
+/** Con «Aplica cédula» activo en la compañía, la cédula o pasaporte es obligatoria desde los 18 años; inactivo, nunca. */
+const requireDocumentForAdults =
+  (appliesCedula: boolean) =>
+  (
+    value: { birthDate?: string; documentId?: string },
+    ctx: z.RefinementCtx,
+  ) => {
+    if (
+      appliesCedula &&
+      isAdultBirthDate(value.birthDate) &&
+      !value.documentId?.trim()
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['documentId'],
+        message: REQUIRED,
+      })
+  }
+
+/** Alta de paciente: fecha de nacimiento y WhatsApp son obligatorios; la cédula o pasaporte según «Aplica cédula». */
+export const patientCreateSchemaFor = (appliesCedula: boolean) =>
+  patientSchema
+    .extend({
+      birthDate: birthDateField.refine((v) => v.length > 0, REQUIRED),
+      phone: phoneField.refine((v) => v.length > 0, REQUIRED),
     })
-}
+    .superRefine(requireDocumentForAdults(appliesCedula))
 
-/** Alta de paciente: fecha de nacimiento y WhatsApp son obligatorios; la cédula o pasaporte solo desde los 18 años. */
-export const patientCreateSchema = patientSchema
-  .extend({
-    birthDate: birthDateField.refine((v) => v.length > 0, REQUIRED),
-    phone: phoneField.refine((v) => v.length > 0, REQUIRED),
-  })
-  .superRefine(requireDocumentForAdults)
+/** Edición: la cédula o pasaporte también depende de «Aplica cédula». */
+export const patientEditSchemaFor = (appliesCedula: boolean) =>
+  patientSchema.superRefine(requireDocumentForAdults(appliesCedula))
 
-/** Edición: la cédula o pasaporte también es obligatoria desde los 18 años. */
-export const patientEditSchema = patientSchema.superRefine(
-  requireDocumentForAdults,
-)
+export const patientCreateSchema = patientCreateSchemaFor(true)
+export const patientEditSchema = patientEditSchemaFor(true)

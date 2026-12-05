@@ -31,12 +31,12 @@ export function Pagination({
   const from = total === 0 ? 0 : (page - 1) * rows + 1
   const to = Math.min(page * rows, total)
   return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
-      <div className="flex items-center gap-3">
-        <span className="text-muted text-sm">
+    <div className="border-border flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="text-muted text-sm whitespace-nowrap">
           {from}–{to} de {total} · Página {page} de {pages}
         </span>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             aria-label="Primera página"
             disabled={disabled || page <= 1}
@@ -72,7 +72,7 @@ export function Pagination({
         </div>
       </div>
       {onRowsChange && (
-        <label className="text-muted flex items-center gap-2 text-sm">
+        <label className="text-muted flex items-center gap-2 text-sm whitespace-nowrap">
           Filas por página
           <Select
             value={rows}

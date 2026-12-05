@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PatientForm } from './PatientForm'
@@ -100,6 +106,87 @@ describe('PatientForm (alta)', () => {
     await user.click(screen.getByRole('button', { name: 'Crear Paciente' }))
     expect((await screen.findAllByText('Campo requerido.')).length).toBe(3)
     expect(onSave).not.toHaveBeenCalled()
+  })
+})
+
+describe('PatientForm (direcciones)', () => {
+  it('permite varias direcciones y elegir cuál es la principal', async () => {
+    const onSave = vi.fn(async (values: PatientFormValues) => {
+      void values
+      return 'patient-1'
+    })
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <PatientForm
+          branches={[{ id: 'branch-1', name: 'Centro' }]}
+          onSave={onSave}
+          onCancel={() => undefined}
+        />
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Nombre Completo'), 'Paciente Demo')
+    for (const [label, value] of [
+      ['Cédula o Pasaporte', '00112345673'],
+      ['WhatsApp', '8095551234'],
+      ['Dirección', 'Calle 1'],
+    ] as const)
+      await user.type(screen.getByLabelText(label), value)
+    fireEvent.change(screen.getByLabelText('Fecha de Nacimiento'), {
+      target: { value: '1990-01-01' },
+    })
+    await user.click(screen.getByLabelText('Sucursal'))
+    await user.click(await screen.findByRole('option', { name: 'Centro' }))
+
+    await user.click(screen.getByRole('button', { name: 'Agregar dirección' }))
+    const [, second] = screen.getAllByLabelText('Dirección')
+    await user.type(second!, 'Calle 2')
+    await user.click(
+      screen.getByRole('button', { name: 'Marcar como principal' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Crear Paciente' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const saved = onSave.mock.calls[0]![0]
+    expect(saved.address).toBe('Calle 2')
+    expect(saved.additionalAddresses).toEqual([
+      expect.objectContaining({ address: 'Calle 1' }),
+    ])
+  })
+})
+
+describe('PatientForm (direcciones plegables)', () => {
+  it('cada dirección adicional se abre y se cierra solo cuando el usuario lo pide', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <PatientForm
+          branches={[{ id: 'branch-1', name: 'Centro' }]}
+          onSave={vi.fn()}
+          onCancel={() => undefined}
+        />
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+    expect(screen.queryByLabelText('2 en total')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Agregar dirección' }))
+    expect(screen.getByLabelText('2 en total')).toBeInTheDocument()
+    const header = screen.getByRole('button', { name: 'Dirección 2' })
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByLabelText('Dirección')).toHaveLength(2)
+
+    await user.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getAllByLabelText('Dirección')).toHaveLength(1)
+
+    await user.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByLabelText('Dirección')).toHaveLength(2)
   })
 })
 

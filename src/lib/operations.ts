@@ -721,7 +721,7 @@ const activityLabels: Record<string, string> = {
   treatment_paused: 'Tratamiento Pausado',
   treatment_finished: 'Tratamiento Finalizado',
   treatment_resumed: 'Tratamiento Reanudado',
-  coverage_adjusted: 'Fin de Cobertura Ajustado',
+  coverage_adjusted: 'Última Dosis Ajustada',
   prescription_renewed: 'Receta Renovada',
   delivery: 'Entrega Registrada',
   reversal: 'Movimiento Revertido',

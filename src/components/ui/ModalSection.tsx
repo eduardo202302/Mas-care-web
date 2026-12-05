@@ -51,6 +51,7 @@ export function ModalSection({
   title,
   action,
   actionRight = false,
+  headerEnd,
   count,
   children,
   className,
@@ -61,6 +62,8 @@ export function ModalSection({
   icon: ReactNode
   title: string
   action?: ReactNode
+  /** Contenido al final del encabezado, a la derecha y antes del botón de contraer. */
+  headerEnd?: ReactNode
   /** Coloca la acción a la derecha, junto al botón de contraer, en vez de junto al título. */
   actionRight?: boolean
   /** Círculo con un número junto al título (p. ej. cantidad de elementos). */
@@ -172,13 +175,23 @@ export function ModalSection({
               {action}
             </div>
           )}
+          {headerEnd && (
+            <div
+              className={cn(
+                'flex shrink-0 items-center',
+                !(action && actionRight) && 'ml-auto',
+              )}
+            >
+              {headerEnd}
+            </div>
+          )}
           {canCollapse && (
             <div
               {...toggleProps}
               aria-label={open ? 'Contraer sección' : 'Expandir sección'}
               className={cn(
                 'text-petroleo cursor-pointer rounded p-1 hover:bg-white/60',
-                !(action && actionRight) && 'ml-auto',
+                !(action && actionRight) && !headerEnd && 'ml-auto',
               )}
             >
               <ChevronDown

@@ -145,7 +145,7 @@ export function MenuItemForm({
     <form noValidate className="grid gap-5" onSubmit={handleSubmit(submit)}>
       <ModalSection
         icon={<TextCursorInput className="size-4" />}
-        title="Datos Del Ítem"
+        title="Datos del Ítem"
       >
         <TextField
           label="Nombre"

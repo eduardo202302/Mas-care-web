@@ -10,6 +10,8 @@ import {
   PlayCircle,
   RefreshCw,
 } from 'lucide-react'
+import { StageBadge } from '@/components/StageBadge'
+import { TreatmentConsentBadge } from '@/features/patients/consentStatus'
 import { StatusChip } from '@/components/StatusChip'
 import {
   coverageReachesEndDate,
@@ -37,9 +39,6 @@ import type { TreatmentActionType } from './TreatmentActionDialog'
 
 const neutralChip =
   'inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800'
-
-const followUpChip =
-  'inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-900'
 
 /** Con entrega registrada y sin reposición abierta: el paciente ya tiene el medicamento. */
 function isDelivered(treatment: Treatment, hasOpenCycle: boolean) {
@@ -241,9 +240,7 @@ export function TreatmentList({
                         </span>
                       ) : null}
                       {followUpLabels?.get(treatment.id) && (
-                        <span className={followUpChip}>
-                          {followUpLabels.get(treatment.id)}
-                        </span>
+                        <StageBadge name={followUpLabels.get(treatment.id)} />
                       )}
                       {treatment.prescription_flag && (
                         <StatusChip status="Receta por renovar" />
@@ -325,6 +322,13 @@ export function TreatmentList({
                     <span className="pd-bad">{notice.suffix}</span>)
                   </Line>
                 )}
+                <Line label="Consentimiento">
+                  <TreatmentConsentBadge
+                    patientId={treatment.patientId}
+                    treatmentId={treatment.id}
+                    className="align-middle"
+                  />
+                </Line>
               </ul>
               {treatment.statusReason && (
                 <p className="text-muted mb-3 text-xs">
@@ -447,9 +451,7 @@ export function ActiveTreatmentsPanel({
                   <span className={neutralChip}>Activo</span>
                 ) : null}
                 {followUpLabels?.get(treatment.id) && (
-                  <span className={followUpChip}>
-                    {followUpLabels.get(treatment.id)}
-                  </span>
+                  <StageBadge name={followUpLabels.get(treatment.id)} />
                 )}
               </span>
             </div>

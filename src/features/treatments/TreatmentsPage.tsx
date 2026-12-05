@@ -76,7 +76,7 @@ type TreatmentRow = Treatment & {
 /** Solo cuenta una entrega o compra real: un tratamiento recién creado no tiene última compra. */
 const lastPurchaseAt = (item: TreatmentRow) => item.last_purchase_at
 
-/** Día del aviso de reposición: fin de cobertura menos los días de aviso del tratamiento. */
+/** Día del aviso de reposición: última dosis menos los días de aviso del tratamiento. */
 function reminderOn(item: TreatmentRow): string {
   const end = item.coverageEndOn?.slice(0, 10)
   if (!end || item.noticeLeadDays == null) return ''
@@ -165,9 +165,9 @@ const columns = [
   'Dosis y Frecuencia',
   'Doctor',
   'Última Compra',
-  'Fin de Cobertura',
+  'Última Dosis',
   'Días Restantes',
-  'Cobertura',
+  'Estado Vigencia',
   'Recordatorio',
 ]
 
@@ -446,7 +446,7 @@ export default function TreatmentsPage() {
     )
   addChip(
     'derived',
-    'Cobertura',
+    'Estado Vigencia',
     derivedOptions.find((option) => option.value === derived)?.label ?? derived,
   )
   addChip(
@@ -461,8 +461,8 @@ export default function TreatmentsPage() {
   addChip('doctor', 'Doctor', applied.doctor)
   addChip('purchaseFrom', 'Última compra desde', applied.purchaseFrom)
   addChip('purchaseTo', 'Última compra hasta', applied.purchaseTo)
-  addChip('coverageFrom', 'Fin de cobertura desde', applied.coverageFrom)
-  addChip('coverageTo', 'Fin de cobertura hasta', applied.coverageTo)
+  addChip('coverageFrom', 'Última dosis desde', applied.coverageFrom)
+  addChip('coverageTo', 'Última dosis hasta', applied.coverageTo)
   const filterCount = chips.length
 
   return (
@@ -571,11 +571,11 @@ export default function TreatmentsPage() {
             </Select>
           </FilterField>
           <FilterField
-            label="Estado de Cobertura"
+            label="Estado Vigencia"
             icon={<Activity className="size-4" />}
           >
             <Select
-              aria-label="Estado de cobertura"
+              aria-label="Estado vigencia"
               value={filterDraft.derived}
               onChange={(event) =>
                 setFilterDraft({
@@ -701,12 +701,12 @@ export default function TreatmentsPage() {
             />
           </FilterField>
           <FilterField
-            label="Fin de Cobertura Desde"
+            label="Última Dosis Desde"
             icon={<CalendarDays className="size-4" />}
           >
             <input
               type="date"
-              aria-label="Fin de cobertura desde"
+              aria-label="Última dosis desde"
               value={filterDraft.coverageFrom}
               onChange={(event) =>
                 setFilterDraft({
@@ -718,12 +718,12 @@ export default function TreatmentsPage() {
             />
           </FilterField>
           <FilterField
-            label="Fin de Cobertura Hasta"
+            label="Última Dosis Hasta"
             icon={<CalendarDays className="size-4" />}
           >
             <input
               type="date"
-              aria-label="Fin de cobertura hasta"
+              aria-label="Última dosis hasta"
               value={filterDraft.coverageTo}
               onChange={(event) =>
                 setFilterDraft({

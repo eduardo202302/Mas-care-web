@@ -19,6 +19,7 @@ import { Select } from '@/components/ui/Select'
 import { useCan, useMe } from '@/lib/permissions'
 import { compareValues } from '@/lib/table-sort'
 import {
+  daysRemainingLabel,
   deliveredQuantityLabel,
   formatDate,
   formatQuantity,
@@ -68,7 +69,7 @@ const printHeaders = [
   'Paciente',
   'Medicamento',
   'Dosis y Frecuencia',
-  'Fin Cobertura',
+  'Última Dosis',
   'Tipo Compra',
   'Fecha Creación',
 ]
@@ -81,6 +82,9 @@ function printRow(card: BoardCard): string[] {
   )
   const coverage = [
     extra.coverage_end_on ? formatDate(extra.coverage_end_on) : '',
+    extra.coverage_end_on && card.days_remaining != null
+      ? daysRemainingLabel(card.days_remaining)
+      : '',
     purchased ? `Cantidad comprada: ${purchased}` : '',
   ]
     .filter(Boolean)
@@ -145,7 +149,7 @@ const columns: Column[] = [
   },
   {
     key: 'coverage',
-    label: 'Fin Cobertura',
+    label: 'Última Dosis',
     value: (card) => extraOf(card).coverage_end_on ?? '',
   },
   {
@@ -267,9 +271,16 @@ export function MyCreatedCyclesTable({ className }: { className?: string }) {
         )
         return (
           <div className="grid gap-0.5">
-            <span>
-              {extra.coverage_end_on ? formatDate(extra.coverage_end_on) : ''}
-            </span>
+            <div className="flex items-baseline justify-between gap-4">
+              <span>
+                {extra.coverage_end_on ? formatDate(extra.coverage_end_on) : ''}
+              </span>
+              {extra.coverage_end_on && card.days_remaining != null && (
+                <span className="text-sm font-semibold whitespace-nowrap text-emerald-700 tabular-nums">
+                  {daysRemainingLabel(card.days_remaining)}
+                </span>
+              )}
+            </div>
             {purchased && (
               <span className="text-muted text-xs">
                 Cantidad comprada: {purchased}

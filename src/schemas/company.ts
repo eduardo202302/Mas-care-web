@@ -98,6 +98,7 @@ export const companyFormSchema = z.object({
   description: optionalTextField(2_000),
   linkedinUrl: optionalTextField(300),
   googleMapsApiKey: optionalTextField(500),
+  appliesCedula: z.boolean(),
   businessHours: weeklyScheduleSchema.refine(hasOpenDay, {
     message: 'Indica el horario: abre al menos un día.',
   }),
