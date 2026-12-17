@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  BellRing,
   CalendarClock,
   ClipboardList,
   History,
@@ -12,6 +13,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { Tabs } from '@/components/ui/Tabs'
 import { ModalSection } from '@/components/ui/ModalSection'
+import { OverflowTooltip } from '@/components/ui/MoreBubble'
 import { FormFooter } from '@/components/ui/FormMode'
 import { Select } from '@/components/ui/Select'
 import { TextField } from '@/components/ui/TextField'
@@ -20,9 +22,14 @@ import { DateTime12Field } from '@/components/ui/DateTime12Field'
 import { api } from '@/lib/http'
 import type { paths } from '@/lib/api-types'
 import {
+  alertStatusLabel,
+  alertStatusName,
+  alertStatusTransitions,
   formatDateTime12h,
+  isAlertOverdue,
   isTaskActive,
   isTaskOverdue,
+  taskDueDaysLabel,
   taskDueLabel,
   taskEventLabel,
   taskPriorities,
@@ -76,13 +83,30 @@ function draftOf(task: Task): Draft {
   }
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+function Field({
+  label,
+  value,
+  note,
+}: {
+  label: string
+  value: string
+  note?: string
+}) {
   return (
     <div className="min-w-0">
-      <dt className="text-muted text-[11px] font-semibold uppercase">
+      <dt className="text-muted text-[11px] font-semibold tracking-wide uppercase">
         {label}
       </dt>
-      <dd className="text-ink mt-0.5 truncate text-sm">{value}</dd>
+      <dd className="text-ink mt-0.5 text-sm font-medium">
+        <span className="inline-block max-w-full rounded-md border border-emerald-300 bg-emerald-100 px-2 py-0.5 align-top text-emerald-700">
+          <OverflowTooltip>{value}</OverflowTooltip>
+        </span>
+        {note && (
+          <span className="mt-1 block text-xs font-semibold text-red-600">
+            {note}
+          </span>
+        )}
+      </dd>
     </div>
   )
 }
@@ -145,6 +169,11 @@ export function TaskDetailDialog({
     startRescheduling ? '' : null,
   )
   const rescheduling = rescheduleDue !== null
+  const rescheduleInPast =
+    task.isAlert === true &&
+    rescheduleDue !== null &&
+    rescheduleDue.includes('T') &&
+    new Date(rescheduleDue).getTime() <= Date.now()
 
   const events = useQuery({
     queryKey: ['tasks', 'events', task.id],
@@ -177,6 +206,17 @@ export function TaskDetailDialog({
     (Object.keys(draft) as (keyof Draft)[]).every(
       (key) => draft[key] === base[key],
     )
+  // En una alerta la fecha solo se puede cambiar al elegir «Reprogramada», y entonces es obligatorio cambiarla.
+  const dueLocked =
+    task.isAlert === true && draft !== null && draft.status !== 'rescheduled'
+  const needsNewDue =
+    task.isAlert === true &&
+    draft !== null &&
+    draft.status === 'rescheduled' &&
+    base.status !== 'rescheduled' &&
+    (draft.dueAt === base.dueAt ||
+      !draft.dueAt.includes('T') ||
+      new Date(draft.dueAt).getTime() <= Date.now())
   const initialDue = base.dueAt
   const minDue =
     initialDue && initialDue < todayStartInput()
@@ -271,6 +311,7 @@ export function TaskDetailDialog({
       if (
         !rescheduleDue.includes('T') ||
         rescheduleDue === base.dueAt ||
+        rescheduleInPast ||
         reschedule.isPending
       )
         return
@@ -324,7 +365,12 @@ export function TaskDetailDialog({
     }
   }
   const editable = isTaskActive(task.status)
-  const overdue = isTaskOverdue(task)
+  const isAlert = task.isAlert === true
+  const noun = isAlert ? 'alerta' : 'tarea'
+  const Noun = isAlert ? 'Alerta' : 'Tarea'
+  const statusName = (status: TaskStatus) =>
+    isAlert ? alertStatusName(status) : taskStatusLabel(status)
+  const overdue = isAlert ? isAlertOverdue(task) : isTaskOverdue(task)
   const patientOptionMissing =
     task.patient &&
     !patients.data?.data.some((item) => item.id === task.patient?.id)
@@ -346,7 +392,7 @@ export function TaskDetailDialog({
   const linkedHeader =
     treatmentHeader || patientHeader
       ? ({
-          title: editing ? 'Editar Tarea' : 'Detalle de la Tarea',
+          title: editing ? `Editar ${Noun}` : `Detalle de la ${Noun}`,
           titleStyle: { color: '#000', fontSize: '0.9rem' },
           titleAside: treatmentHeader || task.title,
           description: patientHeader || undefined,
@@ -358,11 +404,17 @@ export function TaskDetailDialog({
   return (
     <>
       <Dialog
-        title={editing ? 'Editar Tarea' : task.title}
+        title={editing ? `Editar ${Noun}` : task.title}
         titleAside={editing ? task.title : undefined}
-        description={editing ? undefined : 'Detalle de la tarea'}
+        description={editing ? undefined : `Detalle de la ${noun}`}
         {...linkedHeader}
-        icon={<ClipboardList className="size-5" />}
+        icon={
+          isAlert ? (
+            <BellRing className="size-5" />
+          ) : (
+            <ClipboardList className="size-5" />
+          )
+        }
         compactHeader
         size="lg"
         bodyClassName="pt-3"
@@ -376,8 +428,14 @@ export function TaskDetailDialog({
           }}
         >
           <ModalSection
-            icon={<ClipboardList className="size-4" />}
-            title="Detalles de la Tarea"
+            icon={
+              isAlert ? (
+                <BellRing className="size-4" />
+              ) : (
+                <ClipboardList className="size-4" />
+              )
+            }
+            title={`Detalles de la ${Noun}`}
             collapsible={false}
           >
             {draft ? (
@@ -395,25 +453,36 @@ export function TaskDetailDialog({
                 <EditField label="Estado">
                   <Select
                     value={draft.status}
-                    onChange={(event) =>
-                      update({ status: event.target.value as TaskStatus })
-                    }
+                    onChange={(event) => {
+                      const status = event.target.value as TaskStatus
+                      update({
+                        status,
+                        ...(isAlert && status !== 'rescheduled'
+                          ? { dueAt: base.dueAt }
+                          : {}),
+                      })
+                    }}
                     className={taskControl}
                   >
-                    {[task.status, ...taskStatusTransitions[task.status]].map(
-                      (value) => (
-                        <option
-                          key={value}
-                          value={value}
-                          disabled={value === 'done' && !draft.patientId}
-                        >
-                          {taskStatusLabel(value)}
-                        </option>
-                      ),
-                    )}
+                    {[
+                      task.status,
+                      ...(isAlert
+                        ? alertStatusTransitions
+                        : taskStatusTransitions)[task.status],
+                    ].map((value) => (
+                      <option
+                        key={value}
+                        value={value}
+                        disabled={value === 'done' && !draft.patientId}
+                      >
+                        {statusName(value)}
+                      </option>
+                    ))}
                   </Select>
                 </EditField>
-                <div className="grid content-start gap-1.5">
+                <div
+                  className={isAlert ? 'hidden' : 'grid content-start gap-1.5'}
+                >
                   <div className="flex h-5 items-center gap-1.5">
                     <span className="text-ink text-sm font-medium">Tipo</span>
                     <Button
@@ -444,25 +513,27 @@ export function TaskDetailDialog({
                     ))}
                   </Select>
                 </div>
-                <EditField label="Prioridad" required>
-                  <Select
-                    value={draft.priority}
-                    onChange={(event) =>
-                      update({ priority: event.target.value as TaskPriority })
-                    }
-                    className={taskControl}
-                    required
-                  >
-                    <option value="" disabled>
-                      Selecciona una prioridad
-                    </option>
-                    {taskPriorities.map((value) => (
-                      <option key={value} value={value}>
-                        {taskPriorityLabels[value]}
+                {!isAlert && (
+                  <EditField label="Prioridad" required>
+                    <Select
+                      value={draft.priority}
+                      onChange={(event) =>
+                        update({ priority: event.target.value as TaskPriority })
+                      }
+                      className={taskControl}
+                      required
+                    >
+                      <option value="" disabled>
+                        Selecciona una prioridad
                       </option>
-                    ))}
-                  </Select>
-                </EditField>
+                      {taskPriorities.map((value) => (
+                        <option key={value} value={value}>
+                          {taskPriorityLabels[value]}
+                        </option>
+                      ))}
+                    </Select>
+                  </EditField>
+                )}
                 <div className="grid content-start gap-1.5 sm:col-span-2">
                   <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
                     Fecha y Hora de Vencimiento
@@ -472,94 +543,119 @@ export function TaskDetailDialog({
                     value={draft.dueAt}
                     min={minDue}
                     required
+                    disabled={dueLocked}
                     onChange={(value) => update({ dueAt: value })}
                   />
+                  {needsNewDue && (
+                    <span role="status" className="text-xs text-amber-700">
+                      Para reprogramar elige una nueva fecha y hora futuras.
+                    </span>
+                  )}
                 </div>
-                <EditField label="Recordatorio">
-                  <Select
-                    value={draft.reminder}
-                    onChange={(event) =>
-                      update({ reminder: event.target.value })
-                    }
-                    className={taskControl}
-                  >
-                    {taskReminderOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                </EditField>
-                <EditField label="Paciente" optional>
-                  <Select
-                    value={draft.patientId}
-                    onChange={(event) =>
-                      update({ patientId: event.target.value })
-                    }
-                    className={taskControl}
-                  >
-                    <option value="">Sin paciente</option>
-                    {patientOptionMissing && task.patient && (
-                      <option value={task.patient.id}>
-                        {task.patient.fullName}
-                      </option>
-                    )}
-                    {(patients.data?.data ?? []).map((patient) => (
-                      <option key={patient.id} value={patient.id}>
-                        {patient.fullName}
-                      </option>
-                    ))}
-                  </Select>
-                </EditField>
-                <EditField label="Asignada a" optional>
-                  <Select
-                    value={draft.assignedTo}
-                    onChange={(event) =>
-                      update({ assignedTo: event.target.value })
-                    }
-                    className={taskControl}
-                  >
-                    <option value="">Sin asignar</option>
-                    {task.assignee &&
-                      !users.data?.data.some(
-                        (user) => user.id === task.assignedTo,
-                      ) && (
-                        <option value={task.assignedTo ?? ''}>
-                          {task.assignee.name}
+                {!isAlert && (
+                  <EditField label="Recordatorio">
+                    <Select
+                      value={draft.reminder}
+                      onChange={(event) =>
+                        update({ reminder: event.target.value })
+                      }
+                      className={taskControl}
+                    >
+                      {taskReminderOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </EditField>
+                )}
+                {!isAlert && (
+                  <EditField label="Paciente" optional>
+                    <Select
+                      value={draft.patientId}
+                      onChange={(event) =>
+                        update({ patientId: event.target.value })
+                      }
+                      className={taskControl}
+                    >
+                      <option value="">Sin paciente</option>
+                      {patientOptionMissing && task.patient && (
+                        <option value={task.patient.id}>
+                          {task.patient.fullName}
                         </option>
                       )}
-                    {(users.data?.data ?? []).map((user) => (
-                      <option key={user.id} value={user.id}>
-                        {user.name} - {user.numericId}
-                      </option>
-                    ))}
-                  </Select>
-                </EditField>
-                <EditField
-                  label="Descripción"
-                  optional
-                  className="sm:col-span-3"
-                >
-                  <TextAreaField
-                    className="min-h-8 py-1.5 text-sm"
-                    value={draft.description}
-                    onChange={(event) =>
-                      update({ description: event.target.value })
-                    }
-                    maxLength={5000}
-                    placeholder="Detalles para quien atienda la tarea"
-                  />
-                </EditField>
+                      {(patients.data?.data ?? []).map((patient) => (
+                        <option key={patient.id} value={patient.id}>
+                          {patient.fullName}
+                        </option>
+                      ))}
+                    </Select>
+                  </EditField>
+                )}
+                {!isAlert && (
+                  <>
+                    <EditField label="Asignada a" optional>
+                      <Select
+                        value={draft.assignedTo}
+                        onChange={(event) =>
+                          update({ assignedTo: event.target.value })
+                        }
+                        className={taskControl}
+                      >
+                        <option value="">Sin asignar</option>
+                        {task.assignee &&
+                          !users.data?.data.some(
+                            (user) => user.id === task.assignedTo,
+                          ) && (
+                            <option value={task.assignedTo ?? ''}>
+                              {task.assignee.name}
+                            </option>
+                          )}
+                        {(users.data?.data ?? []).map((user) => (
+                          <option key={user.id} value={user.id}>
+                            {user.name} - {user.numericId}
+                          </option>
+                        ))}
+                      </Select>
+                    </EditField>
+                    <EditField
+                      label="Descripción"
+                      optional
+                      className="sm:col-span-3"
+                    >
+                      <TextAreaField
+                        className="min-h-8 py-1.5 text-sm"
+                        value={draft.description}
+                        onChange={(event) =>
+                          update({ description: event.target.value })
+                        }
+                        maxLength={5000}
+                        placeholder={`Detalles para quien atienda la ${noun}`}
+                      />
+                    </EditField>
+                  </>
+                )}
               </div>
             ) : (
               <>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-                  <Field label="Estado" value={taskStatusLabel(task.status)} />
-                  <Field label="Tipo" value={taskTypeLabel(task)} />
                   <Field
-                    label="Prioridad"
-                    value={taskPriorityLabels[task.priority]}
+                    label="Estado"
+                    value={
+                      isAlert
+                        ? alertStatusLabel(task)
+                        : taskStatusLabel(task.status)
+                    }
                   />
+                  {!isAlert && (
+                    <Field label="Tipo" value={taskTypeLabel(task)} />
+                  )}
+                  {!isAlert && (
+                    <Field
+                      label="Prioridad"
+                      value={taskPriorityLabels[task.priority]}
+                    />
+                  )}
                   <Field
                     label="Paciente"
                     value={
@@ -570,10 +666,12 @@ export function TaskDetailDialog({
                         : 'Sin paciente'
                     }
                   />
-                  <Field
-                    label="Asignada a"
-                    value={task.assignee?.name ?? 'Sin asignar'}
-                  />
+                  {!isAlert && (
+                    <Field
+                      label="Asignada a"
+                      value={task.assignee?.name ?? 'Sin asignar'}
+                    />
+                  )}
                   {task.treatment && (
                     <Field
                       label="Tratamiento"
@@ -599,6 +697,12 @@ export function TaskDetailDialog({
                       }
                     />
                   )}
+                  {isAlert && (
+                    <Field
+                      label="Creado por"
+                      value={task.createdBy?.name ?? 'Sistema'}
+                    />
+                  )}
                   {rescheduling ? (
                     <div className="col-span-2 grid content-start gap-1.5">
                       <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
@@ -611,12 +715,22 @@ export function TaskDetailDialog({
                         required
                         onChange={setRescheduleDue}
                       />
+                      {rescheduleInPast && (
+                        <span role="alert" className="text-xs text-red-700">
+                          Elige una fecha y hora futuras: si ya pasó, la alerta
+                          seguiría vencida.
+                        </span>
+                      )}
                     </div>
                   ) : (
-                    <Field label="Vence" value={taskDueLabel(task)} />
+                    <Field
+                      label="Vence"
+                      value={taskDueLabel(task)}
+                      note={isAlert ? taskDueDaysLabel(task) : ''}
+                    />
                   )}
                 </dl>
-                {task.description && (
+                {!isAlert && task.description && (
                   <p className="text-muted border-border border-t pt-3 text-sm leading-6 whitespace-pre-wrap">
                     {task.description}
                   </p>
@@ -714,7 +828,7 @@ export function TaskDetailDialog({
                               {' '}
                               · Estado:{' '}
                               <span className="text-ink font-semibold">
-                                {taskStatusLabel(commentStatus.get(event.id)!)}
+                                {statusName(commentStatus.get(event.id)!)}
                               </span>
                             </>
                           )}
@@ -732,7 +846,9 @@ export function TaskDetailDialog({
                 {history.map((event) => (
                   <li key={event.id} className="relative">
                     <span className="bg-tealmax absolute top-1.5 -left-[21px] size-2 rounded-full" />
-                    <p className="text-ink text-sm">{taskEventLabel(event)}</p>
+                    <p className="text-ink text-sm">
+                      {taskEventLabel(event, statusName)}
+                    </p>
                     <p className="text-muted text-xs">
                       {event.author?.name ?? 'Sistema'} ·{' '}
                       {formatDateTime12h(event.createdAt)}
@@ -743,8 +859,8 @@ export function TaskDetailDialog({
                   <span className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-slate-300" />
                   <p className="text-ink text-sm">
                     {task.autoGenerated
-                      ? 'Tarea creada automáticamente'
-                      : 'Tarea creada'}
+                      ? `${Noun} creada automáticamente`
+                      : `${Noun} creada`}
                   </p>
                   <p className="text-muted text-xs">
                     {formatDateTime12h(task.createdAt)}
@@ -756,12 +872,12 @@ export function TaskDetailDialog({
 
           {save.isError && (
             <p role="alert" className="text-sm text-red-700">
-              No pudimos guardar la tarea. {save.error.message}
+              No pudimos guardar la {noun}. {save.error.message}
             </p>
           )}
           {reschedule.isError && (
             <p role="alert" className="text-sm text-red-700">
-              No pudimos reprogramar la tarea. {reschedule.error.message}
+              No pudimos reprogramar la {noun}. {reschedule.error.message}
             </p>
           )}
 
@@ -772,15 +888,20 @@ export function TaskDetailDialog({
             submitting={save.isPending || reschedule.isPending}
             unchanged={
               rescheduling
-                ? rescheduleDue === base.dueAt || !rescheduleDue.includes('T')
-                : unchanged
+                ? rescheduleDue === base.dueAt ||
+                  !rescheduleDue.includes('T') ||
+                  rescheduleInPast
+                : unchanged || needsNewDue
             }
             onClose={
               rescheduling ? cancelReschedule : editing ? cancelEdit : onClose
             }
             onEdit={canWrite && editable ? startEdit : undefined}
             extra={
-              canWrite && overdue && !editing && !rescheduling ? (
+              canWrite &&
+              (isAlert ? editable : overdue) &&
+              !editing &&
+              !rescheduling ? (
                 <Button
                   type="button"
                   className="w-full sm:w-auto"

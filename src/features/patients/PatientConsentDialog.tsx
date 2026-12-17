@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ConsentBadge,
@@ -15,7 +15,6 @@ import {
   Pill,
   ShieldCheck,
   Wallet,
-  X,
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -28,6 +27,8 @@ import { openFile } from '@/features/treatments/DoseTracking'
 import { api } from '@/lib/http'
 import { formatDate } from '@/lib/treatments'
 import type { components } from '@/lib/api-types'
+import { CHANNELS } from './consentChannels'
+import { ConsentEvidenceField } from './ConsentEvidenceField'
 
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -36,23 +37,12 @@ type PaymentMethod = NonNullable<
   components['schemas']['ConsentInput']['paymentMethod']
 >
 
-const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024
-const EVIDENCE_TYPES = 'image/jpeg,image/png,image/webp,application/pdf'
-
 export const paymentMethodLabels: Record<PaymentMethod, string> = {
   cash: 'Efectivo',
   card: 'Tarjeta',
   transfer: 'Transferencia',
 }
 
-/** Todos los canales de comunicación del sistema. */
-const CHANNELS: { value: Channel; label: string }[] = [
-  { value: 'whatsapp', label: 'WhatsApp' },
-  { value: 'call', label: 'Llamada' },
-  { value: 'sms', label: 'SMS' },
-  { value: 'telegram', label: 'Telegram' },
-  { value: 'email', label: 'Gmail' },
-]
 
 const channelLabels: Record<string, string> = Object.fromEntries(
   CHANNELS.map((item) => [item.value, item.label]),
@@ -78,7 +68,6 @@ export function PatientConsentDialog({
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
-  const fileInput = useRef<HTMLInputElement>(null)
   const [granted, setGranted] = useState(true)
   // Con un solo tratamiento activo no hay nada que elegir: parte seleccionado.
   const [treatmentId, setTreatmentId] = useState(
@@ -93,7 +82,6 @@ export function PatientConsentDialog({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('')
   const [evidence, setEvidence] = useState('')
   const [file, setFile] = useState<File | null>(null)
-  const [fileError, setFileError] = useState<string | null>(null)
 
   const save = useMutation({
     mutationFn: () => {
@@ -115,16 +103,6 @@ export function PatientConsentDialog({
       onClose()
     },
   })
-
-  function pickFile(next: File | undefined) {
-    if (!next) return
-    setFileError(null)
-    if (next.size > MAX_EVIDENCE_BYTES) {
-      setFileError('El archivo supera los 10 MB.')
-      return
-    }
-    setFile(next)
-  }
 
   return (
     <Dialog
@@ -253,55 +231,7 @@ export function PatientConsentDialog({
               )}
             </Select>
           </div>
-          <div className="grid gap-1.5">
-            <span className="text-ink text-sm font-medium">
-              Evidencia (Opcional)
-            </span>
-            <input
-              ref={fileInput}
-              type="file"
-              accept={EVIDENCE_TYPES}
-              aria-label="Adjuntar evidencia"
-              className="sr-only"
-              onChange={(event) => {
-                pickFile(event.target.files?.[0])
-                event.target.value = ''
-              }}
-            />
-            {file ? (
-              <div className="border-border flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-sm">
-                <span className="text-ink flex min-w-0 items-center gap-2">
-                  <Paperclip className="text-tealmax size-4 shrink-0" />
-                  <span className="truncate" title={file.name}>
-                    {file.name}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  aria-label="Quitar evidencia"
-                  title="Quitar"
-                  onClick={() => setFile(null)}
-                  className="text-muted shrink-0 rounded p-0.5 hover:text-red-600"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            ) : (
-              <Button
-                type="button"
-                className="w-full justify-start"
-                onClick={() => fileInput.current?.click()}
-              >
-                <Paperclip className="size-4" />
-                Adjuntar imagen o PDF
-              </Button>
-            )}
-            {fileError && (
-              <p role="alert" className="text-xs text-red-700">
-                {fileError}
-              </p>
-            )}
-          </div>
+          <ConsentEvidenceField file={file} onChange={setFile} />
           <TextField
             label="Nota de la Evidencia (Opcional)"
             value={evidence}
@@ -327,7 +257,7 @@ export function PatientConsentDialog({
   )
 }
 
-function SummaryRow({
+export function SummaryRow({
   icon: Icon,
   label,
   children,

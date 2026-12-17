@@ -57,6 +57,7 @@ export function SaleDateDialog({
       icon={<CalendarClock className="size-5" />}
       compactHeader
       dense
+      size="sm"
       bodyClassName="pt-3"
       onClose={() => {
         if (!pending) onClose()

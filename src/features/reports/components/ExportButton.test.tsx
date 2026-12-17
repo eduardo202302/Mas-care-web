@@ -17,6 +17,8 @@ function meResponse(permissions: string[]): components['schemas']['Me'] {
       name: 'Farmacia Demo',
       googleMapsApiKey: null,
       appliesCedula: true,
+      requiresCourier: false,
+      transferDetails: null,
     },
     allBranches: false,
     roleId: null,

@@ -49,4 +49,5 @@ export type DoctorBaseFormValues = z.infer<typeof doctorSchema>
 export type DoctorFormValues = DoctorBaseFormValues & {
   specialtyIds: string[]
   medicalCenterIds: string[]
+  primaryMedicalCenterId: string | null
 }

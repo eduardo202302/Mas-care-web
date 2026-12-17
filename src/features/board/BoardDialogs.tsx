@@ -97,8 +97,12 @@ export function BoardNoticeDialog({
     medicationName: card.medication.nombre,
     phone: patient.data.phone,
     phoneHasWhatsapp: patient.data.phoneHasWhatsapp,
+    email: patient.data.email,
     preferredChannel: patient.data.preferredChannel,
     reminderConsent: patient.data.reminderConsent,
+    deliveryType:
+      (patient.data as { deliveryType?: NoticeTarget['deliveryType'] })
+        .deliveryType ?? null,
   }
   return (
     <NoticeDialog

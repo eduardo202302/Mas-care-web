@@ -125,6 +125,8 @@ type Props = SelectHTMLAttributes<HTMLSelectElement> & {
   starFirst?: boolean
   /** Dibuja cada opción de la lista a su manera (p. ej. con un icono); el campo cerrado sigue mostrando el texto. */
   renderOption?: (option: { value: string; label: string }) => ReactNode
+  /** Cada vez que sube (y es mayor que 0) enfoca el campo y abre la lista. */
+  openSignal?: number
 }
 
 /**
@@ -150,6 +152,7 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
     keepOrder = false,
     starFirst = true,
     renderOption,
+    openSignal = 0,
     children,
     ...nativeProps
   },
@@ -278,6 +281,14 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
     }
     setOpen(true)
   }
+
+  const openListRef = useRef(openList)
+  openListRef.current = openList
+  useEffect(() => {
+    if (!openSignal) return
+    inputRef.current?.focus()
+    openListRef.current()
+  }, [openSignal])
 
   function closeList() {
     setOpen(false)

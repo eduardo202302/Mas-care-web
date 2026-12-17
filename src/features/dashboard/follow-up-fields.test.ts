@@ -38,6 +38,26 @@ describe('follow-up fields', () => {
     expect(missingFollowUpFields('entregado_mensajero', {})).toEqual([])
   })
 
+  it('el tipo de entrega es opcional y solo viaja si está lleno', () => {
+    for (const state of [
+      'preparado',
+      'entregado_mensajero',
+      'entregado',
+      'entregado_domicilio',
+      'entregado_cliente',
+    ] as const) {
+      expect(
+        missingFollowUpFields(state, { delivered_by: 'Luis' }),
+      ).toEqual([])
+    }
+    expect(
+      followUpBody('preparado', { delivery_type: 'mensajero', note: 'Ok' }),
+    ).toEqual({ delivery_type: 'mensajero', note: 'Ok' })
+    expect(followUpBody('entregado_mensajero', { delivery_type: '' })).toEqual(
+      {},
+    )
+  })
+
   it('retiro cliente takes an optional pickup date and time', () => {
     expect(missingFollowUpFields('entregado', {})).toEqual([])
     const body = followUpBody('entregado', {

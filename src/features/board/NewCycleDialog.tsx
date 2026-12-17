@@ -21,7 +21,7 @@ import { DoseScheduleCard } from '@/features/treatments/DoseTracking'
 import { CreateTreatmentDialog } from '@/features/treatments/CreateTreatmentDialog'
 import { SaleDateDialog } from './SaleDateDialog'
 import type { PickerPatient } from '@/features/treatments/PatientPicker'
-import { useCan } from '@/lib/permissions'
+import { useCan, useMe } from '@/lib/permissions'
 import { useActiveBranch } from '@/lib/active-branch'
 import { TreatmentConsentBadge } from '@/features/patients/consentStatus'
 import {
@@ -430,13 +430,24 @@ export function NewCycleDialog({
   })
   // Solo los pacientes de la sucursal en la que se está trabajando.
   const { branchId: activeBranchId, ready: branchReady } = useActiveBranch()
+  // Sin «ver todas las reposiciones» solo salen los pacientes de los que el usuario es responsable.
+  const canViewAll = useCan('cycles:view-all')
+  const meId = useMe().data?.user.id
+  const responsibleFilter = canViewAll ? '' : (meId ?? '')
   const patients = useQuery({
-    queryKey: ['patients', { limit: 100, branchId: activeBranchId }],
+    queryKey: [
+      'patients',
+      {
+        limit: 100,
+        branchId: activeBranchId,
+        responsibleUserId: responsibleFilter,
+      },
+    ],
     queryFn: () =>
       api<{ data: Patient[] }>(
-        `/api/v1/patients?limit=100${activeBranchId ? `&branchId=${encodeURIComponent(activeBranchId)}` : ''}`,
+        `/api/v1/patients?limit=100${activeBranchId ? `&branchId=${encodeURIComponent(activeBranchId)}` : ''}${responsibleFilter ? `&responsibleUserId=${encodeURIComponent(responsibleFilter)}` : ''}`,
       ),
-    enabled: branchReady,
+    enabled: branchReady && (canViewAll || Boolean(meId)),
   })
   const eligibleOptions = eligible.data?.data ?? []
   const patientTreatments = eligibleOptions.filter(

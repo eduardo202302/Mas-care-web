@@ -32,7 +32,10 @@ import { formatPhone } from '@/lib/phone'
 import { useAccessibleBranches, useCan } from '@/lib/permissions'
 import { useUiStore } from '@/stores/ui-store'
 import type { components, paths } from '@/lib/api-types'
-import type { CompanyFormValues } from '@/schemas/company'
+import {
+  emptyTransferDetails,
+  type CompanyFormValues,
+} from '@/schemas/company'
 import { parseSchedule } from '@/schemas/schedule'
 import type { PatientFormValues } from '@/schemas/patient'
 import { PatientForm } from '@/features/patients/PatientForm'
@@ -659,6 +662,9 @@ export default function CompanyDetailPage() {
                 linkedinUrl: record.linkedinUrl ?? '',
                 googleMapsApiKey: record.googleMapsApiKey ?? '',
                 appliesCedula: record.appliesCedula ?? true,
+                requiresCourier: record.requiresCourier ?? false,
+                transferDetails:
+                  record.transferDetails ?? emptyTransferDetails,
                 businessHours: parseSchedule(
                   (record as { businessHours?: unknown }).businessHours,
                 ),

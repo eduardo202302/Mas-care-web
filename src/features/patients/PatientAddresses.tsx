@@ -1,14 +1,11 @@
 import { useState } from 'react'
-import { ChevronDown, Plus, Star, Trash2 } from 'lucide-react'
+import { ChevronDown, Star, Trash2 } from 'lucide-react'
 import { AddressMapPicker } from '@/components/AddressMapPicker'
 import { Button } from '@/components/ui/Button'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { TextField } from '@/components/ui/TextField'
 import { cn } from '@/lib/cn'
-import {
-  emptyPatientAddress,
-  type PatientAddressValues,
-} from '@/schemas/patient'
+import { type PatientAddressValues } from '@/schemas/patient'
 
 /** Máximo de direcciones adicionales (la principal va aparte). */
 export const MAX_EXTRA_ADDRESSES = 10
@@ -32,8 +29,8 @@ export function PatientAddresses({
   onChange: (next: PatientAddressValues[]) => void
   onMakePrimary: (index: number) => void
 }) {
-  // Índices cerrados por el usuario; todas parten abiertas.
-  const [closed, setClosed] = useState<number[]>([])
+  // Al abrir el modal las ya guardadas parten cerradas (se ve primero la principal); las nuevas se abren.
+  const [closed, setClosed] = useState<number[]>(() => items.map((_, i) => i))
   const update = (index: number, patch: Partial<PatientAddressValues>) =>
     onChange(
       items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
@@ -51,35 +48,20 @@ export function PatientAddresses({
     )
   }
 
+  if (items.length === 0) return null
+
   return (
-    <div className="border-border mt-3 grid gap-3 border-t pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-ink text-sm font-semibold">
-          Otras direcciones{items.length > 0 ? ` (${items.length})` : ''}
-        </p>
-        <Button
-          type="button"
-          variant="soft"
-          className="h-7 px-2 text-xs"
-          disabled={items.length >= MAX_EXTRA_ADDRESSES}
-          onClick={() => onChange([...items, emptyPatientAddress()])}
-        >
-          <Plus className="size-3.5" />
-          Agregar dirección
-        </Button>
-      </div>
-      {items.length === 0 && (
-        <p className="text-muted text-xs">
-          Sin otras direcciones. La de arriba es la principal.
-        </p>
-      )}
+    <div className="grid gap-3">
+      <p className="text-ink text-sm font-semibold">
+        Otras direcciones ({items.length})
+      </p>
       {items.map((item, index) => {
         const open = !closed.includes(index)
         const summary = summaryOf(item)
         return (
           <fieldset
             key={index}
-            className="border-border grid gap-2 rounded-lg border p-3 sm:grid-cols-2"
+            className="grid gap-2 rounded-lg border border-[#a9d6bd] bg-[#cfe9d9] p-3 sm:grid-cols-2"
           >
             <legend className="sr-only">Dirección {index + 2}</legend>
             <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
@@ -97,7 +79,9 @@ export function PatientAddresses({
                     !open && '-rotate-90',
                   )}
                 />
-                <span className="shrink-0">Dirección {index + 2}</span>
+                <span className="shrink-0 font-bold">
+                  {item.title.trim() || `Dirección ${index + 2}`}
+                </span>
                 {!open && (
                   <span className="text-muted truncate text-xs font-normal">
                     {summary || 'Sin datos'}
@@ -115,9 +99,13 @@ export function PatientAddresses({
                   <Star className="text-cuidado group-hover:fill-cuidado size-4" />
                 </button>
                 <AddressMapPicker
+                  trigger={item.latitude && item.longitude ? 'edit' : 'map'}
                   getValues={() => ({ ...item })}
                   onApply={(next) =>
                     update(index, {
+                      ...(next.title !== undefined
+                        ? { title: next.title }
+                        : {}),
                       address: next.address,
                       city: next.city,
                       state: next.state,
@@ -142,6 +130,17 @@ export function PatientAddresses({
             </div>
             {open && (
               <>
+                <div className="sm:col-span-2">
+                  <TextField
+                    label="Título"
+                    placeholder="Casa, Oficina, etc."
+                    maxLength={120}
+                    value={item.title}
+                    onChange={(event) =>
+                      update(index, { title: event.target.value })
+                    }
+                  />
+                </div>
                 <div className="sm:col-span-2">
                   <TextAreaField
                     label="Dirección"

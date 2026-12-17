@@ -189,7 +189,7 @@ export function MultiSelect({
         <ChevronDown
           aria-hidden="true"
           className={cn(
-            'text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 transition-transform',
+            'text-muted pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 transition-transform',
             open && 'rotate-180',
           )}
         />
@@ -211,7 +211,7 @@ export function MultiSelect({
               bottom: position.bottom,
               maxHeight: position.maxHeight,
             }}
-            className="border-border app-scroll z-[60] overflow-y-auto rounded-lg border bg-white py-1 shadow-lg"
+            className="border-border app-scroll z-[60] overflow-y-auto rounded-lg border bg-white p-1 shadow-lg"
           >
             {options.length === 0 && (
               <li className="text-muted px-3 py-2 text-sm">{emptyText}</li>
@@ -232,9 +232,9 @@ export function MultiSelect({
                   onMouseEnter={() => setActive(index)}
                   onClick={() => toggle(option.id)}
                   className={cn(
-                    'text-ink flex cursor-pointer items-center gap-2 px-3 py-2 text-sm outline-none',
+                    'flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-sm outline-none',
                     index === active ? 'bg-modulos' : 'hover:bg-modulos',
-                    selected && 'text-petroleo font-medium',
+                    selected ? 'text-petroleo font-semibold' : 'text-ink',
                   )}
                 >
                   <span

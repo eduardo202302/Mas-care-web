@@ -3,8 +3,7 @@ import { InfoHint } from '@/components/ui/MoreBubble'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronUp, ChevronsUpDown, Motorbike } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
+import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
 import { BranchTag } from '@/components/BranchTag'
 import {
@@ -54,6 +53,33 @@ function localDateOnly(iso: string): string {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
+type CardCourier = {
+  name: string
+  assigned_at: string
+  delivered_at: string | null
+}
+const courierOf = (card: BoardCard) =>
+  (card as { courier?: CardCourier | null }).courier ?? null
+
+/** Fecha y hora con el tiempo transcurrido desde entonces. */
+function courierStamp(iso: string | null | undefined, now: Date) {
+  if (!iso) return null
+  const elapsed = elapsedSince(iso, now)
+  return (
+    <div>
+      <p>{formatDateTime12h(iso)}</p>
+      <p
+        className={cn(
+          'text-sm font-semibold tabular-nums',
+          elapsed.overMonth ? 'text-red-700' : 'text-emerald-700',
+        )}
+      >
+        {elapsed.label}
+      </p>
+    </div>
+  )
+}
+
 /** Column keys that map to a backend-sortable field; columns without an entry sort client-side (current page only). */
 const columnSortField: Record<string, string> = {
   patient: 'patient',
@@ -75,12 +101,9 @@ export function CycleTable({
   onOpenFollowUp,
   onOpenTasks,
   toolbarSlot,
-  searchSlot,
 }: {
   /** Contenedor de la barra de pestañas donde se dibujan Imprimir y Exportar. */
   toolbarSlot?: HTMLElement | null
-  /** Contenedor de la barra de búsqueda donde se dibuja el atajo «Mensajero». */
-  searchSlot?: HTMLElement | null
   filters: BoardFilters
   /** Filtros por columna del Filtro Avanzado; se aplican sobre la página cargada. */
   columnFilters?: CycleColumnFilters
@@ -168,6 +191,8 @@ export function CycleTable({
     switch (key) {
       case 'numeric_id':
         return Number(card.numeric_id)
+      case 'created_order':
+        return card.created_order ?? 0
       case 'branch':
         return card.branch.nombre
       case 'responsible':
@@ -176,6 +201,12 @@ export function CycleTable({
         return card.closed_at ?? ''
       case 'created_by':
         return card.created_by?.nombre ?? 'Sistema'
+      case 'courier':
+        return courierOf(card)?.name ?? ''
+      case 'courier_assigned':
+        return courierOf(card)?.assigned_at ?? ''
+      case 'courier_delivered':
+        return courierOf(card)?.delivered_at ?? ''
       case 'last_delivery':
         return card.last_delivery_on ?? ''
       default: {
@@ -313,7 +344,7 @@ export function CycleTable({
         if (card.status === 'delivered')
           return (
             <StageBadge
-              name="Entregado Cliente"
+              name="Entregado Paciente"
               label={cycleStatusLabels[card.status]}
             />
           )
@@ -352,6 +383,14 @@ export function CycleTable({
               : ''}
           </span>
         )
+      case 'courier':
+        return (
+          <span className="font-medium">{courierOf(card)?.name ?? ''}</span>
+        )
+      case 'courier_assigned':
+        return courierStamp(courierOf(card)?.assigned_at, now)
+      case 'courier_delivered':
+        return courierStamp(courierOf(card)?.delivered_at, now)
       case 'derived':
         return derived ? <StatusChip status={derived} /> : null
       case 'numeric_id':
@@ -363,6 +402,12 @@ export function CycleTable({
           >
             {card.numeric_id}
           </button>
+        )
+      case 'created_order':
+        return (
+          <span className="font-semibold tabular-nums">
+            {card.created_order != null ? `#${card.created_order}` : ''}
+          </span>
         )
       case 'branch':
         return (
@@ -472,19 +517,13 @@ export function CycleTable({
     if (!checked && activeStageIds.length > 1)
       setStageIds(activeStageIds.slice(0, 1))
   }
-  const courierStage = stageOptions.find(
-    (stage) => stage.name.trim().toLowerCase() === 'entregado a mensajero',
-  )
-  const courierActive =
-    Boolean(courierStage) &&
-    activeStageIds.length === 1 &&
-    activeStageIds[0] === courierStage?.id
-
   const textCell = (key: string, card: BoardCard): string => {
     const open = isOpenCycle(card)
     switch (key) {
       case 'numeric_id':
         return String(card.numeric_id)
+      case 'created_order':
+        return card.created_order != null ? `#${card.created_order}` : ''
       case 'branch':
         return card.branch.nombre
       case 'status': {
@@ -524,6 +563,20 @@ export function CycleTable({
         return card.created_at ? formatDateTime12h(card.created_at) : ''
       case 'created_by':
         return card.created_by?.nombre ?? 'Sistema'
+      case 'courier':
+        return courierOf(card)?.name ?? ''
+      case 'courier_assigned': {
+        const iso = courierOf(card)?.assigned_at
+        return iso
+          ? `${formatDateTime12h(iso)} · ${elapsedSince(iso, now).label}`
+          : ''
+      }
+      case 'courier_delivered': {
+        const iso = courierOf(card)?.delivered_at
+        return iso
+          ? `${formatDateTime12h(iso)} · ${elapsedSince(iso, now).label}`
+          : ''
+      }
       default: {
         const property = properties.find((item) => `custom:${item.key}` === key)
         if (!property) return ''
@@ -564,21 +617,6 @@ export function CycleTable({
             exportFilters={{ branchId: filters.branch_id }}
           />,
           toolbarSlot,
-        )}
-      {searchSlot &&
-        courierStage &&
-        createPortal(
-          <Button
-            type="button"
-            variant="primary"
-            aria-pressed={courierActive}
-            className={cn('gap-2', courierActive && 'ring-petroleo ring-2')}
-            onClick={() => setStageIds(courierActive ? [] : [courierStage.id])}
-          >
-            <Motorbike className="size-5" />
-            Mensajero
-          </Button>,
-          searchSlot,
         )}
       <div
         role="group"

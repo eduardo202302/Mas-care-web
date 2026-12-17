@@ -11,7 +11,7 @@ type MedicationList =
 
 export type PickerDoctor = DoctorList['data'][number] & {
   specialties?: { specialty: { name: string } }[]
-  medicalCenters?: { medicalCenter: { name: string } }[]
+  medicalCenters?: { isPrimary?: boolean; medicalCenter: { name: string } }[]
 }
 export type PickerCondition = HealthConditionList['data'][number]
 

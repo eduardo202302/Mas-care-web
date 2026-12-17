@@ -20,6 +20,11 @@ export async function createDoctorFromForm(values: DoctorFormValues) {
     }),
   })
   await syncDoctorSpecialties(doctor.id, [], values.specialtyIds)
-  await syncDoctorMedicalCenters(doctor.id, [], values.medicalCenterIds)
+  await syncDoctorMedicalCenters(
+    doctor.id,
+    [],
+    values.medicalCenterIds,
+    values.primaryMedicalCenterId,
+  )
   return doctor
 }

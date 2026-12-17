@@ -123,6 +123,10 @@ export default function DoctorDetailPage() {
           .filter((link) => link.isActive)
           .map((link) => link.medicalCenterId) ?? [],
         values.medicalCenterIds,
+        values.primaryMedicalCenterId,
+        doctor.data?.medicalCenters.find(
+          (link) => link.isActive && link.isPrimary,
+        )?.medicalCenterId ?? null,
       )
       if (statusDraft.changed)
         return await toggleActive.mutateAsync(statusDraft.value)

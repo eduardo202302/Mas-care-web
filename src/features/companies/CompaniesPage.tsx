@@ -37,7 +37,10 @@ import { api } from '@/lib/http'
 import { PAGE_ROWS } from '@/lib/paging'
 import { useCan } from '@/lib/permissions'
 import { applyColumnSort, useColumnSort } from '@/lib/table-sort'
-import type { CompanyFormValues } from '@/schemas/company'
+import {
+  emptyTransferDetails,
+  type CompanyFormValues,
+} from '@/schemas/company'
 import { parseSchedule } from '@/schemas/schedule'
 import type { components, paths } from '@/lib/api-types'
 import { CompanyForm } from './CompanyForm'
@@ -397,6 +400,7 @@ export default function CompaniesPage() {
       {filterDraft && (
         <AdvancedFilterDialog
           open
+          compact
           description="Combina estos criterios para acotar la lista de compañías."
           onClose={() => setFilterDraft(null)}
           onClear={() => {
@@ -512,7 +516,7 @@ export default function CompaniesPage() {
               editing ? `${editing.name} - ${editing.numericId}` : undefined
             }
             icon={<Building2 className="size-5" />}
-            compactHeader={!editing}
+            compactHeader
             size="lg"
             onClose={closeForm}
             headerAction={
@@ -552,6 +556,9 @@ export default function CompaniesPage() {
                       linkedinUrl: editing.linkedinUrl ?? '',
                       googleMapsApiKey: editing.googleMapsApiKey ?? '',
                       appliesCedula: editing.appliesCedula ?? true,
+                      requiresCourier: editing.requiresCourier ?? false,
+                      transferDetails:
+                        editing.transferDetails ?? emptyTransferDetails,
                       businessHours: parseSchedule(
                         (editing as { businessHours?: unknown }).businessHours,
                       ),

@@ -1,7 +1,7 @@
 import { Select } from '@/components/ui/Select'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardList, Plus, UserCheck } from 'lucide-react'
+import { BellRing, ClipboardList, Plus, UserCheck } from 'lucide-react'
 import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { DateTime12Field } from '@/components/ui/DateTime12Field'
@@ -40,9 +40,11 @@ export function TaskFormDialog({
   branchId: presetBranchId,
   treatmentLabel,
   patientName,
+  isAlert = false,
   onClose,
   onCreated,
 }: {
+  isAlert?: boolean
   patientId?: string
   treatmentId?: string
   cycleId?: string
@@ -89,7 +91,7 @@ export function TaskFormDialog({
   function createBody() {
     return {
       type: 'other' as const,
-      custom_type_id: customTypeId,
+      ...(isAlert ? { is_alert: true } : { custom_type_id: customTypeId }),
       title: title.trim(),
       ...(description.trim() ? { description: description.trim() } : {}),
       due_at: new Date(dueAt).toISOString(),
@@ -140,8 +142,14 @@ export function TaskFormDialog({
                 'font-display text-lg font-semibold text-emerald-800',
             }
           : createDialogHeader(true))}
-        title="Crear Tarea"
-        icon={<ClipboardList className="size-5" />}
+        title={isAlert ? 'Crear Alerta' : 'Crear Tarea'}
+        icon={
+          isAlert ? (
+            <BellRing className="size-5" />
+          ) : (
+            <ClipboardList className="size-5" />
+          )
+        }
         compactHeader
         bodyClassName="pt-3"
         onClose={onClose}
@@ -152,7 +160,7 @@ export function TaskFormDialog({
             event.preventDefault()
             if (
               !title.trim() ||
-              !customTypeId ||
+              (!isAlert && !customTypeId) ||
               !priority ||
               !dueAt.includes('T') ||
               create.isPending
@@ -162,8 +170,14 @@ export function TaskFormDialog({
           }}
         >
           <ModalSection
-            icon={<ClipboardList className="size-4" />}
-            title="Detalles de la Tarea"
+            icon={
+              isAlert ? (
+                <BellRing className="size-4" />
+              ) : (
+                <ClipboardList className="size-4" />
+              )
+            }
+            title={isAlert ? 'Detalles de la Alerta' : 'Detalles de la Tarea'}
           >
             <TextField
               label="Título"
@@ -171,11 +185,19 @@ export function TaskFormDialog({
               onChange={(event) => setTitle(event.target.value)}
               maxLength={200}
               required
-              placeholder="Llamar para confirmar retiro"
+              placeholder={
+                isAlert
+                  ? 'Volver a llamar al paciente'
+                  : 'Llamar para confirmar retiro'
+              }
             />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="grid content-start gap-1.5">
+              <div
+                className={
+                  isAlert ? 'hidden' : 'grid content-start gap-1.5'
+                }
+              >
                 <div className="flex h-5 items-center gap-1.5">
                   <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
                     Tipo
@@ -195,7 +217,7 @@ export function TaskFormDialog({
                   value={customTypeId}
                   onChange={(event) => setCustomTypeId(event.target.value)}
                   className={control}
-                  required
+                  required={!isAlert}
                 >
                   <option value="" disabled>
                     Selecciona un tipo
@@ -207,7 +229,7 @@ export function TaskFormDialog({
                   ))}
                 </Select>
               </div>
-              <label className="grid gap-1.5">
+              <label className={isAlert ? 'grid gap-1.5 sm:col-span-2' : 'grid gap-1.5'}>
                 <span className="text-ink text-sm font-medium after:ml-0.5 after:text-red-600 after:content-['*']">
                   Prioridad
                 </span>
@@ -275,7 +297,11 @@ export function TaskFormDialog({
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 maxLength={5000}
-                placeholder="Detalles para quien atienda la tarea"
+                placeholder={
+                  isAlert
+                    ? 'Detalles para quien atienda la alerta'
+                    : 'Detalles para quien atienda la tarea'
+                }
               />
             </div>
           </ModalSection>
@@ -364,7 +390,8 @@ export function TaskFormDialog({
 
           {create.isError && (
             <p role="alert" className="text-sm text-red-700">
-              No pudimos crear la tarea. {create.error.message}
+              No pudimos crear la {isAlert ? 'alerta' : 'tarea'}.{' '}
+              {create.error.message}
             </p>
           )}
 
@@ -373,7 +400,11 @@ export function TaskFormDialog({
               Cancelar
             </Button>
             <Button type="submit" variant="primary" disabled={create.isPending}>
-              {create.isPending ? 'Creando…' : 'Crear Tarea'}
+              {create.isPending
+                ? 'Creando…'
+                : isAlert
+                  ? 'Crear Alerta'
+                  : 'Crear Tarea'}
             </Button>
           </FormActions>
         </form>

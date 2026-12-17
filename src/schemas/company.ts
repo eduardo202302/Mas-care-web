@@ -99,12 +99,35 @@ export const companyFormSchema = z.object({
   linkedinUrl: optionalTextField(300),
   googleMapsApiKey: optionalTextField(500),
   appliesCedula: z.boolean(),
+  requiresCourier: z.boolean(),
+  transferDetails: z
+    .array(
+      z.object({
+        bank: optionalTextField(120),
+        accountType: optionalTextField(60),
+        accountNumber: optionalTextField(60),
+        holderName: optionalTextField(160),
+        holderId: optionalTextField(60),
+      }),
+    )
+    .max(20, 'Máximo 20 cuentas.'),
   businessHours: weeklyScheduleSchema.refine(hasOpenDay, {
     message: 'Indica el horario: abre al menos un día.',
   }),
 })
 
 export type CompanyFormValues = z.infer<typeof companyFormSchema>
+
+export const emptyTransferDetails: CompanyFormValues['transferDetails'] = []
+
+export const emptyTransferAccount: CompanyFormValues['transferDetails'][number] =
+  {
+    bank: '',
+    accountType: '',
+    accountNumber: '',
+    holderName: '',
+    holderId: '',
+  }
 
 export function generateCompanyPin() {
   const values = crypto.getRandomValues(new Uint32Array(1))

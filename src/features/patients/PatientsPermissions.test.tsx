@@ -24,6 +24,8 @@ function mockReadOnlyApi() {
       name: 'Farmacia Demo',
       googleMapsApiKey: null,
       appliesCedula: true,
+      requiresCourier: false,
+      transferDetails: null,
     },
     allBranches: false,
     roleId: null,

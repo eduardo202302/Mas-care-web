@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { FieldPath } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Plus, Stethoscope, User, X } from 'lucide-react'
+import { Building2, Plus, Star, Stethoscope, User, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Dialog, createDialogHeader } from '@/components/ui/Dialog'
 import { FormActions } from '@/components/ui/FormActions'
@@ -56,9 +56,13 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
 function SelectedList({
   items,
   onRemove,
+  primaryId,
+  onMakePrimary,
 }: {
   items: { id: string; name: string }[]
   onRemove: (id: string) => void
+  primaryId?: string | null
+  onMakePrimary?: (id: string) => void
 }) {
   if (!items.length)
     return (
@@ -72,6 +76,22 @@ function SelectedList({
           className="border-tealmax/40 bg-tealmax/10 text-petroleo flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium"
         >
           {item.name}
+          {onMakePrimary &&
+            (item.id === primaryId ? (
+              <span className="bg-tealmax rounded-full px-2 py-0.5 text-[11px] font-semibold text-white">
+                Principal
+              </span>
+            ) : (
+              <button
+                type="button"
+                title="Marcar como principal"
+                aria-label={`Poner ${item.name} como principal`}
+                onClick={() => onMakePrimary(item.id)}
+                className="group text-muted hover:text-tealmax"
+              >
+                <Star className="text-cuidado group-hover:fill-cuidado size-4" />
+              </button>
+            ))}
           <button
             type="button"
             aria-label={`Quitar ${item.name}`}
@@ -132,10 +152,21 @@ export function DoctorForm({
         ?.filter((link) => link.isActive)
         .map((link) => link.medicalCenterId) ?? [],
   )
+  const [initialPrimaryId] = useState<string | null>(
+    () =>
+      doctor?.medicalCenters?.find((link) => link.isActive && link.isPrimary)
+        ?.medicalCenterId ?? null,
+  )
   const [specialtyIds, setSpecialtyIds] =
     useState<string[]>(initialSpecialtyIds)
   const [medicalCenterIds, setMedicalCenterIds] =
     useState<string[]>(initialCenterIds)
+  const [primaryId, setPrimaryId] = useState<string | null>(initialPrimaryId)
+  // Sin elección válida, el primer centro seleccionado es el principal.
+  const effectivePrimaryId =
+    primaryId && medicalCenterIds.includes(primaryId)
+      ? primaryId
+      : (medicalCenterIds[0] ?? null)
   const sameIds = (a: string[], b: string[]) =>
     a.length === b.length && a.every((id) => b.includes(id))
   const statusChanged = useStatusDraftChanged()
@@ -144,7 +175,8 @@ export function DoctorForm({
     !isDirty &&
     !statusChanged &&
     sameIds(specialtyIds, initialSpecialtyIds) &&
-    sameIds(medicalCenterIds, initialCenterIds)
+    sameIds(medicalCenterIds, initialCenterIds) &&
+    (effectivePrimaryId === (initialPrimaryId ?? initialCenterIds[0] ?? null))
   const specialtyOptions = useQuery({
     queryKey: ['medical-specialties', { isActive: 'true', rows: 100 }],
     queryFn: () =>
@@ -237,7 +269,12 @@ export function DoctorForm({
 
   async function submit(values: DoctorBaseFormValues) {
     try {
-      await onSave({ ...values, specialtyIds, medicalCenterIds })
+      await onSave({
+        ...values,
+        specialtyIds,
+        medicalCenterIds,
+        primaryMedicalCenterId: effectivePrimaryId,
+      })
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -468,6 +505,8 @@ export function DoctorForm({
               <SelectedList
                 items={selectedCenters}
                 onRemove={removeMedicalCenter}
+                primaryId={effectivePrimaryId}
+                onMakePrimary={setPrimaryId}
               />
             </>
           )}

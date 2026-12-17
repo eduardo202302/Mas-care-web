@@ -178,7 +178,7 @@ export function InfoHint({
         className={
           plain
             ? 'inline-flex shrink-0 items-center justify-center rounded-full p-0.5 align-middle text-red-600 hover:text-red-700'
-            : 'inline-flex shrink-0 items-center justify-center rounded-full bg-gray-200 p-0.5 align-middle text-gray-600 hover:bg-gray-300 hover:text-gray-800'
+            : 'inline-flex shrink-0 items-center justify-center rounded-full bg-red-100 p-0.5 align-middle text-red-600 hover:bg-red-200 hover:text-red-700'
         }
       >
         <Info className="size-3.5" />

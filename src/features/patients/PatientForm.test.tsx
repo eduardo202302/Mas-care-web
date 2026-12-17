@@ -141,9 +141,17 @@ describe('PatientForm (direcciones)', () => {
     await user.click(screen.getByLabelText('Sucursal'))
     await user.click(await screen.findByRole('option', { name: 'Centro' }))
 
+    await user.type(screen.getByLabelText('Título'), 'Casa')
+    expect(screen.getByText('Casa')).toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Agregar dirección' }))
     const [, second] = screen.getAllByLabelText('Dirección')
     await user.type(second!, 'Calle 2')
+    const [, secondName] = screen.getAllByLabelText('Título')
+    await user.type(secondName!, 'Oficina')
+    expect(screen.getByRole('button', { name: 'Dirección 2' })).toHaveTextContent(
+      'Oficina',
+    )
     await user.click(
       screen.getByRole('button', { name: 'Marcar como principal' }),
     )
@@ -152,8 +160,9 @@ describe('PatientForm (direcciones)', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const saved = onSave.mock.calls[0]![0]
     expect(saved.address).toBe('Calle 2')
+    expect(saved.title).toBe('Oficina')
     expect(saved.additionalAddresses).toEqual([
-      expect.objectContaining({ address: 'Calle 1' }),
+      expect.objectContaining({ address: 'Calle 1', title: 'Casa' }),
     ])
   })
 })

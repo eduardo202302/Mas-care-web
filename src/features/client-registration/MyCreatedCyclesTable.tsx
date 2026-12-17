@@ -62,6 +62,9 @@ const purchaseTypeLabels: Record<string, string> = {
 
 const extraOf = (card: BoardCard) => card as BoardCard & CardExtra
 
+const daysLabel = (days: number) =>
+  days === 0 ? '-1 día' : `${days} ${Math.abs(days) === 1 ? 'día' : 'días'}`
+
 const printHeaders = [
   'ID',
   'Sucursal',
@@ -83,7 +86,7 @@ function printRow(card: BoardCard): string[] {
   const coverage = [
     extra.coverage_end_on ? formatDate(extra.coverage_end_on) : '',
     extra.coverage_end_on && card.days_remaining != null
-      ? daysRemainingLabel(card.days_remaining)
+      ? daysLabel(card.days_remaining)
       : '',
     purchased ? `Cantidad comprada: ${purchased}` : '',
   ]
@@ -171,7 +174,9 @@ export function MyCreatedCyclesTable({ className }: { className?: string }) {
   const navigate = useNavigate()
   const me = useMe().data
   const canViewAll = useCan('cycles:view-all')
-  const [responsibleId, setResponsibleId] = useState('')
+  // null = sin elegir todavía: se sugiere el usuario conectado.
+  const [pickedResponsibleId, setResponsibleId] = useState<string | null>(null)
+  const responsibleId = pickedResponsibleId ?? me?.user.id ?? ''
   const users = useQuery({
     queryKey: ['users', 'board-filter'],
     queryFn: () =>
@@ -213,7 +218,10 @@ export function MyCreatedCyclesTable({ className }: { className?: string }) {
       api<CycleTableResponse>(`/api/v1/cycles?${params.toString()}`),
     enabled: Boolean(me),
   })
-  const loaded = table.data?.data ?? []
+  // Las reposiciones que el sistema abre sola (sin compra) viven en el tablero, no en esta lista.
+  const fetched = table.data?.data ?? []
+  const loaded = fetched.filter((card) => Boolean(extraOf(card).purchase_type))
+  const hidden = fetched.length - loaded.length
   const cards =
     sortColumn && !sortColumn.field
       ? [...loaded].sort(
@@ -276,8 +284,8 @@ export function MyCreatedCyclesTable({ className }: { className?: string }) {
                 {extra.coverage_end_on ? formatDate(extra.coverage_end_on) : ''}
               </span>
               {extra.coverage_end_on && card.days_remaining != null && (
-                <span className="text-sm font-semibold whitespace-nowrap text-emerald-700 tabular-nums">
-                  {daysRemainingLabel(card.days_remaining)}
+                <span className="text-sm font-semibold whitespace-nowrap text-red-600 tabular-nums">
+                  {daysLabel(card.days_remaining)}
                 </span>
               )}
             </div>
@@ -308,6 +316,14 @@ export function MyCreatedCyclesTable({ className }: { className?: string }) {
           Registros Creados del Día
         </h2>
         <div className="flex items-center gap-2">
+          {!canViewAll && me && (
+            <div className="flex items-center gap-2">
+              <span className="text-ink text-sm font-medium">Responsable</span>
+              <p className="h-9 min-w-48 rounded-lg border border-[#8ad6ae] bg-[#cdeedd] px-3 text-sm leading-9 text-[#0d6b4a]">
+                {me.user.name}
+              </p>
+            </div>
+          )}
           {canViewAll && (
             <label className="flex items-center gap-2">
               <span className="text-ink text-sm font-medium">Responsable</span>
@@ -434,7 +450,7 @@ export function MyCreatedCyclesTable({ className }: { className?: string }) {
           <Pagination
             page={page}
             rows={rows}
-            total={table.data?.total ?? 0}
+            total={Math.max(0, (table.data?.total ?? 0) - hidden)}
             onChange={setPage}
             onRowsChange={(next) => {
               setRows(next)

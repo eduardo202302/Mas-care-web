@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
+    port: 5180,
+    strictPort: true,
     allowedHosts: ['.ngrok-free.dev'],
     proxy: { '/api': 'http://localhost:3000' },
   },

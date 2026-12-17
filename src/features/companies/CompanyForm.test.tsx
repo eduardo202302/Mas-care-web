@@ -4,7 +4,10 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CompanyForm } from './CompanyForm'
-import type { CompanyFormValues } from '@/schemas/company'
+import {
+  emptyTransferDetails,
+  type CompanyFormValues,
+} from '@/schemas/company'
 import type { components } from '@/lib/api-types'
 import { emptySchedule } from '@/schemas/schedule'
 
@@ -24,6 +27,8 @@ function meResponse(): components['schemas']['Me'] {
       name: 'Farmacia Demo',
       googleMapsApiKey: null,
       appliesCedula: true,
+      requiresCourier: false,
+      transferDetails: null,
     },
     allBranches: true,
     roleId: null,
@@ -123,6 +128,8 @@ describe('CompanyForm', () => {
         linkedinUrl: '',
         googleMapsApiKey: '',
         appliesCedula: true,
+        requiresCourier: false,
+        transferDetails: emptyTransferDetails,
         businessHours: {
           ...emptySchedule(),
           mon: { open: true, from: '08:00', to: '17:00' },

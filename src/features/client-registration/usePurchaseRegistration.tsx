@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ShoppingCart } from 'lucide-react'
 import { ModalSection } from '@/components/ui/ModalSection'
@@ -10,7 +10,17 @@ import { useActiveBranch } from '@/lib/active-branch'
 import { useAccessibleBranches, useMe } from '@/lib/permissions'
 import { todayDateOnly } from '@/lib/prescription'
 import { requestLabelPrint } from '@/features/settings/label-print-request'
-import { createTreatmentFromForm, type Treatment } from '@/lib/treatments'
+import { CoverageSummary } from '@/features/treatments/CoverageSummary'
+import {
+  addDaysToDate,
+  estimateLastDose,
+  type CoverageInput,
+} from '@/lib/coverage-estimate'
+import {
+  createTreatmentFromForm,
+  dosesPerDayFromFrequency,
+  type Treatment,
+} from '@/lib/treatments'
 import type { paths } from '@/lib/api-types'
 import type { TreatmentSaveValues } from '@/schemas/treatment'
 
@@ -31,6 +41,7 @@ async function applyRemainingStock(
   remaining: number,
   values: TreatmentSaveValues,
   today: string,
+  purchase: { purchasedOn: string; quantity: number },
 ) {
   const id = encodeURIComponent(treatmentId)
   const inventory = await api<{ balance: number; consumed_unlogged: number }>(
@@ -46,16 +57,43 @@ async function applyRemainingStock(
         note: `Cantidad que le quedaba al cliente al registrarlo: ${remaining}`,
       }),
     })
+  // `intakesPerDay` es un campo legado (1 en un alta nueva): las tomas reales salen de la frecuencia.
+  const intakesPerDay = dosesPerDayFromFrequency(values) || values.intakesPerDay
   const doses = Math.floor(remaining / values.dosePerIntake + 1e-9)
   const offset =
-    doses < 1 ? 0 : Math.floor((doses - 1) / values.intakesPerDay + 1e-9)
+    doses < 1 ? 0 : Math.floor((doses - 1) / intakesPerDay + 1e-9)
+  // Sin nada que le quede, la cobertura terminó el día real en que se acabó lo comprado;
+  // con la fecha ya vencida el servidor crea la reposición al instante.
+  const purchasedDoses = Math.floor(
+    purchase.quantity / values.dosePerIntake + 1e-9,
+  )
+  const realEnd = addDaysTo(
+    purchase.purchasedOn,
+    purchasedDoses < 1
+      ? 0
+      : Math.floor((purchasedDoses - 1) / intakesPerDay + 1e-9),
+  )
+  const endedOn = remaining === 0 && realEnd < today ? realEnd : null
   await api(`/api/v1/treatments/${id}/adjust-coverage`, {
     method: 'POST',
     body: JSON.stringify({
-      new_end_on: addDaysTo(today, offset),
-      reason: `Cobertura según la cantidad que le quedaba al cliente (${remaining}).`,
+      new_end_on: endedOn ?? addDaysTo(today, offset),
+      reason: endedOn
+        ? `Lo comprado se acabó el ${endedOn}.`
+        : `Cobertura según la cantidad que le quedaba al cliente (${remaining}).`,
     }),
   })
+}
+
+function SyncSuggestion({
+  value,
+  onChange,
+}: {
+  value: number | null
+  onChange: (value: number | null) => void
+}) {
+  useEffect(() => onChange(value), [value, onChange])
+  return null
 }
 
 export type PurchaseDraft = {
@@ -127,7 +165,10 @@ export async function registerPurchase(
   }
   progress.delivered = true
   if (!isCurrent)
-    await applyRemainingStock(treatment.id, draft.remaining, values, today)
+    await applyRemainingStock(treatment.id, draft.remaining, values, today, {
+      purchasedOn,
+      quantity: draft.quantity,
+    })
   if (values.printLabel) requestLabelPrint(treatment.id)
   return treatment
 }
@@ -139,7 +180,13 @@ export function usePurchaseRegistration(
   const [place, setPlace] = useState('')
   const [deliveryBranchId, setDeliveryBranchId] = useState('')
   const [purchaseDate, setPurchaseDate] = useState('')
-  const [purchaseQuantity, setPurchaseQuantity] = useState('')
+  // null = sin escribir a mano: se sugiere según la dosis y el tratamiento.
+  const [quantityOverride, setQuantityOverride] = useState<string | null>(null)
+  const [suggestedQuantity, setSuggestedQuantity] = useState<number | null>(
+    null,
+  )
+  const purchaseQuantity =
+    quantityOverride ?? (suggestedQuantity ? String(suggestedQuantity) : '')
   // null = sin escribir a mano: se calcula con la dosis y la fecha de compra.
   const [remainingOverride, setRemainingOverride] = useState<string | null>(
     null,
@@ -191,7 +238,7 @@ export function usePurchaseRegistration(
     setPlace('')
     setDeliveryBranchId('')
     setPurchaseDate('')
-    setPurchaseQuantity('')
+    setQuantityOverride(null)
     setRemainingOverride(null)
   }
 
@@ -247,8 +294,58 @@ export function usePurchaseRegistration(
     noticeField: ReactNode,
     unitsPerDay: number | null = null,
     unit = '',
+    suggestedPurchase: number | null = null,
+    renderNotice: ((summary: ReactNode) => ReactNode) | null = null,
+    coverage: CoverageInput | null = null,
   ) => {
     unitsPerDayRef.current = unitsPerDay
+    // Con compra actual cuenta lo comprado; con compra anterior o externa, lo que le queda.
+    const remainingText = currentRemaining()
+    const amount = isCurrentOrigin
+      ? Number(purchaseQuantity)
+      : remainingText === ''
+        ? NaN
+        : Number(remainingText)
+    // Sin nada que le quede, la última dosis fue el día real en que se acabó lo comprado.
+    const purchaseQty = Number(purchaseQuantity)
+    const purchaseStart =
+      purchaseDate && purchaseQty > 0
+        ? (() => {
+            const [y = 0, m = 1, d = 1] = purchaseDate.split('-').map(Number)
+            return new Date(y, m - 1, d)
+          })()
+        : null
+    const endedOn =
+      coverage && purchaseStart
+        ? estimateLastDose({
+            amount: purchaseQty,
+            dosePerIntake: coverage.dosePerIntake,
+            frequency: coverage.frequency,
+            from: purchaseStart,
+            walkSchedule: false,
+          })
+        : null
+    const lastDose =
+      coverage && origin && Number.isFinite(amount)
+        ? amount === 0
+          ? endedOn && endedOn < addDaysToDate(coverage.from, 0)
+            ? endedOn
+            : addDaysToDate(coverage.from, 0)
+          : estimateLastDose({
+              amount,
+              dosePerIntake: coverage.dosePerIntake,
+              frequency: coverage.frequency,
+              from: coverage.from,
+              walkSchedule: isCurrentOrigin,
+            })
+        : null
+    const notice =
+      lastDose && coverage?.noticeLeadDays != null
+        ? addDaysToDate(lastDose, -coverage.noticeLeadDays)
+        : null
+    const summary = lastDose ? (
+      <CoverageSummary lastDose={lastDose} notice={notice} />
+    ) : null
     return (
       <ModalSection
         icon={<ShoppingCart className="size-4" />}
@@ -297,7 +394,10 @@ export function usePurchaseRegistration(
                   </Select>
                 </div>
               ) : null}
-              {!isCurrentOrigin && noticeField}
+              {!isCurrentOrigin &&
+                (noticeField && renderNotice
+                  ? renderNotice(summary)
+                  : (noticeField ?? summary))}
             </div>
             <div className="grid content-start gap-3">
               {!isCurrentOrigin && (
@@ -322,9 +422,13 @@ export function usePurchaseRegistration(
                 step="any"
                 value={purchaseQuantity}
                 onChange={(event) => {
-                  setPurchaseQuantity(event.target.value)
+                  setQuantityOverride(event.target.value)
                   setRemainingOverride(null)
                 }}
+              />
+              <SyncSuggestion
+                value={suggestedPurchase}
+                onChange={setSuggestedQuantity}
               />
               {!isCurrentOrigin && (
                 <TextField
@@ -338,6 +442,9 @@ export function usePurchaseRegistration(
                 />
               )}
             </div>
+            {isCurrentOrigin && summary && (
+              <div className="sm:pt-6">{summary}</div>
+            )}
           </div>
         )}
         {(!origin || isCurrentOrigin) && noticeField}

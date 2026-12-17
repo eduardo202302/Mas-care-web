@@ -212,6 +212,7 @@ export function MedicalCenterForm({
         <ModalSection
           icon={<MapPin className="size-4" />}
           title="Dirección"
+          actionRight
           action={
             <AddressMapPicker
               getValues={() => ({

@@ -136,7 +136,12 @@ export function MedicationOptionsDialog({
     amount > 0 &&
     !taken(presentation.trim())
 
+  const hasPending =
+    presentation.trim() !== '' || size !== '' || doseUnit !== ''
+  const [showPending, setShowPending] = useState(false)
+
   function resetForm() {
+    setShowPending(false)
     setEditingIndex(null)
     setPresentation('')
     setDoseUnit('')
@@ -188,11 +193,22 @@ export function MedicationOptionsDialog({
         bodyClassName="min-h-[22.9rem] pt-3"
         onClose={onClose}
         footer={
-          <div className="flex justify-end px-6 py-4">
+          <div className="flex items-center justify-end gap-3 px-6 py-4">
+            {showPending && hasPending && (
+              <p role="alert" className="text-xs text-red-700">
+                Hay una presentación pendiente por insertar. Pulsa «
+                {editingIndex === null ? '+ Ins' : 'Actualizar'}» o límpiala
+                antes de guardar.
+              </p>
+            )}
             <Button
               type="button"
               variant="primary"
               onClick={() => {
+                if (hasPending) {
+                  setShowPending(true)
+                  return
+                }
                 onSave(options)
                 onClose()
               }}

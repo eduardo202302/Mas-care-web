@@ -12,15 +12,20 @@ const control =
 export function DateTime12Field({
   value,
   min,
+  max,
   label,
   required,
+  disabled = false,
   onChange,
 }: {
   value: string
   /** Fecha mínima en `YYYY-MM-DDTHH:mm`; solo se usa su parte de fecha. */
   min?: string
+  /** Fecha máxima en `YYYY-MM-DDTHH:mm`; solo se usa su parte de fecha. */
+  max?: string
   label: string
   required?: boolean
+  disabled?: boolean
   onChange: (value: string) => void
 }) {
   const [date = '', clock = ''] = value.split('T')
@@ -40,12 +45,17 @@ export function DateTime12Field({
           type="date"
           aria-label={`${label} (fecha)`}
           required={required}
+          disabled={disabled}
           min={min?.split('T')[0]}
+          max={max?.split('T')[0]}
           value={date}
           onChange={(event) => setTime(event.target.value, clock)}
-          className={cn(control, 'w-full px-3')}
+          className={cn(
+            control,
+            'w-full px-3 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
+          )}
         />
-        {date && (
+        {date && !disabled && (
           <button
             type="button"
             tabIndex={-1}
@@ -63,6 +73,7 @@ export function DateTime12Field({
           aria-label={`${label} (hora)`}
           showAll
           required={required}
+          disabled={disabled}
           value={parts ? String(parts.hour12) : ''}
           onChange={(event) => {
             const hour = event.target.value
@@ -90,7 +101,7 @@ export function DateTime12Field({
         <Select
           aria-label={`${label} (minutos)`}
           showAll
-          disabled={!parts}
+          disabled={disabled || !parts}
           value={parts ? String(parts.minute) : ''}
           onChange={(event) =>
             parts &&
@@ -111,7 +122,7 @@ export function DateTime12Field({
         <Select
           aria-label={`${label} (AM o PM)`}
           showAll
-          disabled={!parts}
+          disabled={disabled || !parts}
           value={parts?.period ?? ''}
           onChange={(event) =>
             parts &&

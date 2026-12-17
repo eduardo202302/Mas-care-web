@@ -16,11 +16,14 @@ import {
   MapPin,
   Phone,
   Pill,
+  Plus,
   Stethoscope,
+  Trash2,
+  Truck,
   UserRound,
 } from 'lucide-react'
 import { AddressMapPicker } from '@/components/AddressMapPicker'
-import { PatientAddresses } from './PatientAddresses'
+import { MAX_EXTRA_ADDRESSES, PatientAddresses } from './PatientAddresses'
 import { hasAddressData } from './patientPayload'
 import { cn } from '@/lib/cn'
 import { CustomFields } from '@/components/CustomFields'
@@ -39,7 +42,11 @@ import { ApiError, api } from '@/lib/http'
 import { useCan, useMe } from '@/lib/permissions'
 import type { components } from '@/lib/api-types'
 import { DOCUMENT_INPUT_MAX_LENGTH, maskDocumentInput } from '@/lib/document'
-import { PHONE_INPUT_MAX_LENGTH, maskPhoneInput } from '@/lib/phone'
+import {
+  PHONE_INPUT_MAX_LENGTH,
+  formatPhone,
+  maskPhoneInput,
+} from '@/lib/phone'
 import {
   patientCreateSchemaFor,
   patientEditSchemaFor,
@@ -47,12 +54,19 @@ import {
   isAdultBirthDate,
   patientSchema,
   todayISO,
+  emptyPatientAddress,
   type PatientAddressValues,
   type PatientFormValues,
 } from '@/schemas/patient'
 import { registerPurchase } from '@/features/client-registration/usePurchaseRegistration'
 import { newIdempotencyKey } from '@/lib/operations'
-import { FOLLOW_UP_CHANNELS } from '@/features/dashboard/follow-up-fields'
+import {
+  FOLLOW_UP_CHANNELS,
+  FOLLOW_UP_DELIVERY_TYPES,
+} from '@/features/dashboard/follow-up-fields'
+import { PAYMENT_METHODS } from './consentChannels'
+import { TransferDetailsActions } from '@/features/companies/TransferDetails'
+import { AddCourierDialog, LastCourierDelivery, useCouriers } from './courier'
 import { PatientDoctorsPanel } from './PatientDoctorsPanel'
 import { PatientConditionsPanel } from './PatientConditionsPanel'
 import { PatientTreatmentsPanel } from './PatientTreatmentsPanel'
@@ -66,7 +80,10 @@ import {
 } from './PendingRelationPanels'
 import {
   PrincipalBadge,
+  RelationActions,
   RelationHeaderActions,
+  RelationList,
+  RelationRow,
   RelationTabHeader,
 } from './RelationParts'
 
@@ -171,6 +188,7 @@ export function PatientForm({
   const [activeTab, setActiveTab] = useState<PatientTab>('datos')
   const [medicosAddOpen, setMedicosAddOpen] = useState(false)
   const [condicionesAddOpen, setCondicionesAddOpen] = useState(false)
+  const [courierAddOpen, setCourierAddOpen] = useState(false)
   const [tratamientosAddOpen, setTratamientosAddOpen] = useState(false)
   const [pendingDoctors, setPendingDoctors] = useState<PendingDoctor[]>([])
   const [pendingConditions, setPendingConditions] = useState<
@@ -215,7 +233,10 @@ export function PatientForm({
     enabled: Boolean(patientId),
   })
   // «Aplica cédula» de la compañía: sin él, la cédula nunca es obligatoria.
-  const appliesCedula = useMe().data?.organization?.appliesCedula ?? true
+  const organization = useMe().data?.organization
+  const appliesCedula = organization?.appliesCedula ?? true
+  const requiresCourier = organization?.requiresCourier ?? false
+  const couriers = useCouriers()
   const linkedDoctors = useQuery({
     queryKey: ['patients', patientId, 'doctors'],
     queryFn: () =>
@@ -232,6 +253,7 @@ export function PatientForm({
     setValue,
     getValues,
     setError,
+    clearErrors,
     formState: { errors, isDirty },
   } = useForm<PatientFormValues>({
     resolver: zodResolver(
@@ -249,6 +271,7 @@ export function PatientForm({
           phone: patient.phone ?? '',
           phoneHasWhatsapp: patient.phoneHasWhatsapp,
           email: patient.email ?? '',
+          title: addressText(patient.addressDetails, 'title'),
           address: addressText(patient.addressDetails, 'address'),
           state: addressText(patient.addressDetails, 'region'),
           city: addressText(patient.addressDetails, 'city'),
@@ -257,8 +280,21 @@ export function PatientForm({
           longitude: addressText(patient.addressDetails, 'longitude'),
           zone: addressText(patient.addressDetails, 'zone'),
           preferredChannel: patient.preferredChannel ?? '',
+          paymentMethod:
+            (
+              patient as {
+                paymentMethod?: PatientFormValues['paymentMethod'] | null
+              }
+            ).paymentMethod ?? '',
+          deliveryType:
+            (
+              patient as {
+                deliveryType?: PatientFormValues['deliveryType'] | null
+              }
+            ).deliveryType ?? '',
           careNotes: patient.careNotes ?? '',
           responsibleUserId: patient.responsibleUserId ?? '',
+          courierUserId: patient.courierUserId ?? '',
         }
       : {
           fullName: '',
@@ -268,6 +304,7 @@ export function PatientForm({
           phone: '',
           phoneHasWhatsapp: true,
           email: '',
+          title: '',
           address: '',
           state: '',
           city: '',
@@ -276,8 +313,11 @@ export function PatientForm({
           longitude: '',
           zone: '',
           preferredChannel: '',
+          paymentMethod: '',
+          deliveryType: '',
           careNotes: '',
           responsibleUserId: '',
+          courierUserId: '',
         },
   })
 
@@ -285,6 +325,7 @@ export function PatientForm({
   const [extraAddresses, setExtraAddresses] = useState<PatientAddressValues[]>(
     () =>
       (patient?.additionalAddresses ?? []).map((details) => ({
+        title: addressText(details, 'title'),
         address: addressText(details, 'address'),
         state: addressText(details, 'region'),
         city: addressText(details, 'city'),
@@ -302,6 +343,7 @@ export function PatientForm({
     const chosen = extraAddresses[index]
     if (!chosen) return
     const current: PatientAddressValues = {
+      title: getValues('title') ?? '',
       address: getValues('address') ?? '',
       state: getValues('state') ?? '',
       city: getValues('city') ?? '',
@@ -311,6 +353,7 @@ export function PatientForm({
       longitude: getValues('longitude') ?? '',
     }
     const options = { shouldDirty: true }
+    setValue('title', chosen.title, options)
     setValue('address', chosen.address, options)
     setValue('state', chosen.state, options)
     setValue('city', chosen.city, options)
@@ -325,6 +368,22 @@ export function PatientForm({
     )
   }
 
+  // La principal no es obligatoria: con otras direcciones, la primera de ellas la reemplaza; sin ellas, se vacía.
+  function removePrimaryAddress() {
+    const [next, ...rest] = extraAddresses
+    const options = { shouldDirty: true }
+    const source = next ?? emptyPatientAddress()
+    setValue('title', source.title, options)
+    setValue('address', source.address, options)
+    setValue('state', source.state, options)
+    setValue('city', source.city, options)
+    setValue('sector', source.sector, options)
+    setValue('zone', source.zone, options)
+    setValue('latitude', source.latitude, options)
+    setValue('longitude', source.longitude, options)
+    if (next) setExtraAddresses(rest)
+  }
+
   const [customValues, setCustomValues] = useState<Record<string, unknown>>(
     (patient as { customValues?: Record<string, unknown> } | undefined)
       ?.customValues ?? {},
@@ -337,6 +396,31 @@ export function PatientForm({
   const birthDate = watch('birthDate')
   const phone = watch('phone')
   const primaryBranchId = watch('primaryBranchId')
+  const preferredChannel = watch('preferredChannel')
+  const paymentMethod = watch('paymentMethod')
+  register('courierUserId')
+  const courierUserId = watch('courierUserId') ?? ''
+  const courierName =
+    (couriers.data ?? []).find((courier) => courier.id === courierUserId)
+      ?.name ??
+    (courierUserId === patient?.courierUserId ? patient?.courierName : null) ??
+    'Mensajero'
+  const courierPhone = (couriers.data ?? []).find(
+    (courier) => courier.id === courierUserId,
+  )?.phone
+  const deliveryType = watch('deliveryType')
+  // Entrega por mensajero y mensajero van juntos: uno exige al otro.
+  const courierRequired =
+    deliveryType === 'mensajero' ||
+    (requiresCourier && deliveryType !== 'cliente')
+  useEffect(() => {
+    if (courierUserId && deliveryType !== 'mensajero')
+      setValue('deliveryType', 'mensajero')
+  }, [courierUserId, deliveryType, setValue])
+  const channelNeedsPhone = ['whatsapp', 'call', 'sms', 'telegram'].includes(
+    preferredChannel,
+  )
+  const primaryTitle = watch('title') ?? ''
   const latitude = watch('latitude')
   const longitude = watch('longitude')
   const suggestedBranch = (() => {
@@ -466,6 +550,13 @@ export function PatientForm({
     normalizeCustom(customValues) === normalizeCustom(initialCustomValues)
 
   async function submit(values: PatientFormValues) {
+    if (courierRequired && !values.courierUserId) {
+      setError('courierUserId', {
+        type: 'required',
+        message: 'Campo requerido.',
+      })
+      return
+    }
     const check = validateCustomValues(customDefs, customValues)
     if (!check.ok) {
       setCustomErrors(check.errors)
@@ -725,6 +816,84 @@ export function PatientForm({
                   />
                 )}
               </ModalSection>
+              <ModalSection
+                icon={<Truck className="size-4" />}
+                title="Mensajero"
+                actionRight
+                collapsible
+                defaultCollapsed={false}
+                forceOpen={Boolean(errors.courierUserId)}
+                action={
+                  canWrite ? (
+                    <RelationHeaderActions
+                      hasItems={Boolean(courierUserId)}
+                      label="Agregar o cambiar mensajero"
+                      onAdd={() => setCourierAddOpen(true)}
+                    />
+                  ) : undefined
+                }
+              >
+                {courierUserId ? (
+                  <RelationList>
+                    <RelationRow
+                      actions={
+                        canWrite ? (
+                          <RelationActions
+                            onRemove={() =>
+                              setValue('courierUserId', '', {
+                                shouldDirty: true,
+                              })
+                            }
+                          />
+                        ) : undefined
+                      }
+                    >
+                      <p className="text-ink text-sm font-semibold">
+                        {courierName}
+                        {courierPhone && (
+                          <span className="text-muted ml-2 font-normal">
+                            {formatPhone(courierPhone)}
+                          </span>
+                        )}
+                      </p>
+                    </RelationRow>
+                  </RelationList>
+                ) : (
+                  <p className="text-muted text-sm">
+                    Sin mensajero asignado.
+                    {courierRequired && (
+                      <span className="text-red-700"> Es obligatorio.</span>
+                    )}
+                  </p>
+                )}
+                {errors.courierUserId?.message && (
+                  <p role="alert" className="text-xs text-red-700">
+                    {errors.courierUserId.message}
+                  </p>
+                )}
+                {courierAddOpen && (
+                  <AddCourierDialog
+                    couriers={couriers.data ?? []}
+                    currentId={courierUserId}
+                    onSubmit={(id) => {
+                      setValue('courierUserId', id, { shouldDirty: true })
+                      clearErrors('courierUserId')
+                      setCourierAddOpen(false)
+                    }}
+                    onClose={() => setCourierAddOpen(false)}
+                  />
+                )}
+                {patient && (
+                  <div className="grid gap-0.5 text-sm">
+                    <span className="text-muted text-xs">
+                      Último mensajero que entregó
+                    </span>
+                    <LastCourierDelivery
+                      delivery={patient.lastCourierDelivery}
+                    />
+                  </div>
+                )}
+              </ModalSection>
             </div>
             <div className="grid content-start gap-2">
               <ModalSection
@@ -742,13 +911,17 @@ export function PatientForm({
                 <div className="grid gap-2 sm:grid-cols-2">
                   <TextField
                     label="WhatsApp"
-                    required={!patient}
+                    required={!patient || channelNeedsPhone}
                     type="tel"
                     placeholder="(809) 555-1234"
                     maxLength={PHONE_INPUT_MAX_LENGTH}
                     {...register('phone', {
                       onChange: (e) => {
                         e.target.value = maskPhoneInput(e.target.value)
+                        if (e.target.value && (!phone || !preferredChannel))
+                          setValue('preferredChannel', 'whatsapp', {
+                            shouldDirty: true,
+                          })
                       },
                     })}
                     error={
@@ -760,6 +933,7 @@ export function PatientForm({
                   />
                   <TextField
                     label="Correo Electrónico"
+                    required={preferredChannel === 'email'}
                     type="email"
                     placeholder="paciente@correo.com"
                     {...register('email')}
@@ -859,6 +1033,72 @@ export function PatientForm({
                       />
                     </div>
                   </div>
+                  <div className="grid content-start gap-1.5">
+                    <div className="flex h-5 items-center gap-1.5">
+                      <label
+                        htmlFor="patient-payment"
+                        className="text-ink text-sm font-medium"
+                      >
+                        Forma de Pago
+                      </label>
+                      {paymentMethod === 'transfer' && (
+                        <TransferDetailsActions
+                          iconOnly
+                          details={organization?.transferDetails}
+                          companyName={organization?.name}
+                        />
+                      )}
+                    </div>
+                    <div className="relative">
+                      <Select
+                        id="patient-payment"
+                        {...register('paymentMethod')}
+                        className={`${control} appearance-none pr-9`}
+                      >
+                        <option value="">Sin definir</option>
+                        {PAYMENT_METHODS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
+                      <ChevronDown
+                        className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid content-start gap-1.5">
+                    <label
+                      htmlFor="patient-delivery"
+                      className="text-ink text-sm font-medium"
+                    >
+                      Tipo de Entrega
+                    </label>
+                    <div className="relative">
+                      <Select
+                        id="patient-delivery"
+                        {...register('deliveryType')}
+                        className={`${control} appearance-none pr-9`}
+                      >
+                        {!courierUserId && (
+                          <option value="">Sin definir</option>
+                        )}
+                        {FOLLOW_UP_DELIVERY_TYPES.filter(
+                          (option) =>
+                            !courierUserId || option.value === 'mensajero',
+                        ).map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </Select>
+                      <ChevronDown
+                        className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
                 </div>
               </ModalSection>
 
@@ -877,70 +1117,124 @@ export function PatientForm({
                   errors.zone,
                 )}
                 action={
-                  <AddressMapPicker
-                    getValues={() => ({
-                      address: getValues('address') ?? '',
-                      city: getValues('city') ?? '',
-                      state: getValues('state') ?? '',
-                      sector: getValues('sector') ?? '',
-                      latitude: getValues('latitude') ?? '',
-                      longitude: getValues('longitude') ?? '',
-                      zone: getValues('zone') ?? '',
-                    })}
-                    onApply={(next) => {
-                      const options = { shouldDirty: true }
-                      setValue('address', next.address, options)
-                      setValue('city', next.city, options)
-                      setValue('state', next.state, options)
-                      setValue('sector', next.sector, options)
-                      setValue('latitude', next.latitude, options)
-                      setValue('longitude', next.longitude, options)
-                      if (next.zone !== undefined)
-                        setValue('zone', next.zone, options)
-                    }}
-                  />
+                  <Button
+                    type="button"
+                    variant="soft"
+                    className="h-7 shrink-0 px-2 text-xs"
+                    aria-label="Agregar dirección"
+                    disabled={extraAddresses.length >= MAX_EXTRA_ADDRESSES}
+                    onClick={() =>
+                      setExtraAddresses((list) => [
+                        ...list,
+                        emptyPatientAddress(),
+                      ])
+                    }
+                  >
+                    <Plus className="size-3.5" />
+                    Agregar
+                  </Button>
                 }
               >
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {extraAddresses.length > 0 && (
-                    <div className="sm:col-span-2">
-                      <PrincipalBadge className="" />
+                <div className="app-scroll grid max-h-[22rem] gap-3 overflow-y-auto pr-1">
+                  <div
+                    className={cn(
+                      'border-border grid gap-2 rounded-lg border p-3 sm:grid-cols-2',
+                      extraAddresses.length > 0 &&
+                        'border-[#a9d6bd] bg-[#cfe9d9]',
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+                      <p className="text-ink flex min-w-0 items-center gap-2 text-sm font-bold">
+                        <span className="truncate">
+                          {primaryTitle.trim() || 'Dirección principal'}
+                        </span>
+                        {extraAddresses.length > 0 && (
+                          <PrincipalBadge className="" />
+                        )}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <AddressMapPicker
+                          trigger={latitude && longitude ? 'edit' : 'map'}
+                          getValues={() => ({
+                            title: getValues('title') ?? '',
+                            address: getValues('address') ?? '',
+                            city: getValues('city') ?? '',
+                            state: getValues('state') ?? '',
+                            sector: getValues('sector') ?? '',
+                            latitude: getValues('latitude') ?? '',
+                            longitude: getValues('longitude') ?? '',
+                            zone: getValues('zone') ?? '',
+                          })}
+                          onApply={(next) => {
+                            const options = { shouldDirty: true }
+                            setValue('address', next.address, options)
+                            setValue('city', next.city, options)
+                            setValue('state', next.state, options)
+                            setValue('sector', next.sector, options)
+                            setValue('latitude', next.latitude, options)
+                            setValue('longitude', next.longitude, options)
+                            if (next.zone !== undefined)
+                              setValue('zone', next.zone, options)
+                            if (next.title !== undefined)
+                              setValue('title', next.title, options)
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="danger"
+                          className="size-7 px-0"
+                          aria-label="Quitar dirección principal"
+                          title="Quitar"
+                          onClick={removePrimaryAddress}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
                     </div>
-                  )}
-                  <div className="sm:col-span-2">
-                    <TextAreaField
-                      label="Dirección"
-                      placeholder="G5CJ+2X Santo Domingo Este"
-                      {...register('address')}
-                      error={errors.address?.message}
+                    <div className="sm:col-span-2">
+                      <TextField
+                        label="Título"
+                        placeholder="Casa, Oficina, etc."
+                        maxLength={120}
+                        {...register('title')}
+                        error={errors.title?.message}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <TextAreaField
+                        label="Dirección"
+                        placeholder="G5CJ+2X Santo Domingo Este"
+                        {...register('address')}
+                        error={errors.address?.message}
+                      />
+                    </div>
+                    <TextField
+                      label="Provincia"
+                      {...register('state')}
+                      error={errors.state?.message}
+                    />
+                    <TextField
+                      label="Ciudad"
+                      {...register('city')}
+                      error={errors.city?.message}
+                    />
+                    <TextField
+                      label="Sector"
+                      {...register('sector')}
+                      error={errors.sector?.message}
+                    />
+                    <TextField
+                      label="Zona"
+                      {...register('zone')}
+                      error={errors.zone?.message}
                     />
                   </div>
-                  <TextField
-                    label="Provincia"
-                    {...register('state')}
-                    error={errors.state?.message}
-                  />
-                  <TextField
-                    label="Ciudad"
-                    {...register('city')}
-                    error={errors.city?.message}
-                  />
-                  <TextField
-                    label="Sector"
-                    {...register('sector')}
-                    error={errors.sector?.message}
-                  />
-                  <TextField
-                    label="Zona"
-                    {...register('zone')}
-                    error={errors.zone?.message}
+                  <PatientAddresses
+                    items={extraAddresses}
+                    onChange={setExtraAddresses}
+                    onMakePrimary={makePrimaryAddress}
                   />
                 </div>
-                <PatientAddresses
-                  items={extraAddresses}
-                  onChange={setExtraAddresses}
-                  onMakePrimary={makePrimaryAddress}
-                />
               </ModalSection>
             </div>
           </div>

@@ -94,7 +94,7 @@ export function DateRangeFilter({
     'border-border text-ink bg-modulos flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[#c3e9cf]'
 
   return (
-    <div className="relative flex flex-wrap items-center gap-2">
+    <div className="group relative flex flex-wrap items-center gap-2">
       <div
         role="group"
         aria-label={label}
@@ -107,6 +107,11 @@ export function DateRangeFilter({
               key={preset.key}
               type="button"
               aria-pressed={activePreset === preset.key}
+              title={
+                preset.key === 'yesterday'
+                  ? `${chipLabel}: todas menos las de hoy`
+                  : undefined
+              }
               className={pill(activePreset === preset.key)}
               onClick={() => {
                 setCustomOpen(false)
@@ -171,8 +176,8 @@ export function DateRangeFilter({
         </div>
       )}
       {hasRange && (
-        // Absolutos: los chips salen bajo el filtro sin sumar altura al encabezado.
-        <div className="absolute top-full left-0 z-10 mt-1 flex w-max flex-wrap items-center gap-1.5">
+        // Absolutos y solo visibles al pasar el mouse (o enfocar) por el filtro; pt-1 en vez de mt-1 para no cortar el hover.
+        <div className="invisible absolute top-full left-0 z-10 flex w-max flex-wrap items-center gap-1.5 pt-1 group-focus-within:visible group-hover:visible">
           {value.from && (
             <button
               type="button"

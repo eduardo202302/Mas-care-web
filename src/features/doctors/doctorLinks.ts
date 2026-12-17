@@ -31,6 +31,8 @@ export async function syncDoctorMedicalCenters(
   doctorId: string,
   currentIds: string[],
   nextIds: string[],
+  primaryId: string | null = null,
+  currentPrimaryId: string | null = null,
 ) {
   const current = new Set(currentIds)
   const next = new Set(nextIds)
@@ -52,4 +54,9 @@ export async function syncDoctorMedicalCenters(
         ),
       ),
   ])
+  if (primaryId && next.has(primaryId) && primaryId !== currentPrimaryId)
+    await api(
+      `/api/v1/doctors/${encodeURIComponent(doctorId)}/medical-centers/${encodeURIComponent(primaryId)}`,
+      { method: 'PATCH', body: JSON.stringify({ isPrimary: true }) },
+    )
 }

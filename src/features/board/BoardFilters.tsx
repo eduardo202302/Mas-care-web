@@ -25,7 +25,7 @@ import { api } from '@/lib/http'
 import type { paths } from '@/lib/api-types'
 import { useCustomProperties } from '@/lib/custom-properties'
 import { usePipeline } from '@/lib/pipeline'
-import { useCan } from '@/lib/permissions'
+import { useCan, useMe } from '@/lib/permissions'
 import {
   cycleStatusLabels,
   derivedStatusOptions,
@@ -94,9 +94,9 @@ export function BoardFilters({
   onChange,
   branchOptions,
   branchLocked,
-  privileged,
   meId,
   rightActions,
+  chipsActions,
   columnFilters,
   onColumnFiltersChange,
   tableLayout = false,
@@ -107,9 +107,10 @@ export function BoardFilters({
   onChange: (next: Filters) => void
   branchOptions: { id: string; name: string }[]
   branchLocked: boolean
-  privileged: boolean
   meId?: string
   rightActions?: ReactNode
+  /** Acciones que van en la fila de filtros activos, a continuación de «Sucursal». */
+  chipsActions?: ReactNode
   /** Filtros extra de la vista tabla; sin ellos solo se muestran los del tablero. */
   columnFilters?: CycleColumnFilters
   onColumnFiltersChange?: (next: CycleColumnFilters) => void
@@ -195,11 +196,14 @@ export function BoardFilters({
   }
 
   const canViewAll = useCan('cycles:view-all')
+  const meName = useMe().data?.user.name
   const activeEntries = (
     Object.keys(filterChipLabel) as (keyof Filters)[]
   ).filter(
     (key) =>
-      Boolean(filters[key]) && (canViewAll || key !== 'responsible_user_id'),
+      Boolean(filters[key]) &&
+      (canViewAll || key !== 'responsible_user_id') &&
+      (!branchLocked || key !== 'branch_id'),
   )
   const columnChips: { key: string; label: string; value: string }[] = []
   if (showColumns) {
@@ -257,10 +261,14 @@ export function BoardFilters({
     }
   }
   const filterCount = activeEntries.length + columnChips.length
-  const hasFilters =
-    Object.values(filters).some(Boolean) || columnChips.length > 0
+  const withoutLockedBranch = (values: Filters) =>
+    Object.entries(values).some(
+      ([key, value]) =>
+        Boolean(value) && !(branchLocked && key === 'branch_id'),
+    )
+  const hasFilters = withoutLockedBranch(filters) || columnChips.length > 0
   const draftHasFilters =
-    Object.values(draft).some(Boolean) ||
+    withoutLockedBranch(draft) ||
     (showColumns && cycleColumnFilterCount(columnDraft) > 0)
   const mine =
     !canViewAll || (Boolean(meId) && filters.responsible_user_id === meId)
@@ -331,43 +339,40 @@ export function BoardFilters({
           </Button>
         )}
         {tableLayout && <span className="ml-auto" />}
-        {tableLayout && meId && (
+        {tableLayout && meId && canViewAll && (
           <Button
             type="button"
             variant={mine ? 'primary' : 'secondary'}
             aria-pressed={mine}
             onClick={() =>
-              canViewAll &&
-              (mine
+              mine
                 ? removeFilter('responsible_user_id')
-                : set('responsible_user_id', meId))
+                : set('responsible_user_id', meId)
             }
           >
             Asignados a Mí
           </Button>
         )}
-        {!tableLayout && meId && (
+        {!tableLayout && meId && canViewAll && (
           <div role="tablist" aria-label="Alcance" className="flex gap-1">
-            {canViewAll && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={!mine}
-                onClick={() => removeFilter('responsible_user_id')}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                  !mine
-                    ? 'bg-surface text-petroleo border-tealmax border'
-                    : 'border-border text-muted hover:text-ink bg-modulos border hover:bg-[#c3e9cf]'
-                }`}
-              >
-                Todos Los Ciclos
-              </button>
-            )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!mine}
+              onClick={() => removeFilter('responsible_user_id')}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                !mine
+                  ? 'bg-surface text-petroleo border-tealmax border'
+                  : 'border-border text-muted hover:text-ink bg-modulos border hover:bg-[#c3e9cf]'
+              }`}
+            >
+              Todos Los Ciclos
+            </button>
             <button
               type="button"
               role="tab"
               aria-selected={mine}
-              onClick={() => canViewAll && set('responsible_user_id', meId)}
+              onClick={() => set('responsible_user_id', meId)}
               className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
                 mine
                   ? 'bg-surface text-petroleo border-tealmax border'
@@ -394,7 +399,7 @@ export function BoardFilters({
         )}
         {rightActions}
       </div>
-      {filterCount > 0 && (
+      {(filterCount > 0 || chipsActions) && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {activeEntries.map((key) => (
             <button
@@ -418,6 +423,7 @@ export function BoardFilters({
               <X className="size-3" />
             </button>
           ))}
+          {chipsActions}
         </div>
       )}
       {panelOpen && (
@@ -444,7 +450,9 @@ export function BoardFilters({
                   }
                   className={`${controlClass} pl-11`}
                 >
-                  {privileged && <option value="">Todas las sucursales</option>}
+                  {!branchLocked && (
+                    <option value="">Todas las sucursales</option>
+                  )}
                   {branchOptions.map((branch) => (
                     <option key={branch.id} value={branch.id}>
                       {branch.name}
@@ -453,6 +461,16 @@ export function BoardFilters({
                 </Select>
               </span>
             </label>
+            {!canViewAll && meName && (
+              <div className="grid gap-1.5">
+                <span className="text-ink text-sm font-medium">
+                  Responsable
+                </span>
+                <p className="h-10 w-full truncate rounded-lg border border-[#8ad6ae] bg-[#cdeedd] px-3 text-sm leading-10 text-[#0d6b4a]">
+                  {meName}
+                </p>
+              </div>
+            )}
             {canViewAll && (
               <label className="grid gap-1.5">
                 <span className="text-ink text-sm font-medium">

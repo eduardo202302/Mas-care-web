@@ -7,12 +7,16 @@ import {
 } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  BellRing,
   History,
   LayoutGrid,
   List,
   PackageCheck,
   RefreshCw,
+  Truck,
 } from 'lucide-react'
+import { AlertsTable } from './AlertsTable'
+import { CourierDialog } from './CourierDialog'
 import { CycleHistoryTable } from './CycleHistoryTable'
 import {
   followUpStateOfStage,
@@ -32,6 +36,7 @@ import { NewCycleDialog } from './NewCycleDialog'
 import { CycleCloseDialog } from './CycleCloseDialog'
 import { useToast } from '@/components/ui/Toast'
 import { KanbanBoard, type KanbanMove } from '@/components/kanban/KanbanBoard'
+import { useActiveBranch } from '@/lib/active-branch'
 import { api, ApiError } from '@/lib/http'
 import { useCan, useMe } from '@/lib/permissions'
 import {
@@ -100,8 +105,8 @@ export default function BoardPage() {
     emptyCycleColumnFilters,
   )
   const [newCycleFor, setNewCycleFor] = useState<'top' | null>(null)
+  const [courierOpen, setCourierOpen] = useState(false)
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null)
-  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null)
   const canCreateCycle = useCan('treatments:write')
   const boardView = useUiStore((state) => state.boardView)
   const setBoardView = useUiStore((state) => state.setBoardView)
@@ -110,29 +115,47 @@ export default function BoardPage() {
   const canMove = false
   const canDrag = useCan('cycle:move')
   const canWrite = useCan('treatments:write')
+  const { branchId: alertsBranchId, ready: alertsBranchReady } =
+    useActiveBranch()
+  const activeAlerts = useQuery({
+    queryKey: ['tasks', 'alerts', 'count', 'active', alertsBranchId ?? 'all'],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        is_alert: 'true',
+        status: 'open,in_progress,paused,rescheduled',
+        page: '1',
+        rows: '1',
+      })
+      if (alertsBranchId) params.set('branch_id', alertsBranchId)
+      return api<{ total: number }>(`/api/v1/tasks?${params.toString()}`)
+    },
+    enabled: alertsBranchReady,
+  })
 
-  const filters = useMemo(
-    () => boardFiltersFromSearch(searchParams),
-    [searchParams],
-  )
-  const privileged = me?.allBranches === true
-  const branches = me?.branches ?? []
-  const lockedBranch =
-    !privileged && branches.length === 1 ? branches[0]?.id : undefined
-  const defaultBranch =
-    !privileged && branches.length > 0 ? branches[0]?.id : undefined
-  const effectiveFilters = useMemo<BoardFilters>(
-    () => ({
-      ...filters,
-      branch_id: filters.branch_id ?? lockedBranch ?? defaultBranch,
-    }),
-    [defaultBranch, filters, lockedBranch],
-  )
-  const branchReady =
-    Boolean(me) &&
-    (privileged || branches.length === 0 || Boolean(effectiveFilters.branch_id))
+  const meBranches = me?.branches
+  // Las sucursales del filtro son las que están seleccionadas en el menú lateral.
+  const branchOptions = useMemo(() => {
+    const all = meBranches ?? []
+    return alertsBranchId
+      ? all.filter((branch) => branch.id === alertsBranchId)
+      : all
+  }, [meBranches, alertsBranchId])
+  const filters = useMemo<BoardFilters>(() => {
+    const fromUrl = boardFiltersFromSearch(searchParams)
+    const valid = branchOptions.some(
+      (branch) => branch.id === fromUrl.branch_id,
+    )
+    return {
+      ...fromUrl,
+      branch_id: valid ? fromUrl.branch_id : alertsBranchId,
+    }
+  }, [searchParams, branchOptions, alertsBranchId])
+  const effectiveFilters = filters
+  const branchReady = Boolean(me) && alertsBranchReady
 
   const isHistory = searchParams.get('view') === 'historico'
+  const isAlerts = searchParams.get('view') === 'alertas'
+  const isOtherView = isHistory || isAlerts
   const view: BoardView =
     searchParams.get('view') === 'tabla'
       ? 'table'
@@ -140,31 +163,14 @@ export default function BoardPage() {
         ? 'board'
         : boardView
 
-  useEffect(() => {
-    const wanted = lockedBranch ?? defaultBranch
-    if (!me || privileged || !wanted || searchParams.get('branch_id')) return
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.set('branch_id', wanted)
-        return next
-      },
-      { replace: true },
-    )
-  }, [
-    defaultBranch,
-    lockedBranch,
-    me,
-    privileged,
-    searchParams,
-    setSearchParams,
-  ])
-
   // Al entrar al módulo siempre se parte de la tabla y del filtro "Ayer" (por fecha de venta: todas menos hoy).
   const [ready, setReady] = useState(false)
   useEffect(() => {
     // Al volver al histórico (por ejemplo desde un paciente) se conserva esa vista y sus filtros.
-    if (searchParams.get('view') === 'historico') {
+    if (
+      searchParams.get('view') === 'historico' ||
+      searchParams.get('view') === 'alertas'
+    ) {
       setReady(true)
       return
     }
@@ -570,10 +576,10 @@ export default function BoardPage() {
           <button
             type="button"
             role="tab"
-            aria-selected={!isHistory && view === 'board'}
+            aria-selected={!isOtherView && view === 'board'}
             onClick={() => setView('board')}
             className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold transition ${
-              !isHistory && view === 'board'
+              !isOtherView && view === 'board'
                 ? 'border-tealmax text-petroleo'
                 : 'text-muted hover:text-ink border-transparent'
             }`}
@@ -584,10 +590,10 @@ export default function BoardPage() {
           <button
             type="button"
             role="tab"
-            aria-selected={!isHistory && view === 'table'}
+            aria-selected={!isOtherView && view === 'table'}
             onClick={() => setView('table')}
             className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold transition ${
-              !isHistory && view === 'table'
+              !isOtherView && view === 'table'
                 ? 'border-tealmax text-petroleo'
                 : 'text-muted hover:text-ink border-transparent'
             }`}
@@ -613,8 +619,34 @@ export default function BoardPage() {
             <History className="size-3.5" />
             Histórico
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isAlerts}
+            onClick={() => {
+              const params = new URLSearchParams(searchParams)
+              params.set('view', 'alertas')
+              setSearchParams(params, { replace: true })
+            }}
+            className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold transition ${
+              isAlerts
+                ? 'border-tealmax text-petroleo'
+                : 'text-muted hover:text-ink border-transparent'
+            }`}
+          >
+            <BellRing className="size-3.5" />
+            Alertas
+            {(activeAlerts.data?.total ?? 0) > 0 && (
+              <span
+                aria-label={`${activeAlerts.data?.total} alertas pendientes`}
+                className="bg-tealmax inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-5 font-semibold text-white tabular-nums"
+              >
+                {activeAlerts.data?.total}
+              </span>
+            )}
+          </button>
         </div>
-        {!isHistory && view === 'table' && (
+        {!isOtherView && view === 'table' && (
           <div className="border-border bg-modulos/60 mb-1 flex items-center gap-1 rounded-xl border p-1">
             <div ref={setToolbarSlot} className="flex items-center" />
             <Button
@@ -636,34 +668,43 @@ export default function BoardPage() {
         )}
       </nav>
 
-      {!isHistory && (
+      {!isOtherView && (
         <BoardFilterBar
           filters={filters}
           onChange={updateFilters}
-          branchOptions={branches}
-          branchLocked={Boolean(lockedBranch)}
-          privileged={privileged}
+          branchOptions={branchOptions}
+          branchLocked={branchOptions.length === 1}
           meId={me?.user.id}
           columnFilters={view === 'table' ? columnFilters : undefined}
           onColumnFiltersChange={
             view === 'table' ? setColumnFilters : undefined
           }
           tableLayout={view === 'table'}
+          chipsActions={
+            canCreateCycle && (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => setNewCycleFor('top')}
+              >
+                <PackageCheck className="size-4" />
+                Crear Reposición
+              </Button>
+            )
+          }
           rightActions={
             <div className="flex items-center gap-2">
               {canCreateCycle && (
                 <Button
                   type="button"
-                  variant="primary"
-                  onClick={() => setNewCycleFor('top')}
+                  className="border-[#BFE0F0] bg-[#DDEFF8] text-[#1A6B8F] hover:bg-[#CBE6F3]"
+                  onClick={() => setCourierOpen(true)}
                 >
-                  <PackageCheck className="size-4" />
-                  Crear Reposición
+                  <Truck className="size-4" />
+                  Mensajero
                 </Button>
               )}
-              {view === 'table' ? (
-                <div ref={setSearchSlot} className="flex items-center" />
-              ) : (
+              {view !== 'table' && (
                 <Button
                   type="button"
                   className="size-10 px-0"
@@ -684,7 +725,7 @@ export default function BoardPage() {
         />
       )}
 
-      {board.isError && !isHistory && (
+      {board.isError && !isOtherView && (
         <div
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
@@ -698,14 +739,15 @@ export default function BoardPage() {
 
       {/* El contenedor ocupa el alto restante: el encabezado queda fijo y solo se desplazan las columnas o la tabla. */}
       <div className="flex min-h-0 flex-1 flex-col">
-        {isHistory ? (
+        {isAlerts ? (
+          <AlertsTable />
+        ) : isHistory ? (
           <CycleHistoryTable />
         ) : view === 'table' ? (
           <CycleTable
             filters={effectiveFilters}
             columnFilters={columnFilters}
             toolbarSlot={toolbarSlot}
-            searchSlot={searchSlot}
             canMove={canMove}
             onSetStage={(card, stage) => void setStageFromTable(card, stage)}
             onOpenCard={(card) => navigate(`/pacientes/${card.patient.id}`)}
@@ -813,6 +855,7 @@ export default function BoardPage() {
         />
       )}
       {newCycleFor && <NewCycleDialog onClose={() => setNewCycleFor(null)} />}
+      {courierOpen && <CourierDialog onClose={() => setCourierOpen(false)} />}
     </div>
   )
 }

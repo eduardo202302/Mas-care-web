@@ -1,6 +1,14 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader'
-import { Building2, Hash, Info, Map as MapIcon, MapPin, X } from 'lucide-react'
+import {
+  Building2,
+  Hash,
+  Info,
+  Map as MapIcon,
+  MapPin,
+  Pencil,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { FormActions } from '@/components/ui/FormActions'
@@ -17,6 +25,8 @@ export type AddressMapValue = {
   longitude: string
   /** Si viene, el formulario guarda la zona aparte y `address` no se recompone. */
   zone?: string
+  /** Nombre de la dirección (por ejemplo «Casa» u «Oficina»); solo se devuelve junto con `zone`. */
+  title?: string
 }
 
 /** Centro de República Dominicana, usado cuando aún no hay coordenadas. */
@@ -190,9 +200,12 @@ function PinField({
 export function AddressMapPicker({
   getValues,
   onApply,
+  trigger = 'map',
 }: {
   getValues: () => AddressMapValue
   onApply: (next: AddressMapValue) => void
+  /** `edit` muestra un lápiz en lugar del botón «Ubicar en Mapa». */
+  trigger?: 'map' | 'edit'
 }) {
   const { data: me } = useMe()
   const apiKey =
@@ -202,15 +215,28 @@ export function AddressMapPicker({
   const [initialValue, setInitialValue] = useState<AddressMapValue | null>(null)
   return (
     <>
-      <Button
-        type="button"
-        variant="soft"
-        className="h-7 shrink-0 px-2 text-xs"
-        onClick={() => setInitialValue(getValues())}
-      >
-        <MapPin className="size-3.5" />
-        Ubicar en Mapa
-      </Button>
+      {trigger === 'edit' ? (
+        <Button
+          type="button"
+          variant="soft"
+          className="size-7 shrink-0 px-0"
+          aria-label="Editar dirección"
+          title="Editar dirección"
+          onClick={() => setInitialValue(getValues())}
+        >
+          <Pencil className="size-3.5" />
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="soft"
+          className="h-7 shrink-0 px-2 text-xs"
+          onClick={() => setInitialValue(getValues())}
+        >
+          <MapPin className="size-3.5" />
+          Ubicar en Mapa
+        </Button>
+      )}
       {initialValue && (
         <AddressMapDialog
           initialValue={initialValue}
@@ -243,7 +269,7 @@ function AddressMapDialog({
   const [draft, setDraft] = useState<Draft>({
     ...initialValue,
     formatted: initialValue.address,
-    title: '',
+    title: initialValue.title ?? '',
     zone: initialValue.zone ?? '',
     street: zoneMode ? '' : initialValue.address,
     number: '',
@@ -301,6 +327,7 @@ function AddressMapDialog({
 
         if (inputRef.current) {
           const autocomplete = new Autocomplete(inputRef.current, {
+            componentRestrictions: { country: 'do' },
             fields: ['formatted_address', 'address_components', 'geometry'],
           })
           autocomplete.addListener('place_changed', () => {
@@ -515,7 +542,10 @@ function AddressMapDialog({
               sector: draft.sector.trim(),
               latitude: draft.latitude,
               longitude: draft.longitude,
-              ...(zoneMode && { zone: draft.zone.trim() }),
+              ...(zoneMode && {
+                zone: draft.zone.trim(),
+                title: draft.title.trim(),
+              }),
             })
           }
         >

@@ -11,8 +11,10 @@ export type FollowUpState =
   | 'entregado_domicilio'
   | 'entregado_cliente'
   | 'compra_externa'
+  | 'reenviar'
 
 export type FollowUpField =
+  | 'delivery_type'
   | 'pickup_at'
   | 'channel'
   | 'contact_name'
@@ -35,6 +37,7 @@ export const FOLLOW_UP_LABELS: Record<FollowUpState, string> = {
   entregado_domicilio: 'Entregado a Domicilio',
   entregado_cliente: 'Entregado Paciente',
   compra_externa: 'Compra Externa',
+  reenviar: 'Volver a Enviar',
 }
 
 /** Estado de seguimiento al que corresponde una etapa del tablero: por su nombre y, si no coincide, por su columna. */
@@ -66,7 +69,17 @@ export const FOLLOW_UP_CHANNELS = [
 
 export type FollowUpChannel = (typeof FOLLOW_UP_CHANNELS)[number]['value']
 
+/** Cómo recibe el paciente su medicamento; una vez elegido viaja a los estados siguientes. */
+export const FOLLOW_UP_DELIVERY_TYPES = [
+  { value: 'cliente', label: 'Retira el cliente' },
+  { value: 'mensajero', label: 'Mensajero' },
+] as const
+
+export type FollowUpDeliveryType =
+  (typeof FOLLOW_UP_DELIVERY_TYPES)[number]['value']
+
 export const FOLLOW_UP_FIELD_LABELS: Record<FollowUpField, string> = {
+  delivery_type: 'Tipo de Entrega',
   pickup_at: 'Fecha y Hora de Recogida',
   channel: 'Canal de Comunicación',
   contact_name: 'Persona con quien Habló',
@@ -100,19 +113,31 @@ export const FOLLOW_UP_FIELDS: Record<
     { field: 'contact_name', required: true },
     { field: 'note', required: true },
   ],
-  preparado: [{ field: 'note', required: false }],
-  entregado_mensajero: [{ field: 'note', required: false }],
+  preparado: [
+    { field: 'delivery_type', required: false },
+    { field: 'note', required: false },
+  ],
+  entregado_mensajero: [
+    { field: 'delivery_type', required: false },
+    { field: 'delivered_at', required: false },
+    { field: 'note', required: false },
+  ],
   entregado: [
+    { field: 'delivery_type', required: false },
     { field: 'pickup_at', required: false },
     { field: 'delivered_by', required: false },
     { field: 'note', required: false },
   ],
   entregado_domicilio: [
+    { field: 'delivery_type', required: false },
     { field: 'delivered_by', required: true },
     { field: 'delivered_at', required: false },
     { field: 'note', required: false },
   ],
-  entregado_cliente: [{ field: 'note', required: false }],
+  entregado_cliente: [
+    { field: 'delivery_type', required: false },
+    { field: 'note', required: false },
+  ],
   compra_externa: [
     { field: 'pharmacy', required: true },
     { field: 'purchased_on', required: true },
@@ -120,6 +145,7 @@ export const FOLLOW_UP_FIELDS: Record<
     { field: 'contact_name', required: true },
     { field: 'note', required: false },
   ],
+  reenviar: [{ field: 'note', required: true }],
 }
 
 export type FollowUpValues = Partial<Record<FollowUpField, string>>
@@ -242,7 +268,7 @@ export function followUpDefaults(
 ): FollowUpValues {
   if (to === 'entregado')
     return { pickup_at: suggestedPickup(now, pickupHours) }
-  if (to === 'entregado_domicilio')
+  if (to === 'entregado_domicilio' || to === 'entregado_mensajero')
     return { delivered_at: snapToQuarter(localDateTime(now)) }
   return {}
 }

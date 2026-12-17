@@ -21,8 +21,10 @@ describe('splitPatientAddress', () => {
   it('los campos planos son la dirección principal y las demás van en additionalAddresses', () => {
     const { rest, addressDetails } = splitPatientAddress({
       ...base,
+      title: 'Casa',
       additionalAddresses: [
         {
+          title: 'Oficina',
           address: 'Calle 2',
           state: '',
           city: 'Santiago',
@@ -34,13 +36,14 @@ describe('splitPatientAddress', () => {
       ],
     })
     expect(addressDetails).toEqual({
+      title: 'Casa',
       address: 'Calle 1',
       region: 'Distrito Nacional',
       city: 'Santo Domingo',
       latitude: 18.5,
     })
     expect(rest.additionalAddresses).toEqual([
-      { address: 'Calle 2', city: 'Santiago' },
+      { title: 'Oficina', address: 'Calle 2', city: 'Santiago' },
     ])
   })
 
@@ -49,6 +52,7 @@ describe('splitPatientAddress', () => {
       ...base,
       additionalAddresses: [
         {
+          title: '',
           address: '  ',
           state: '',
           city: '',

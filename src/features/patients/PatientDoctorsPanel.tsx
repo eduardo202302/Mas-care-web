@@ -36,12 +36,11 @@ type DoctorLink = components['schemas']['PatientDoctorLink'] & {
 type DoctorLinkList = { data: DoctorLink[] }
 
 export function doctorOptionLabel(doctor: PickerDoctor) {
-  const specialties = doctor.specialties?.[0]?.specialty.name ?? ''
-  return [
-    `${doctor.firstName} ${doctor.lastName}`,
-    doctor.licenseNumber ? formatExequatur(doctor.licenseNumber) : '',
-    specialties,
-  ]
+  const specialty = doctor.specialties?.[0]?.specialty.name ?? ''
+  const centers = doctor.medicalCenters ?? []
+  const mainCenter = (centers.find((link) => link.isPrimary) ?? centers[0])
+    ?.medicalCenter.name
+  return [`${doctor.firstName} ${doctor.lastName}`, specialty, mainCenter]
     .filter(Boolean)
     .join(' · ')
 }

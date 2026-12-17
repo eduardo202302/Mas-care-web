@@ -57,16 +57,36 @@ export function consentForTreatment(
   )
 }
 
+/** Consentimientos de comunicación del paciente (uno por canal); comparte la consulta del panel del paciente. */
+function useContactConsentCount(
+  patientId: string | null | undefined,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['patients', patientId, 'contact-consents'],
+    queryFn: () =>
+      api<{ data: { id: string }[] }>(
+        `/api/v1/patients/${encodeURIComponent(patientId ?? '')}/contact-consents`,
+      ),
+    enabled: enabled && Boolean(patientId),
+  })
+}
+
 export function useTreatmentConsent(
   patientId: string | null | undefined,
   treatmentId: string | null | undefined,
 ) {
   const consents = usePatientConsents(patientId, Boolean(treatmentId))
+  const contact = useContactConsentCount(patientId, Boolean(treatmentId))
   const consent = consentForTreatment(consents.data?.data, treatmentId)
+  const own = consentStatusOf(consent)
+  // Sin consentimiento propio del tratamiento, uno de comunicación ya lo deja aprobado.
+  const status: ConsentStatus =
+    own === 'none' && (contact.data?.data.length ?? 0) > 0 ? 'granted' : own
   return {
     consent,
-    status: consentStatusOf(consent),
-    isLoading: consents.isLoading,
+    status,
+    isLoading: consents.isLoading || contact.isLoading,
   }
 }
 
@@ -75,7 +95,7 @@ const statusStyle: Record<
   { label: string; icon: LucideIcon; className: string }
 > = {
   granted: {
-    label: 'Consentimiento otorgado',
+    label: 'Consentimiento aprobado',
     icon: ShieldCheck,
     className: 'border-emerald-300 bg-emerald-100 text-emerald-800',
   },

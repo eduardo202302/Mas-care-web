@@ -73,6 +73,7 @@ const birthDateField = z.string().refine(birthDateRule, {
 
 /** Una dirección adicional del paciente (la principal vive en los campos planos del formulario). */
 export const patientAddressSchema = z.object({
+  title: z.string().max(120),
   address: z.string().max(500),
   state: z.string().max(120),
   city: z.string().max(120),
@@ -85,6 +86,7 @@ export const patientAddressSchema = z.object({
 export type PatientAddressValues = z.infer<typeof patientAddressSchema>
 
 export const emptyPatientAddress = (): PatientAddressValues => ({
+  title: '',
   address: '',
   state: '',
   city: '',
@@ -105,6 +107,7 @@ export const patientSchema = z.object({
     z.literal(''),
     z.string().email('Ingresa un correo válido.'),
   ]),
+  title: z.string().max(120).optional(),
   address: z.string().max(500).optional(),
   state: z.string().max(120).optional(),
   city: z.string().max(120).optional(),
@@ -121,8 +124,11 @@ export const patientSchema = z.object({
     'telegram',
     'email',
   ]),
+  paymentMethod: z.enum(['', 'cash', 'card', 'transfer']).optional(),
+  deliveryType: z.enum(['', 'cliente', 'mensajero']).optional(),
   careNotes: z.string().max(2000).optional(),
   responsibleUserId: z.string().optional(),
+  courierUserId: z.string().optional(),
   customValues: z.record(z.string(), z.unknown()).optional(),
 })
 
@@ -149,6 +155,20 @@ const requireDocumentForAdults =
       })
   }
 
+/** El canal de comunicación elegido exige su dato de contacto: Gmail pide correo; WhatsApp, llamada, SMS y Telegram piden teléfono. */
+const requireChannelContact = (
+  value: { preferredChannel: string; email: string; phone?: string },
+  ctx: z.RefinementCtx,
+) => {
+  if (value.preferredChannel === 'email' && !value.email.trim())
+    ctx.addIssue({ code: 'custom', path: ['email'], message: REQUIRED })
+  if (
+    ['whatsapp', 'call', 'sms', 'telegram'].includes(value.preferredChannel) &&
+    !value.phone?.trim()
+  )
+    ctx.addIssue({ code: 'custom', path: ['phone'], message: REQUIRED })
+}
+
 /** Alta de paciente: fecha de nacimiento y WhatsApp son obligatorios; la cédula o pasaporte según «Aplica cédula». */
 export const patientCreateSchemaFor = (appliesCedula: boolean) =>
   patientSchema
@@ -157,10 +177,13 @@ export const patientCreateSchemaFor = (appliesCedula: boolean) =>
       phone: phoneField.refine((v) => v.length > 0, REQUIRED),
     })
     .superRefine(requireDocumentForAdults(appliesCedula))
+    .superRefine(requireChannelContact)
 
 /** Edición: la cédula o pasaporte también depende de «Aplica cédula». */
 export const patientEditSchemaFor = (appliesCedula: boolean) =>
-  patientSchema.superRefine(requireDocumentForAdults(appliesCedula))
+  patientSchema
+    .superRefine(requireDocumentForAdults(appliesCedula))
+    .superRefine(requireChannelContact)
 
 export const patientCreateSchema = patientCreateSchemaFor(true)
 export const patientEditSchema = patientEditSchemaFor(true)

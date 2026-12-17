@@ -17,6 +17,7 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  MessagesSquare,
   PackageCheck,
   PhoneCall,
   Pill,
@@ -25,7 +26,10 @@ import {
   Plus,
   ShieldCheck,
   UserRound,
+  Truck,
   Users,
+  Wallet,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import { BranchTag } from '@/components/BranchTag'
@@ -110,7 +114,10 @@ import { PatientPrintView, type PrintSection } from './PatientPrintView'
 import { PatientCaregiversPanel } from './PatientCaregiversPanel'
 import { PatientConditionsPanel } from './PatientConditionsPanel'
 import { PatientInfoPackPanel } from './PatientInfoPackPanel'
-import { PrincipalBadge } from './RelationParts'
+import { PatientContactConsents } from './PatientContactConsent'
+import { PAYMENT_METHODS } from './consentChannels'
+import { LastCourierDelivery } from './courier'
+import { FOLLOW_UP_DELIVERY_TYPES } from '@/features/dashboard/follow-up-fields'
 import {
   PatientConsentDialog,
   PatientConsentSummary,
@@ -226,6 +233,7 @@ export default function PatientDetailPage() {
   const [conversationOpen, setConversationOpen] = useState(false)
   const patientDefs = useCustomProperties('patient').data?.data ?? []
   const [consentOpen, setConsentOpen] = useState(false)
+  const [contactConsentOpen, setContactConsentOpen] = useState(false)
   const [treatmentFormOpen, setTreatmentFormOpen] = useState(false)
   const [editingTreatment, setEditingTreatment] = useState<Treatment | null>(
     null,
@@ -570,6 +578,9 @@ export default function PatientDetailPage() {
         phoneHasWhatsapp: record.phoneHasWhatsapp,
         preferredChannel: record.preferredChannel,
         reminderConsent: record.reminderConsent,
+        deliveryType:
+          (record as { deliveryType?: NoticeTarget['deliveryType'] })
+            .deliveryType ?? null,
       }
     : null
   const taskActionError =
@@ -626,13 +637,14 @@ export default function PatientDetailPage() {
         { label: 'Correo', value: record.email },
         {
           label:
-            (record.additionalAddresses ?? []).length > 0
+            addressText(record.addressDetails, 'title') ||
+            ((record.additionalAddresses ?? []).length > 0
               ? 'Dirección (principal)'
-              : 'Dirección',
+              : 'Dirección'),
           value: addressText(record.addressDetails, 'address') || undefined,
         },
         ...(record.additionalAddresses ?? []).map((details, index) => ({
-          label: `Dirección ${index + 2}`,
+          label: addressText(details, 'title') || `Dirección ${index + 2}`,
           value: addressText(details, 'address') || undefined,
         })),
         {
@@ -777,19 +789,24 @@ export default function PatientDetailPage() {
       <div className="app-scroll min-h-0 flex-1 overflow-y-auto xl:overflow-hidden">
         <div className="pd-columns grid items-start gap-4 xl:h-full xl:grid-cols-[minmax(240px,0.75fr)_minmax(420px,1.2fr)_minmax(230px,0.75fr)] xl:grid-rows-[minmax(0,1fr)]">
           <div className="pd-column app-scroll grid content-start gap-4 xl:max-h-full xl:min-h-0 xl:overflow-y-auto">
-            <Panel icon={UserRound} title="Datos Paciente">
-              <ActivityKindMenu
-                kinds={
-                  canReadTasks
-                    ? ['note', 'email', 'call', 'task', 'meeting']
-                    : ['note', 'email', 'call', 'meeting']
-                }
-                value={activityTab}
-                onSelect={(kind) => {
-                  setActivityTab(kind)
-                  setActiveTab('activity')
-                }}
-              />
+            <Panel
+              icon={UserRound}
+              title="Datos Paciente"
+              action={
+                <ActivityKindMenu
+                  kinds={
+                    canReadTasks
+                      ? ['note', 'email', 'call', 'task', 'meeting']
+                      : ['note', 'email', 'call', 'meeting']
+                  }
+                  value={activityTab}
+                  onSelect={(kind) => {
+                    setActivityTab(kind)
+                    setActiveTab('activity')
+                  }}
+                />
+              }
+            >
               <dl className="pd-fields">
                 <div className="pd-field">
                   <MessageCircle />
@@ -837,6 +854,11 @@ export default function PatientDetailPage() {
                   <div>
                     <dt className="text-muted">Dirección</dt>
                     <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      {addressText(record.addressDetails, 'title') && (
+                        <strong>
+                          {addressText(record.addressDetails, 'title')}:
+                        </strong>
+                      )}
                       <span>
                         {[
                           addressText(record.addressDetails, 'address'),
@@ -847,24 +869,55 @@ export default function PatientDetailPage() {
                           .filter(Boolean)
                           .join(' · ') || 'Sin registrar'}
                       </span>
-                      {(record.additionalAddresses ?? []).length > 0 && (
-                        <PrincipalBadge className="" />
-                      )}
                     </dd>
-                    {(record.additionalAddresses ?? []).map(
-                      (details, index) => (
-                        <dd key={index} className="text-muted mt-0.5">
-                          {[
-                            addressText(details, 'address'),
-                            addressText(details, 'city'),
-                            addressText(details, 'region'),
-                            addressText(details, 'sector'),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </dd>
-                      ),
-                    )}
+                  </div>
+                </div>
+                <div className="pd-field">
+                  <Wallet />
+                  <div>
+                    <dt className="text-muted">Forma de pago</dt>
+                    <dd className="mt-0.5 font-semibold">
+                      {PAYMENT_METHODS.find(
+                        (item) =>
+                          item.value ===
+                          (record as { paymentMethod?: string | null })
+                            .paymentMethod,
+                      )?.label ?? 'Sin registrar'}
+                    </dd>
+                  </div>
+                </div>
+                <div className="pd-field">
+                  <Truck />
+                  <div>
+                    <dt className="text-muted">Tipo de entrega</dt>
+                    <dd className="mt-0.5 font-semibold">
+                      {FOLLOW_UP_DELIVERY_TYPES.find(
+                        (item) =>
+                          item.value ===
+                          (record as { deliveryType?: string | null })
+                            .deliveryType,
+                      )?.label ?? 'Sin registrar'}
+                    </dd>
+                  </div>
+                </div>
+                <div className="pd-field">
+                  <Truck />
+                  <div>
+                    <dt className="text-muted">Mensajero asignado</dt>
+                    <dd className="mt-0.5 font-semibold">
+                      {record.courierName ?? 'Sin asignar'}
+                    </dd>
+                  </div>
+                </div>
+                <div className="pd-field">
+                  <PackageCheck />
+                  <div>
+                    <dt className="text-muted">Último mensajero que entregó</dt>
+                    <dd className="mt-0.5">
+                      <LastCourierDelivery
+                        delivery={record.lastCourierDelivery}
+                      />
+                    </dd>
                   </div>
                 </div>
               </dl>
@@ -882,26 +935,30 @@ export default function PatientDetailPage() {
               canEdit={canUpdate && !record.archivedAt}
             />
             <Panel
-              icon={ShieldCheck}
-              title="Consentimiento"
+              icon={MessagesSquare}
+              title="Consentimiento Comunicación"
               action={
                 canRecordConsent && (
                   <Button
                     type="button"
                     variant="circle"
-                    aria-expanded={consentOpen}
-                    aria-label="Registrar consentimiento"
-                    onClick={() => setConsentOpen(true)}
+                    aria-expanded={contactConsentOpen}
+                    aria-label="Registrar consentimiento de comunicación"
+                    onClick={() => setContactConsentOpen(true)}
                   >
                     <Plus className="size-4" />
                   </Button>
                 )
               }
             >
-              <PatientConsentSummary
+              <PatientContactConsents
                 patientId={record.id}
-                reminderConsent={record.reminderConsent}
-                reminderConsentAt={record.reminderConsentAt}
+                preferredChannel={record.preferredChannel}
+                phone={record.phone}
+                email={record.email}
+                canEdit={canRecordConsent && !record.archivedAt}
+                addOpen={contactConsentOpen}
+                onCloseAdd={() => setContactConsentOpen(false)}
               />
             </Panel>
             <PatientTelegramPanel patientId={record.id} canEdit={canUpdate} />
@@ -936,12 +993,27 @@ export default function PatientDetailPage() {
                   Traspasos
                 </button>
                 {activityTab && (
-                  <button
-                    className={`pd-tab ${activeTab === 'activity' ? 'pd-tab--active' : ''}`}
+                  <div
+                    className={`pd-tab flex cursor-pointer items-center gap-1.5 ${activeTab === 'activity' ? 'pd-tab--active' : ''}`}
                     onClick={() => setActiveTab('activity')}
                   >
-                    {activityKindInfo(activityTab).plural}
-                  </button>
+                    <button type="button">
+                      {activityKindInfo(activityTab).plural}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Cerrar ${activityKindInfo(activityTab).plural}`}
+                      title="Cerrar y volver a Tratamientos"
+                      className="text-muted rounded p-0.5 hover:text-red-600"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setActivityTab(null)
+                        setActiveTab('treatments')
+                      }}
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1213,6 +1285,29 @@ export default function PatientDetailPage() {
               ) : (
                 <p className="text-muted text-sm">Sin tareas pendientes.</p>
               )}
+            </Panel>
+            <Panel
+              icon={ShieldCheck}
+              title="Consentimiento Tratamiento"
+              action={
+                canRecordConsent && (
+                  <Button
+                    type="button"
+                    variant="circle"
+                    aria-expanded={consentOpen}
+                    aria-label="Registrar consentimiento de tratamiento"
+                    onClick={() => setConsentOpen(true)}
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                )
+              }
+            >
+              <PatientConsentSummary
+                patientId={record.id}
+                reminderConsent={record.reminderConsent}
+                reminderConsentAt={record.reminderConsentAt}
+              />
             </Panel>
           </div>
         </div>

@@ -140,8 +140,14 @@ export function ActivityKindMenu({
   useLayoutEffect(() => {
     if (!open) return
     const rect = triggerRef.current?.getBoundingClientRect()
-    if (rect)
-      setBox({ left: rect.left, top: rect.bottom + 6, width: rect.width })
+    if (rect) {
+      const width = Math.max(rect.width, 240)
+      setBox({
+        left: Math.max(8, rect.right - width),
+        top: rect.bottom + 6,
+        width,
+      })
+    }
   }, [open])
 
   useEffect(() => {
@@ -174,37 +180,32 @@ export function ActivityKindMenu({
   }, [open])
 
   return (
-    <div className="px-1 pb-3">
+    <div>
       <button
         ref={triggerRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label="Actividad del paciente"
+        title="Actividad del paciente"
         onClick={() => setOpen((current) => !current)}
         className={cn(
-          'border-border text-ink focus-visible:ring-tealmax flex w-full items-center gap-3 rounded-xl border bg-white px-3 py-2 text-left shadow-sm transition hover:bg-[#f3fbf6] focus-visible:ring-2 focus-visible:outline-none',
+          'border-border text-ink focus-visible:ring-tealmax flex items-center gap-2 rounded-full border bg-white py-1 pr-2.5 pl-1.5 text-left text-sm font-semibold shadow-sm transition hover:bg-[#f3fbf6] focus-visible:ring-2 focus-visible:outline-none',
           open && 'border-tealmax ring-tealmax/15 ring-2',
         )}
       >
         {selected ? (
-          <KindIcon info={selected} className="size-8" />
+          <KindIcon info={selected} className="size-6" />
         ) : (
           <span
             aria-hidden="true"
-            className="bg-modulos text-cuidado grid size-8 shrink-0 place-items-center rounded-full"
+            className="bg-modulos text-cuidado grid size-6 shrink-0 place-items-center rounded-full"
           >
-            <ListChecks className="size-4" />
+            <ListChecks className="size-3.5" />
           </span>
         )}
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">
-            {selected ? selected.plural : 'Actividad del paciente'}
-          </span>
-          <span className="text-muted block truncate text-xs">
-            {selected
-              ? `Ver todas las ${selected.plural.toLowerCase()}`
-              : 'Notas, correos, llamadas, tareas y reuniones'}
-          </span>
+        <span className="truncate">
+          {selected ? selected.plural : 'Actividad'}
         </span>
         <ChevronDown
           aria-hidden="true"

@@ -185,6 +185,9 @@ export default function DoctorsPage() {
           ?.filter((link) => link.isActive)
           .map((link) => link.medicalCenterId) ?? [],
         values.medicalCenterIds,
+        values.primaryMedicalCenterId,
+        editing?.medicalCenters?.find((link) => link.isActive && link.isPrimary)
+          ?.medicalCenterId ?? null,
       )
       if (editing && statusDraft.changed)
         await toggleActive.mutateAsync({

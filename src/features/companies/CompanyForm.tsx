@@ -1,6 +1,6 @@
 import { Select } from '@/components/ui/Select'
 import { useRef, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useFieldArray, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { FieldPath } from 'react-hook-form'
 import {
@@ -9,8 +9,10 @@ import {
   ChevronDown,
   Clock,
   KeyRound,
+  Landmark,
   Link as LinkIcon,
   MapPin,
+  Plus,
   RefreshCw,
   Settings,
   Trash2,
@@ -28,6 +30,12 @@ import { WeeklyScheduleEditor } from '@/components/WeeklyScheduleEditor'
 import { emptySchedule } from '@/schemas/schedule'
 import { TextAreaField } from '@/components/ui/TextAreaField'
 import { ApiError } from '@/lib/http'
+import {
+  ACCOUNT_NUMBER_MAX_LENGTH,
+  HOLDER_ID_MAX_LENGTH,
+  maskAccountNumberInput,
+  maskHolderIdInput,
+} from '@/lib/document'
 import { PHONE_INPUT_MAX_LENGTH, maskPhoneInput } from '@/lib/phone'
 import {
   companyFormSchema,
@@ -35,11 +43,14 @@ import {
   companyLinks,
   companyStatuses,
   companyTypes,
+  emptyTransferAccount,
+  emptyTransferDetails,
   generateCompanyPin,
   normalizeCompanyDomain,
   type CompanyFormValues,
 } from '@/schemas/company'
 import { LinkField } from './CopyLink'
+import { TransferDetailsActions } from './TransferDetails'
 
 type Props = {
   mode?: 'create' | 'edit'
@@ -102,6 +113,7 @@ export function CompanyForm({
 }: Props) {
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     getValues,
@@ -132,12 +144,20 @@ export function CompanyForm({
       linkedinUrl: '',
       googleMapsApiKey: '',
       appliesCedula: true,
+      requiresCourier: false,
+      transferDetails: emptyTransferDetails,
       businessHours: emptySchedule(),
     },
   })
+  const {
+    fields: accountFields,
+    append: appendAccount,
+    remove: removeAccount,
+  } = useFieldArray({ control, name: 'transferDetails' })
   const [activeTab, setActiveTab] = useState<CompanyTab>('datos')
   const businessHours = watch('businessHours')
   const appliesCedula = watch('appliesCedula')
+  const requiresCourier = watch('requiresCourier')
 
   const logoInput = useRef<HTMLInputElement>(null)
   const [logoError, setLogoError] = useState<string | null>(null)
@@ -651,6 +671,145 @@ export function CompanyForm({
               />
             </button>
           </div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <p
+                id="requires-courier-label"
+                className="text-ink text-sm font-medium"
+              >
+                Requiere asignar mensajero
+              </p>
+              <InfoHint
+                text={
+                  'Activado: el mensajero es obligatorio al crear o editar un paciente, salvo que retire el cliente.\n' +
+                  'Desactivado: asignar mensajero es opcional.'
+                }
+              />
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={requiresCourier}
+              aria-labelledby="requires-courier-label"
+              onClick={() =>
+                setValue('requiresCourier', !requiresCourier, {
+                  shouldDirty: true,
+                })
+              }
+              className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                requiresCourier ? 'bg-emerald-600' : 'bg-red-500'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${
+                  requiresCourier ? 'translate-x-5' : ''
+                }`}
+              />
+            </button>
+          </div>
+        </ModalSection>
+      )}
+
+      {activeTab === 'configuracion' && (
+        <ModalSection
+          icon={<Landmark className="size-4" />}
+          title="Datos de Transferencia"
+          defaultCollapsed={false}
+          actionRight
+          action={
+            <Button
+              type="button"
+              variant="primary"
+              className="h-7 px-3 text-xs"
+              onClick={() => appendAccount({ ...emptyTransferAccount })}
+            >
+              <Plus className="size-3.5" />
+              Agregar
+            </Button>
+          }
+        >
+          <div className="app-scroll grid max-h-[22rem] gap-3 overflow-y-auto pr-1">
+            {accountFields.length === 0 && (
+              <p className="text-muted text-sm">Sin bancos registrados.</p>
+            )}
+            {accountFields.map((field, index) => (
+              <div
+                key={field.id}
+                className="border-border grid gap-3 rounded-lg border bg-white/60 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink text-sm font-semibold">
+                    Cuenta {index + 1}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Quitar cuenta ${index + 1}`}
+                    title="Quitar cuenta"
+                    onClick={() => removeAccount(index)}
+                    className="grid size-7 place-items-center rounded-md text-red-600 hover:bg-red-50"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <TextField
+                    label="Banco"
+                    placeholder="Banco Popular"
+                    {...register(`transferDetails.${index}.bank`)}
+                    error={errors.transferDetails?.[index]?.bank?.message}
+                  />
+                  <TextField
+                    label="Tipo de Cuenta"
+                    placeholder="Ahorros, Corriente"
+                    {...register(`transferDetails.${index}.accountType`)}
+                    error={
+                      errors.transferDetails?.[index]?.accountType?.message
+                    }
+                  />
+                  <TextField
+                    label="Número de Cuenta"
+                    placeholder="0000 0000 0000"
+                    inputMode="numeric"
+                    maxLength={ACCOUNT_NUMBER_MAX_LENGTH}
+                    {...register(`transferDetails.${index}.accountNumber`, {
+                      onChange: (event) => {
+                        event.target.value = maskAccountNumberInput(
+                          event.target.value,
+                        )
+                      },
+                    })}
+                    error={
+                      errors.transferDetails?.[index]?.accountNumber?.message
+                    }
+                  />
+                  <TextField
+                    label="Titular"
+                    placeholder="Nombre del titular"
+                    {...register(`transferDetails.${index}.holderName`)}
+                    error={errors.transferDetails?.[index]?.holderName?.message}
+                  />
+                  <TextField
+                    label="RNC o Cédula del Titular"
+                    placeholder="000-00000-0 o 000-0000000-0"
+                    inputMode="numeric"
+                    maxLength={HOLDER_ID_MAX_LENGTH}
+                    {...register(`transferDetails.${index}.holderId`, {
+                      onChange: (event) => {
+                        event.target.value = maskHolderIdInput(
+                          event.target.value,
+                        )
+                      },
+                    })}
+                    error={errors.transferDetails?.[index]?.holderId?.message}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <TransferDetailsActions
+            details={watch('transferDetails')}
+            companyName={watch('name')}
+          />
         </ModalSection>
       )}
 

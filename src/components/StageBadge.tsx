@@ -6,6 +6,7 @@ import {
   Clock,
   Package,
   PackageCheck,
+  RotateCcw,
   ShoppingBag,
   Store,
   Truck,
@@ -23,17 +24,18 @@ const tones: Record<string, StageTone> = {
   cancelado: { bg: '#FCE4E4', fg: '#B3261E', Icon: CircleX },
   preparado: { bg: '#EEE5FA', fg: '#6A3FB0', Icon: Package },
   'entregado a mensajero': { bg: '#DDEFF8', fg: '#1A6B8F', Icon: Truck },
-  'retiro cliente': { bg: '#E9E9EF', fg: '#55566A', Icon: ShoppingBag },
-  'entregado cliente': { bg: '#D5F2E7', fg: '#167A55', Icon: PackageCheck },
+  'retiro paciente': { bg: '#E9E9EF', fg: '#55566A', Icon: ShoppingBag },
+  'entregado paciente': { bg: '#D5F2E7', fg: '#167A55', Icon: PackageCheck },
   'compra externa': { bg: '#D9F0F3', fg: '#1A6B78', Icon: Store },
+  'volver a enviar': { bg: '#FFE8D1', fg: '#A8520A', Icon: RotateCcw },
 }
 
 // Nombres con los que la interfaz llama a la misma etapa.
 const aliases: Record<string, string> = {
   creado: 'pendiente',
-  'retiro paciente': 'retiro cliente',
-  'entregado paciente': 'entregado cliente',
-  'entregado a domicilio': 'entregado cliente',
+  'retiro cliente': 'retiro paciente',
+  'entregado cliente': 'entregado paciente',
+  'entregado a domicilio': 'entregado paciente',
 }
 
 /** Color y icono de una etapa del tablero; una etapa con otro nombre usa su propio color. */
@@ -82,6 +84,7 @@ export function StageBadge({
   label,
   color,
   className,
+  dark = false,
   children,
 }: {
   name: string | null | undefined
@@ -89,6 +92,8 @@ export function StageBadge({
   label?: string
   color?: string
   className?: string
+  /** Paso que no se cumplió (p. ej. el mensajero no pudo entregar): se pinta en negro. */
+  dark?: boolean
   children?: ReactNode
 }) {
   const tone = stageTone(name, color)
@@ -98,7 +103,11 @@ export function StageBadge({
         'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap',
         className,
       )}
-      style={{ backgroundColor: tone.bg, color: tone.fg }}
+      style={
+        dark
+          ? { backgroundColor: '#1F2937', color: '#FFFFFF' }
+          : { backgroundColor: tone.bg, color: tone.fg }
+      }
     >
       <tone.Icon aria-hidden="true" className="size-3.5 shrink-0" />
       {label ?? name}

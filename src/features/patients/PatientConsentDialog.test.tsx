@@ -142,7 +142,7 @@ describe('PatientConsentSummary', () => {
 
   it('muestra el estado y los detalles del último consentimiento', async () => {
     renderSummary([consent({})])
-    expect(await screen.findByText('Consentimiento otorgado')).toBeVisible()
+    expect(await screen.findByText('Consentimiento aprobado')).toBeVisible()
     expect(screen.getByText('Algho')).toBeVisible()
     expect(screen.getByText('Gmail')).toBeVisible()
     expect(screen.getByText('Efectivo')).toBeVisible()

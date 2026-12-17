@@ -18,7 +18,7 @@ pnpm gen:api
 pnpm dev
 ```
 
-La app queda disponible en `http://localhost:5173`. Better Auth usa `${VITE_API_URL}/api/auth`; el cliente de recursos llama a `/api/v1`. La API debe habilitar CORS para el origen de Vite y permitir credenciales.
+La app queda disponible en `http://localhost:5180`. Better Auth usa `${VITE_API_URL}/api/auth`; el cliente de recursos llama a `/api/v1`. La API debe habilitar CORS para el origen de Vite y permitir credenciales.
 
 ## Comandos
 

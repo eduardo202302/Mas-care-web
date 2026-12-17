@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { FieldPath } from 'react-hook-form'
 import {
   CalendarDays,
+  Eye,
   FileText,
   Paperclip,
   Pill,
@@ -36,6 +37,7 @@ import { TextField } from '@/components/ui/TextField'
 import { api, ApiError } from '@/lib/http'
 import { useCan, useMe, useAccessibleBranches } from '@/lib/permissions'
 import { useActiveBranch } from '@/lib/active-branch'
+import type { CoverageInput } from '@/lib/coverage-estimate'
 import { ResponsiblePicker } from './ResponsiblePicker'
 import { ResponsibleSlotContext } from './responsible-slot'
 import { SectionNumberContext } from '@/components/ui/section-number'
@@ -214,6 +216,9 @@ export function TreatmentForm({
         noticeField: ReactNode,
         unitsPerDay: number | null,
         unit: string,
+        suggestedPurchase: number | null,
+        renderNotice: (summary: ReactNode) => ReactNode,
+        coverage: CoverageInput,
       ) => ReactNode)
   /** Texto del botón al crear (por defecto «Crear Tratamiento»). */
   submitLabel?: string
@@ -554,7 +559,30 @@ export function TreatmentForm({
   // Tratamientos antiguos con prescriptor en texto y sin médico vinculado.
   const legacyPrescriberName =
     !selectedIsDoctor && prescriberId !== savedDoctorId ? prescriberId : ''
-  const [printLabel, setPrintLabel] = useState(false)
+  // Alta: con un solo médico vinculado se sugiere ya elegido; con varios se abre la lista.
+  const [prescriberOpenSignal, setPrescriberOpenSignal] = useState(0)
+  const prescriberSuggested = useRef(false)
+  const linkedAvailableIds = doctors
+    .filter((doctor) => linkedDoctorIds?.has(doctor.id))
+    .map((doctor) => doctor.id)
+  const linkedAvailableKey = linkedAvailableIds.join(',')
+  useEffect(() => {
+    if (
+      treatment ||
+      prescriberSuggested.current ||
+      doctorsLoadingForPatient ||
+      !linkedDoctorIds ||
+      prescriberId ||
+      linkedAvailableIds.length === 0
+    )
+      return
+    prescriberSuggested.current = true
+    if (linkedAvailableIds.length === 1)
+      setValue('prescriberId', linkedAvailableIds[0]!, { shouldValidate: true })
+    else setPrescriberOpenSignal((current) => current + 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treatment, doctorsLoadingForPatient, linkedAvailableKey, prescriberId])
+  const [printLabel, setPrintLabel] = useState(true)
   const canPrintLabel = showPrescriptionExpiry && !prescriptionDue
   const willPrintLabel = printLabel && canPrintLabel
 
@@ -758,6 +786,19 @@ export function TreatmentForm({
     !willPrintLabel &&
     prescriptionFile === null &&
     normalizeCustom(customValues) === normalizeCustom(initialCustomValues)
+
+  const printLabelControl = (
+    <>
+      <input
+        type="checkbox"
+        checked={printLabel}
+        onChange={(event) => setPrintLabel(event.target.checked)}
+        className="accent-tealmax size-4"
+      />
+      Imprimir etiqueta
+      <InfoHint text="Al guardar se imprime la etiqueta del módulo de etiquetas; si hay varias, se pregunta cuál." />
+    </>
+  )
 
   const medicationBlock = (
     <div
@@ -983,6 +1024,19 @@ export function TreatmentForm({
                   </span>
                   <button
                     type="button"
+                    aria-label="Ver receta adjunta"
+                    title="Ver receta"
+                    className="text-muted hover:text-tealmax rounded p-1"
+                    onClick={() => {
+                      const url = URL.createObjectURL(prescriptionFile)
+                      window.open(url, '_blank', 'noopener')
+                      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+                    }}
+                  >
+                    <Eye className="size-4" />
+                  </button>
+                  <button
+                    type="button"
                     aria-label="Quitar receta"
                     className="text-muted rounded p-1 hover:text-red-700"
                     onClick={() => {
@@ -1046,18 +1100,25 @@ export function TreatmentForm({
                 >
                   Vigencia Receta
                 </label>
-                <input
-                  id="treatment-prescription-expires"
-                  type="date"
-                  min={minPrescriptionDate}
-                  {...register('prescriptionExpiresOn')}
-                  aria-invalid={Boolean(errors.prescriptionExpiresOn)}
-                  className={`${fieldClass} w-40 ${
-                    prescriptionDue
-                      ? 'border-red-500 bg-red-50 text-red-700 focus:border-red-500 focus:ring-red-200'
-                      : ''
-                  }`}
-                />
+                <div className="flex items-center gap-3">
+                  <input
+                    id="treatment-prescription-expires"
+                    type="date"
+                    min={minPrescriptionDate}
+                    {...register('prescriptionExpiresOn')}
+                    aria-invalid={Boolean(errors.prescriptionExpiresOn)}
+                    className={`${fieldClass} w-40 ${
+                      prescriptionDue
+                        ? 'border-red-500 bg-red-50 text-red-700 focus:border-red-500 focus:ring-red-200'
+                        : ''
+                    }`}
+                  />
+                  {canPrintLabel && (
+                    <label className="text-ink flex h-10 w-fit items-center gap-2 text-sm font-medium whitespace-nowrap">
+                      {printLabelControl}
+                    </label>
+                  )}
+                </div>
                 {errors.prescriptionExpiresOn?.message && (
                   <p className="max-w-40 text-xs text-red-700">
                     {errors.prescriptionExpiresOn.message}
@@ -1082,16 +1143,9 @@ export function TreatmentForm({
                 )}
               </div>
             )}
-            {canPrintLabel && (
+            {canPrintLabel && !showPrescriptionExpiry && (
               <label className="text-ink mt-[1.625rem] flex h-10 w-fit items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={printLabel}
-                  onChange={(event) => setPrintLabel(event.target.checked)}
-                  className="accent-tealmax size-4"
-                />
-                Imprimir etiqueta
-                <InfoHint text="Al guardar se imprime la etiqueta del módulo de etiquetas; si hay varias, se pregunta cuál." />
+                {printLabelControl}
               </label>
             )}
           </div>
@@ -1149,6 +1203,7 @@ export function TreatmentForm({
             // seleccionarla. Fijar `value` fuerza a React a re-sincronizar
             // la selección en cuanto la opción correcta aparece.
             value={prescriberId}
+            openSignal={prescriberOpenSignal}
             aria-invalid={Boolean(errors.prescriberId)}
             aria-describedby={
               errors.prescriberId ? 'treatment-prescriber-error' : undefined
@@ -1268,67 +1323,75 @@ export function TreatmentForm({
 
   const noticeInPurchase =
     columns && (Boolean(treatment) || typeof trailingBlock === 'function')
-  const noticeField = noticeNotNeeded ? null : (
-    <div className="border-border w-full max-w-64 rounded-lg border bg-[#c8efd8] p-3">
-      <div className="text-muted flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
-        <label
-          htmlFor="treatment-notice-lead-days"
-          className="after:ml-0.5 after:text-red-600 after:content-['*']"
-        >
-          Días de Aviso de Reposición
-        </label>
-        <InfoHint text="Cuántos días antes de que se acabe la cobertura se le avisa al paciente que debe reponer." />
+  const renderNotice = (summary: ReactNode = null) =>
+    noticeNotNeeded ? null : (
+      <div
+        className={cn(
+          'border-border w-full rounded-lg border bg-[#c8efd8] p-3',
+          !summary && 'max-w-64',
+        )}
+      >
+        <div className="text-muted flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
+          <label
+            htmlFor="treatment-notice-lead-days"
+            className="after:ml-0.5 after:text-red-600 after:content-['*']"
+          >
+            Días de Aviso de Reposición
+          </label>
+          <InfoHint text="Cuántos días antes de que se acabe la cobertura se le avisa al paciente que debe reponer." />
+        </div>
+        <div className="mt-1 flex items-center gap-2">
+          <input
+            id="treatment-notice-lead-days"
+            type="number"
+            min={0}
+            max={365}
+            step={1}
+            inputMode="numeric"
+            required
+            aria-invalid={Boolean(errors.noticeLeadDays)}
+            value={noticeLeadDays}
+            onChange={(event) => {
+              const raw = event.target.value
+              setNoticeEdited(true)
+              setNoticeLeadDays(raw)
+              setValue('noticeLeadDays', raw === '' ? NaN : Number(raw), {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }}
+            className="border-border text-ink focus:border-petroleo h-10 w-20 rounded-lg border bg-white px-3 text-sm outline-none aria-[invalid=true]:border-red-400"
+          />
+          <span className="text-ink text-sm">Días</span>
+          {recommendedNoticeDays != null &&
+            String(recommendedNoticeDays) !== noticeLeadDays && (
+              <p className="text-muted text-xs">
+                Recomendado: {recommendedNoticeDays}{' '}
+                <button
+                  type="button"
+                  className="text-petroleo font-medium underline"
+                  onClick={() => {
+                    setNoticeLeadDays(String(recommendedNoticeDays))
+                    setValue('noticeLeadDays', recommendedNoticeDays, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }}
+                >
+                  Usar
+                </button>
+              </p>
+            )}
+        </div>
+        {errors.noticeLeadDays?.message && (
+          <p className="mt-1 text-xs text-red-700">
+            {errors.noticeLeadDays.message}
+          </p>
+        )}
+        {summary && <div className="mt-2">{summary}</div>}
       </div>
-      <div className="mt-1 flex items-center gap-2">
-        <input
-          id="treatment-notice-lead-days"
-          type="number"
-          min={0}
-          max={365}
-          step={1}
-          inputMode="numeric"
-          required
-          aria-invalid={Boolean(errors.noticeLeadDays)}
-          value={noticeLeadDays}
-          onChange={(event) => {
-            const raw = event.target.value
-            setNoticeEdited(true)
-            setNoticeLeadDays(raw)
-            setValue('noticeLeadDays', raw === '' ? NaN : Number(raw), {
-              shouldDirty: true,
-              shouldValidate: true,
-            })
-          }}
-          className="border-border text-ink focus:border-petroleo h-10 w-20 rounded-lg border bg-white px-3 text-sm outline-none aria-[invalid=true]:border-red-400"
-        />
-        <span className="text-ink text-sm">Días</span>
-        {recommendedNoticeDays != null &&
-          String(recommendedNoticeDays) !== noticeLeadDays && (
-            <p className="text-muted text-xs">
-              Recomendado: {recommendedNoticeDays}{' '}
-              <button
-                type="button"
-                className="text-petroleo font-medium underline"
-                onClick={() => {
-                  setNoticeLeadDays(String(recommendedNoticeDays))
-                  setValue('noticeLeadDays', recommendedNoticeDays, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                  })
-                }}
-              >
-                Usar
-              </button>
-            </p>
-          )}
-      </div>
-      {errors.noticeLeadDays?.message && (
-        <p className="mt-1 text-xs text-red-700">
-          {errors.noticeLeadDays.message}
-        </p>
-      )}
-    </div>
-  )
+    )
+  const noticeField = renderNotice()
 
   const notesBlock = (
     <ModalSection
@@ -1391,7 +1454,23 @@ export function TreatmentForm({
     : trailingBlock
       ? [
           typeof trailingBlock === 'function'
-            ? trailingBlock(noticeField, unitsPerDay, chosenDoseUnit ?? '')
+            ? trailingBlock(
+                noticeField,
+                unitsPerDay,
+                chosenDoseUnit ?? '',
+                deliverNeeded,
+                renderNotice,
+                {
+                  dosePerIntake: Number(dosePerIntake),
+                  frequency: frequencyValue,
+                  noticeLeadDays:
+                    noticeLeadDays.trim() !== '' &&
+                    Number.isFinite(Number(noticeLeadDays))
+                      ? Number(noticeLeadDays)
+                      : null,
+                  from: new Date(),
+                },
+              )
             : trailingBlock,
         ]
       : []

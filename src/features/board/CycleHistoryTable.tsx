@@ -37,7 +37,7 @@ type HistoryResponse = {
   rows: number
 }
 
-const STAGES = ['Cancelado', 'Entregado Cliente', 'Compra Externa'] as const
+const STAGES = ['Cancelado', 'Entregado Paciente', 'Compra Externa'] as const
 
 const fieldClass =
   'border-border text-ink placeholder:text-muted/70 focus:border-tealmax focus:ring-tealmax/15 h-10 rounded-lg border bg-white px-3 text-sm transition outline-none focus:ring-2'
@@ -51,7 +51,7 @@ function useDebounced(value: string, delay = 300) {
   return debounced
 }
 
-/** Reposiciones que pasaron al histórico: Cancelado, Entregado Cliente y Compra Externa. */
+/** Reposiciones que pasaron al histórico: Cancelado, Entregado Paciente y Compra Externa. */
 export function CycleHistoryTable() {
   // Los filtros viven en la URL: al abrir un paciente y volver atrás se regresa al histórico con los mismos filtros.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -135,7 +135,7 @@ export function CycleHistoryTable() {
           <option value="">Todos los estados</option>
           {STAGES.map((name) => (
             <option key={name} value={name}>
-              {name.replace('Cliente', 'Paciente')}
+              {name}
             </option>
           ))}
         </Select>
@@ -228,10 +228,7 @@ export function CycleHistoryTable() {
                   </td>
                   <td className="px-4 py-3">
                     {item.stage_name ? (
-                      <StageBadge
-                        name={item.stage_name}
-                        label={item.stage_name.replace('Cliente', 'Paciente')}
-                      />
+                      <StageBadge name={item.stage_name} />
                     ) : (
                       '—'
                     )}

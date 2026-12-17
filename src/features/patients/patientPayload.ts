@@ -8,6 +8,7 @@ type AddressFields = Partial<PatientAddressValues>
 
 /** Arma el objeto de dirección que viaja a la API a partir de los campos del formulario. */
 export function toAddressDetails({
+  title,
   address,
   state,
   city,
@@ -17,6 +18,7 @@ export function toAddressDetails({
   longitude,
 }: AddressFields) {
   return {
+    ...(title?.trim() ? { title: title.trim() } : {}),
     ...(address ? { address } : {}),
     ...(state ? { region: state } : {}),
     ...(city ? { city } : {}),
@@ -38,6 +40,7 @@ export const hasAddressData = (value: AddressFields) =>
  */
 export function splitPatientAddress(values: PatientFormValues) {
   const {
+    title,
     address,
     state,
     city,
@@ -52,11 +55,15 @@ export function splitPatientAddress(values: PatientFormValues) {
     rest: {
       ...rest,
       preferredChannel: rest.preferredChannel || null,
+      paymentMethod: rest.paymentMethod || null,
+      deliveryType: rest.deliveryType || null,
+      courierUserId: rest.courierUserId || null,
       additionalAddresses: (additionalAddresses ?? [])
         .filter(hasAddressData)
         .map(toAddressDetails),
     },
     addressDetails: toAddressDetails({
+      title,
       address,
       state,
       city,

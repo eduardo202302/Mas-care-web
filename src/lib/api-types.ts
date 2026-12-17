@@ -9874,6 +9874,14 @@ export interface components {
                 name: string;
                 googleMapsApiKey: string | null;
                 appliesCedula: boolean;
+                requiresCourier: boolean;
+                transferDetails: {
+                    bank: string;
+                    accountType: string;
+                    accountNumber: string;
+                    holderName: string;
+                    holderId: string;
+                }[] | null;
             };
             allBranches: boolean;
             roleId: string | null;
@@ -9933,6 +9941,14 @@ export interface components {
             linkedinUrl: string | null;
             googleMapsApiKey: string | null;
             appliesCedula: boolean;
+            requiresCourier: boolean;
+            transferDetails: {
+                bank: string;
+                accountType: string;
+                accountNumber: string;
+                holderName: string;
+                holderId: string;
+            }[] | null;
             createdAt: string;
             updatedAt: string;
         };
@@ -9976,6 +9992,14 @@ export interface components {
             linkedinUrl: string | null;
             googleMapsApiKey: string | null;
             appliesCedula: boolean;
+            requiresCourier: boolean;
+            transferDetails: {
+                bank: string;
+                accountType: string;
+                accountNumber: string;
+                holderName: string;
+                holderId: string;
+            }[] | null;
             createdAt: string;
             updatedAt: string;
             memberCount: number;
@@ -10128,6 +10152,14 @@ export interface components {
             linkedinUrl?: string | "";
             googleMapsApiKey?: string | "";
             appliesCedula?: boolean;
+            requiresCourier?: boolean;
+            transferDetails?: {
+                bank: string;
+                accountType: string;
+                accountNumber: string;
+                holderName: string;
+                holderId: string;
+            }[] | null;
         };
         CompanyPatch: {
             name?: string;
@@ -10159,6 +10191,14 @@ export interface components {
             linkedinUrl?: string | "";
             googleMapsApiKey?: string | "";
             appliesCedula?: boolean;
+            requiresCourier?: boolean;
+            transferDetails?: {
+                bank: string;
+                accountType: string;
+                accountNumber: string;
+                holderName: string;
+                holderId: string;
+            }[] | null;
         };
         CompanyListQuery: {
             q?: string;
@@ -10261,6 +10301,12 @@ export interface components {
             reminderConsentAt: string | null;
             careNotes: string | null;
             responsibleUserId: string | null;
+            courierUserId?: string | null;
+            courierName?: string | null;
+            lastCourierDelivery?: {
+                courier: string;
+                deliveredAt: string;
+            } | null;
             createdBy: string;
             createdAt: string;
             archivedAt: string | null;
@@ -10297,6 +10343,7 @@ export interface components {
             preferredChannel?: "whatsapp" | "call" | "sms" | "telegram" | "email" | null;
             careNotes?: string | null;
             responsibleUserId?: string | null;
+            courierUserId?: string | null;
             customValues?: {
                 [key: string]: unknown;
             };
@@ -10339,6 +10386,7 @@ export interface components {
             preferredChannel?: "whatsapp" | "call" | "sms" | "telegram" | "email" | null;
             careNotes?: string | null;
             responsibleUserId?: string | null;
+            courierUserId?: string | null;
             customValues?: {
                 [key: string]: unknown;
             };
@@ -11304,6 +11352,7 @@ export interface components {
             /** @enum {string|null} */
             type: "regular" | "urgent" | "special" | null;
             created_at: string;
+            created_order?: number | null;
             pending_dose_schedule: {
                 [key: string]: string;
             } | null;
@@ -12114,6 +12163,7 @@ export interface components {
             position: string | null;
             scheduleNotes: string | null;
             phoneExtension: string | null;
+            isPrimary?: boolean;
             isActive: boolean;
             createdAt: string;
             updatedAt: string;
