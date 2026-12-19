@@ -168,6 +168,7 @@ export function Dialog({
   titleAsideClassName = 'text-emerald-800',
   description,
   descriptionClassName = 'text-muted text-sm',
+  descriptionExtra,
   icon,
   dense = false,
   compactHeader = false,
@@ -192,6 +193,7 @@ export function Dialog({
   titleAsideClassName?: string
   description?: string
   descriptionClassName?: string
+  descriptionExtra?: string
   icon?: ReactNode
   dense?: boolean
   compactHeader?: boolean
@@ -338,6 +340,11 @@ export function Dialog({
                     className={`${descriptionClassName} ${compact ? 'mt-0.5' : 'mt-1'}`}
                   >
                     {description}
+                  </p>
+                )}
+                {descriptionExtra && (
+                  <p className="text-muted mt-0.5 text-sm">
+                    {descriptionExtra}
                   </p>
                 )}
               </div>

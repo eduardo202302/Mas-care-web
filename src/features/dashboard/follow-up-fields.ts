@@ -86,7 +86,7 @@ export const FOLLOW_UP_FIELD_LABELS: Record<FollowUpField, string> = {
   note: 'Nota',
   delivered_by: 'Persona que Entrega',
   delivered_on: 'Fecha de Entrega',
-  delivered_at: 'Fecha y Hora de Entrega',
+  delivered_at: 'Fecha y Hora de Entrega al Cliente',
   pharmacy: 'Farmacia',
   purchased_on: 'Fecha de Compra',
   quantity: 'Cantidad',
@@ -261,6 +261,39 @@ function suggestedPickup(now: Date, hours?: PickupHours | null): string {
   return ''
 }
 
+/** Entrega al cliente sugerida: el despacho (ahora, sin pasar del cierre de hoy) más 2 h. */
+function suggestedCourierDelivery(
+  now: Date,
+  hours?: PickupHours | null,
+): string {
+  const TWO_HOURS = 2 * 60 * 60 * 1000
+  let dispatch = localDateTime(now)
+  if (hours) {
+    const today = todayLocal(now)
+    const schedule = hours.schedule[weekDays[(now.getDay() + 6) % 7]!.key]
+    if (schedule.open) {
+      if (dispatch.slice(11) > schedule.to)
+        dispatch = `${today}T${schedule.to}`
+    } else {
+      for (let ahead = 1; ahead <= 7; ahead++) {
+        const date = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate() + ahead,
+        )
+        const day = hours.schedule[weekDays[(date.getDay() + 6) % 7]!.key]
+        if (day.open) {
+          dispatch = `${localDateTime(date).slice(0, 10)}T${day.from}`
+          break
+        }
+      }
+    }
+  }
+  return snapToQuarter(
+    localDateTime(new Date(new Date(dispatch).getTime() + TWO_HOURS)),
+  )
+}
+
 export function followUpDefaults(
   to: FollowUpState,
   now: Date = new Date(),
@@ -268,7 +301,9 @@ export function followUpDefaults(
 ): FollowUpValues {
   if (to === 'entregado')
     return { pickup_at: suggestedPickup(now, pickupHours) }
-  if (to === 'entregado_domicilio' || to === 'entregado_mensajero')
+  if (to === 'entregado_mensajero')
+    return { delivered_at: suggestedCourierDelivery(now, pickupHours) }
+  if (to === 'entregado_domicilio')
     return { delivered_at: snapToQuarter(localDateTime(now)) }
   return {}
 }

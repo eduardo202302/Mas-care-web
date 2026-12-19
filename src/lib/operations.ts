@@ -22,17 +22,17 @@ export const dashboardCardMeta: Record<
   today_refills: {
     title: 'Reposiciones de hoy',
     short: 'Hoy',
-    description: 'Tratamientos cuya cobertura termina hoy.',
+    description: 'Tratamientos cuya última dosis es hoy.',
   },
   due_soon: {
     title: 'Vence pronto',
     short: 'Vence pronto',
-    description: 'Cobertura que termina dentro del umbral configurado.',
+    description: 'Última dosis dentro del umbral configurado.',
   },
   overdue: {
     title: 'Vencidos',
     short: 'Vencidos',
-    description: 'Cobertura terminada y todavía sin reposición.',
+    description: 'Última dosis pasada y todavía sin reposición.',
   },
   pending_pickups: {
     title: 'Retiros pendientes',

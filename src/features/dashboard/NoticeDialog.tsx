@@ -189,6 +189,13 @@ export function NoticeDialog({
   })
   const openCycle = cycles.data?.data.find(isOpenCycle)
   // Un ciclo ya cerrado no tiene siguiente estado, pero su historial sigue visible.
+  const patientRecord = useQuery({
+    queryKey: ['patients', target.patientId],
+    queryFn: () =>
+      api<{ courierName?: string | null }>(
+        `/api/v1/patients/${encodeURIComponent(target.patientId)}`,
+      ),
+  })
   const lastCycle = openCycle ?? cycles.data?.data[0]
   const cycleId = lastCycle?.cycle_id
 
@@ -247,6 +254,14 @@ export function NoticeDialog({
     (a, b) =>
       new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
   )
+  const spokeWith = data?.events
+    .filter(
+      (event) => event.to_state === data.current_state && event.contact_name,
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
+    )[0]?.contact_name
   // El tipo de entrega elegido en un estado anterior viaja a los siguientes mientras no se cambie.
   const carriedDeliveryType =
     data?.events.find((event) => event.delivery_type)?.delivery_type ??
@@ -585,6 +600,9 @@ export function NoticeDialog({
           : target.medicationName
       }${lastCycle?.numeric_id ? ` - Repos. ${lastCycle.numeric_id}` : ''}`}
       descriptionClassName="font-display text-lg font-semibold text-emerald-800"
+      {...(patientRecord.data?.courierName
+        ? { descriptionExtra: `Mensajero: ${patientRecord.data.courierName}` }
+        : {})}
       icon={<UserRoundCheck className="size-6" />}
       compactHeader
       bodyClassName="pt-3"
@@ -721,8 +739,14 @@ export function NoticeDialog({
                       </span>
                       <StageBadge
                         name={FOLLOW_UP_LABELS[data.current_state]}
-                        className="h-10 w-fit rounded-lg px-3 text-sm"
+                        strong
+                        className="h-14 w-fit gap-2.5 rounded-xl px-5 text-xl font-bold shadow-sm [&>svg]:size-6"
                       />
+                      {spokeWith && (
+                        <span className="text-muted text-sm">
+                          Habló con: {spokeWith}
+                        </span>
+                      )}
                     </div>
                     <label className="grid content-start gap-1.5">
                       <span className="text-ink text-sm font-medium">

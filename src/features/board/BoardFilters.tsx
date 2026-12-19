@@ -12,7 +12,6 @@ import {
   Flag,
   ListChecks,
   Pill,
-  SlidersHorizontal,
   Tag,
   Trash2,
   User,
@@ -99,10 +98,7 @@ export function BoardFilters({
   chipsActions,
   columnFilters,
   onColumnFiltersChange,
-  tableLayout = false,
 }: {
-  /** Diseño de la pestaña Tabla: embudo solo con icono y «Asignados a Mí» como interruptor. */
-  tableLayout?: boolean
   filters: Filters
   onChange: (next: Filters) => void
   branchOptions: { id: string; name: string }[]
@@ -308,38 +304,32 @@ export function BoardFilters({
     <section aria-label="Filtros del tablero" className="mb-4">
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
-          wrapperClassName={
-            tableLayout
-              ? 'min-w-[220px] max-w-md flex-1'
-              : 'min-w-[220px] flex-1'
-          }
+          wrapperClassName="min-w-[220px] max-w-md flex-1"
           aria-label="Buscar paciente"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Buscar paciente…"
           className={`${controlClass} pl-9`}
         />
-        {tableLayout && (
-          <Button
-            type="button"
-            variant={hasFilters ? 'primary' : 'secondary'}
-            aria-haspopup="dialog"
-            aria-expanded={panelOpen}
-            aria-label={`Filtro Avanzado${filterCount > 0 ? ` (${filterCount})` : ''}`}
-            title="Filtro Avanzado"
-            className="relative size-10 px-0"
-            onClick={openPanel}
-          >
-            <Filter className="size-4" />
-            {filterCount > 0 && (
-              <span className="bg-petroleo absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full text-[10px] font-semibold text-white">
-                {filterCount}
-              </span>
-            )}
-          </Button>
-        )}
-        {tableLayout && <span className="ml-auto" />}
-        {tableLayout && meId && canViewAll && (
+        <Button
+          type="button"
+          variant={hasFilters ? 'primary' : 'secondary'}
+          aria-haspopup="dialog"
+          aria-expanded={panelOpen}
+          aria-label={`Filtro Avanzado${filterCount > 0 ? ` (${filterCount})` : ''}`}
+          title="Filtro Avanzado"
+          className="relative size-10 px-0"
+          onClick={openPanel}
+        >
+          <Filter className="size-4" />
+          {filterCount > 0 && (
+            <span className="bg-petroleo absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full text-[10px] font-semibold text-white">
+              {filterCount}
+            </span>
+          )}
+        </Button>
+        <span className="ml-auto" />
+        {meId && canViewAll && (
           <Button
             type="button"
             variant={mine ? 'primary' : 'secondary'}
@@ -351,50 +341,6 @@ export function BoardFilters({
             }
           >
             Asignados a Mí
-          </Button>
-        )}
-        {!tableLayout && meId && canViewAll && (
-          <div role="tablist" aria-label="Alcance" className="flex gap-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!mine}
-              onClick={() => removeFilter('responsible_user_id')}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                !mine
-                  ? 'bg-surface text-petroleo border-tealmax border'
-                  : 'border-border text-muted hover:text-ink bg-modulos border hover:bg-[#c3e9cf]'
-              }`}
-            >
-              Todos Los Ciclos
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mine}
-              onClick={() => set('responsible_user_id', meId)}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                mine
-                  ? 'bg-surface text-petroleo border-tealmax border'
-                  : 'border-border text-muted hover:text-ink bg-modulos border hover:bg-[#c3e9cf]'
-              }`}
-            >
-              Asignados a Mí
-            </button>
-          </div>
-        )}
-        {!tableLayout && (
-          <Button
-            type="button"
-            variant={hasFilters ? 'primary' : 'secondary'}
-            aria-haspopup="dialog"
-            aria-expanded={panelOpen}
-            className="h-10 gap-1.5"
-            onClick={openPanel}
-          >
-            <SlidersHorizontal className="size-3.5" />
-            Filtro Avanzado
-            {filterCount > 0 ? ` (${filterCount})` : ''}
           </Button>
         )}
         {rightActions}

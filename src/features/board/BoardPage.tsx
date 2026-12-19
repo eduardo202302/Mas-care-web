@@ -107,6 +107,7 @@ export default function BoardPage() {
   const [newCycleFor, setNewCycleFor] = useState<'top' | null>(null)
   const [courierOpen, setCourierOpen] = useState(false)
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null)
+  const [stageSlot, setStageSlot] = useState<HTMLElement | null>(null)
   const canCreateCycle = useCan('treatments:write')
   const boardView = useUiStore((state) => state.boardView)
   const setBoardView = useUiStore((state) => state.setBoardView)
@@ -570,7 +571,7 @@ export default function BoardPage() {
       <nav
         role="tablist"
         aria-label="Vista del tablero"
-        className="border-border mb-3 flex shrink-0 items-center justify-between gap-2 border-b"
+        className="border-border relative mb-3 flex shrink-0 items-center justify-between gap-2 border-b"
       >
         <div className="flex items-center gap-1">
           <button
@@ -647,8 +648,16 @@ export default function BoardPage() {
           </button>
         </div>
         {!isOtherView && view === 'table' && (
+          <div
+            ref={setStageSlot}
+            className="pointer-events-none absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+          />
+        )}
+        {!isOtherView && (
           <div className="border-border bg-modulos/60 mb-1 flex items-center gap-1 rounded-xl border p-1">
-            <div ref={setToolbarSlot} className="flex items-center" />
+            {view === 'table' && (
+              <div ref={setToolbarSlot} className="flex items-center" />
+            )}
             <Button
               type="button"
               className="size-9 bg-white px-0 hover:bg-[#c3e9cf]"
@@ -679,7 +688,6 @@ export default function BoardPage() {
           onColumnFiltersChange={
             view === 'table' ? setColumnFilters : undefined
           }
-          tableLayout={view === 'table'}
           chipsActions={
             canCreateCycle && (
               <Button
@@ -693,34 +701,16 @@ export default function BoardPage() {
             )
           }
           rightActions={
-            <div className="flex items-center gap-2">
-              {canCreateCycle && (
-                <Button
-                  type="button"
-                  className="border-[#BFE0F0] bg-[#DDEFF8] text-[#1A6B8F] hover:bg-[#CBE6F3]"
-                  onClick={() => setCourierOpen(true)}
-                >
-                  <Truck className="size-4" />
-                  Mensajero
-                </Button>
-              )}
-              {view !== 'table' && (
-                <Button
-                  type="button"
-                  className="size-10 px-0"
-                  aria-label="Actualizar tablero"
-                  onClick={() => {
-                    void board.refetch()
-                    void queryClient.invalidateQueries({ queryKey: ['cycles'] })
-                  }}
-                  disabled={board.isFetching}
-                >
-                  <RefreshCw
-                    className={`size-4 ${board.isFetching ? 'animate-spin' : ''}`}
-                  />
-                </Button>
-              )}
-            </div>
+            canCreateCycle && (
+              <Button
+                type="button"
+                className="border-[#BFE0F0] bg-[#DDEFF8] text-[#1A6B8F] hover:bg-[#CBE6F3]"
+                onClick={() => setCourierOpen(true)}
+              >
+                <Truck className="size-4" />
+                Asignar mensajero
+              </Button>
+            )
           }
         />
       )}
@@ -748,6 +738,7 @@ export default function BoardPage() {
             filters={effectiveFilters}
             columnFilters={columnFilters}
             toolbarSlot={toolbarSlot}
+            stageSlot={stageSlot}
             canMove={canMove}
             onSetStage={(card, stage) => void setStageFromTable(card, stage)}
             onOpenCard={(card) => navigate(`/pacientes/${card.patient.id}`)}

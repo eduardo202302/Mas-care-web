@@ -3,7 +3,7 @@ import { InfoHint } from '@/components/ui/MoreBubble'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
+import { ChevronDown, ChevronUp, ChevronsUpDown, Truck } from 'lucide-react'
 import { TableToolbarActions } from '@/components/TableToolbarActions'
 import { BranchTag } from '@/components/BranchTag'
 import {
@@ -62,11 +62,16 @@ const courierOf = (card: BoardCard) =>
   (card as { courier?: CardCourier | null }).courier ?? null
 
 /** Fecha y hora con el tiempo transcurrido desde entonces. */
-function courierStamp(iso: string | null | undefined, now: Date) {
+function courierStamp(
+  iso: string | null | undefined,
+  now: Date,
+  name?: string | null,
+) {
   if (!iso) return null
   const elapsed = elapsedSince(iso, now)
   return (
     <div>
+      {name && <p className="font-medium">{name}</p>}
       <p>{formatDateTime12h(iso)}</p>
       <p
         className={cn(
@@ -101,9 +106,12 @@ export function CycleTable({
   onOpenFollowUp,
   onOpenTasks,
   toolbarSlot,
+  stageSlot,
 }: {
   /** Contenedor de la barra de pestañas donde se dibujan Imprimir y Exportar. */
   toolbarSlot?: HTMLElement | null
+  /** Contenedor de la barra de pestañas donde se destaca el estado elegido. */
+  stageSlot?: HTMLElement | null
   filters: BoardFilters
   /** Filtros por columna del Filtro Avanzado; se aplican sobre la página cargada. */
   columnFilters?: CycleColumnFilters
@@ -201,8 +209,6 @@ export function CycleTable({
         return card.closed_at ?? ''
       case 'created_by':
         return card.created_by?.nombre ?? 'Sistema'
-      case 'courier':
-        return courierOf(card)?.name ?? ''
       case 'courier_assigned':
         return courierOf(card)?.assigned_at ?? ''
       case 'courier_delivered':
@@ -262,27 +268,37 @@ export function CycleTable({
     switch (key) {
       case 'patient': {
         const taskCount = (card as { task_count?: number }).task_count ?? 0
+        const courierName = (card.patient as { courier_name?: string | null })
+          .courier_name
         return (
-          <span className="inline-flex items-center gap-1 whitespace-nowrap">
-            <button
-              type="button"
-              className="text-petroleo text-left font-semibold hover:underline"
-              onClick={() => onOpenCard?.(card)}
-            >
-              {card.patient.nombre}
-            </button>
-            {taskCount > 0 && (
+          <div>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <button
                 type="button"
-                className="bg-tealmax inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white hover:opacity-80"
-                title={`${taskCount} ${taskCount === 1 ? 'tarea activa' : 'tareas activas'}`}
-                aria-label={`Ver ${taskCount} ${taskCount === 1 ? 'tarea activa' : 'tareas activas'} de ${card.patient.nombre}`}
-                onClick={() => onOpenTasks?.(card)}
+                className="text-petroleo text-left font-semibold hover:underline"
+                onClick={() => onOpenCard?.(card)}
               >
-                {taskCount}
+                {card.patient.nombre}
               </button>
+              {taskCount > 0 && (
+                <button
+                  type="button"
+                  className="bg-tealmax inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white hover:opacity-80"
+                  title={`${taskCount} ${taskCount === 1 ? 'tarea activa' : 'tareas activas'}`}
+                  aria-label={`Ver ${taskCount} ${taskCount === 1 ? 'tarea activa' : 'tareas activas'} de ${card.patient.nombre}`}
+                  onClick={() => onOpenTasks?.(card)}
+                >
+                  {taskCount}
+                </button>
+              )}
+            </span>
+            {courierName && (
+              <p className="text-muted flex items-center gap-1 text-xs">
+                <Truck className="size-3" />
+                {courierName}
+              </p>
             )}
-          </span>
+          </div>
         )
       }
       case 'medication':
@@ -383,12 +399,12 @@ export function CycleTable({
               : ''}
           </span>
         )
-      case 'courier':
-        return (
-          <span className="font-medium">{courierOf(card)?.name ?? ''}</span>
-        )
       case 'courier_assigned':
-        return courierStamp(courierOf(card)?.assigned_at, now)
+        return courierStamp(
+          courierOf(card)?.assigned_at,
+          now,
+          courierOf(card)?.name,
+        )
       case 'courier_delivered':
         return courierStamp(courierOf(card)?.delivered_at, now)
       case 'derived':
@@ -563,12 +579,11 @@ export function CycleTable({
         return card.created_at ? formatDateTime12h(card.created_at) : ''
       case 'created_by':
         return card.created_by?.nombre ?? 'Sistema'
-      case 'courier':
-        return courierOf(card)?.name ?? ''
       case 'courier_assigned': {
-        const iso = courierOf(card)?.assigned_at
+        const courier = courierOf(card)
+        const iso = courier?.assigned_at
         return iso
-          ? `${formatDateTime12h(iso)} · ${elapsedSince(iso, now).label}`
+          ? `${courier?.name ?? ''} · ${formatDateTime12h(iso)} · ${elapsedSince(iso, now).label}`
           : ''
       }
       case 'courier_delivered': {
@@ -617,6 +632,29 @@ export function CycleTable({
             exportFilters={{ branchId: filters.branch_id }}
           />,
           toolbarSlot,
+        )}
+      {stageSlot &&
+        createPortal(
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {activeStageIds.length === 0 ? (
+              <span className="bg-tealmax inline-flex h-9 items-center rounded-full px-5 text-base font-bold text-white shadow-sm">
+                Todos
+              </span>
+            ) : (
+              stageOptions
+                .filter((stage) => activeStageIds.includes(stage.id))
+                .map((stage) => (
+                  <StageBadge
+                    key={stage.id}
+                    name={stage.name}
+                    color={stage.color}
+                    strong
+                    className="h-9 gap-2 px-5 text-base font-bold shadow-sm [&>svg]:size-4"
+                  />
+                ))
+            )}
+          </div>,
+          stageSlot,
         )}
       <div
         role="group"

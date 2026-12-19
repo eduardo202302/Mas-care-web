@@ -82,47 +82,48 @@ export function CycleCard({
             {card.numeric_id ? ` · ID ${card.numeric_id}` : ''}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <div className="flex items-center gap-0.5">
-            {dragHandleProps && (
-              <DragHandle
-                label={`${card.patient.nombre}, ${card.medication.nombre}`}
-                dragHandleProps={dragHandleProps}
-              />
-            )}
-            {canDoSomething && (
-              <CycleCardMenu
-                card={card}
-                open={open}
-                canMove={canMove}
-                canWrite={canWrite}
-                onEdit={onEdit}
-                onNotice={onNotice}
-                onMoveTo={onMoveTo}
-              />
-            )}
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            {card.status === 'delivered' || card.status === 'not_picked_up' ? (
-              <span
-                className={cn(
-                  `inline-flex items-center rounded-full border font-semibold ${chipSize}`,
-                  card.status === 'delivered'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : 'border-amber-200 bg-amber-50 text-amber-950',
-                )}
-              >
-                {cycleStatusLabels[card.status]}
-              </span>
-            ) : derived ? (
-              <StatusChip status={derived} className={chipSize} />
-            ) : null}
-            {card.prescription_flag && (
-              <StatusChip status="Receta por renovar" className={chipSize} />
-            )}
-          </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {dragHandleProps && (
+            <DragHandle
+              label={`${card.patient.nombre}, ${card.medication.nombre}`}
+              dragHandleProps={dragHandleProps}
+            />
+          )}
+          {canDoSomething && (
+            <CycleCardMenu
+              card={card}
+              open={open}
+              canMove={canMove}
+              canWrite={canWrite}
+              onEdit={onEdit}
+              onNotice={onNotice}
+              onMoveTo={onMoveTo}
+            />
+          )}
         </div>
       </div>
+
+      {(closed || derived || card.prescription_flag) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {closed ? (
+            <span
+              className={cn(
+                `inline-flex items-center rounded-full border font-semibold ${chipSize}`,
+                card.status === 'delivered'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : 'border-amber-200 bg-amber-50 text-amber-950',
+              )}
+            >
+              {cycleStatusLabels[card.status]}
+            </span>
+          ) : derived ? (
+            <StatusChip status={derived} className={chipSize} />
+          ) : null}
+          {card.prescription_flag && (
+            <StatusChip status="Receta por renovar" className={chipSize} />
+          )}
+        </div>
+      )}
 
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
         <CardFact label="Fecha de venta">

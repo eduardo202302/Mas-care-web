@@ -531,6 +531,7 @@ export default function TreatmentsPage() {
       {filterDraft && (
         <AdvancedFilterDialog
           open
+          compact
           description="Combina estos criterios para acotar la lista de tratamientos."
           onClose={() => setFilterDraft(null)}
           onClear={() => {

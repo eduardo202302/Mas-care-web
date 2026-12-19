@@ -85,6 +85,7 @@ export function StageBadge({
   color,
   className,
   dark = false,
+  strong = false,
   children,
 }: {
   name: string | null | undefined
@@ -94,6 +95,8 @@ export function StageBadge({
   className?: string
   /** Paso que no se cumplió (p. ej. el mensajero no pudo entregar): se pinta en negro. */
   dark?: boolean
+  /** Fondo más marcado, con borde del mismo color, para destacar el estado. */
+  strong?: boolean
   children?: ReactNode
 }) {
   const tone = stageTone(name, color)
@@ -106,7 +109,13 @@ export function StageBadge({
       style={
         dark
           ? { backgroundColor: '#1F2937', color: '#FFFFFF' }
-          : { backgroundColor: tone.bg, color: tone.fg }
+          : strong
+            ? {
+                backgroundColor: `color-mix(in srgb, ${tone.fg} 22%, white)`,
+                border: `2px solid color-mix(in srgb, ${tone.fg} 45%, white)`,
+                color: tone.fg,
+              }
+            : { backgroundColor: tone.bg, color: tone.fg }
       }
     >
       <tone.Icon aria-hidden="true" className="size-3.5 shrink-0" />
